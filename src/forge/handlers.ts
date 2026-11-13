@@ -1,0 +1,116 @@
+// Forge-facing handlers, written against the Store seam so they run in local tests.
+// The same canPay handler backs the Rovo action, the rovo:mcp tool (external agents such as
+// Claude) and the payment-run workflow validator: one gate, every path.
+import {
+  canPay, changeStatus, detectSignals, requirementsFor, riskLevel, validatePaymentRun,
+  DEFAULT_POLICY, type Caller, type ChangeRequest, type PayDecision, type RunLine, type VendorState,
+} from '../core/gate.ts';
+import { maskIban, normalizeIban } from '../core/iban.ts';
+import { CHANGE_REQUESTS, PAYMENTS, VENDORS } from '../core/demo-data.ts';
+import type { PendingChange, Store, VendorRecord } from './store.ts';
+
+const toState = (r: VendorRecord): VendorState => ({
+  vendor: r.vendor, rejectedIbans: r.rejectedIbans,
+  pending: r.pending ? { request: r.pending.request, status: r.pending.status } : undefined,
+});
+
+/** Trigger: a "bank detail change" request was created in JSM. Puts the supplier on hold. */
+export async function onChangeRequest(store: Store, issueKey: string, req: ChangeRequest, by: string, now: string) {
+  const rec = await store.getVendor(req.vendorId);
+  if (!rec) return { ok: false as const, message: `Unknown supplier ${req.vendorId}: nothing changed.` };
+  const signals = detectSignals(req, rec.vendor, await store.getPayments());
+  const requirements = requirementsFor(riskLevel(signals));
+  const verification = { requestedBy: by, approvals: [] };
+  const pending: PendingChange = {
+    request: req, issueKey, signals, requirements, verification,
+    status: changeStatus(rec.vendor, requirements, verification, rec.owners),
+  };
+  rec.pending = pending;
+  rec.history.push({ at: now, event: `Bank-detail change ${issueKey} logged: supplier ON HOLD (${riskLevel(signals)}).`, by });
+  await store.putVendor(rec);
+  return { ok: true as const, risk: riskLevel(signals), signals, requirements, status: pending.status };
+}
+
+export type Step =
+  | { kind: 'callback'; phoneUsed: string; confirmed: boolean }
+  | { kind: 'owner'; expected: boolean }
+  | { kind: 'approve' };
+
+/** Issue panel (a person): records one verification step and recomputes the status. */
+export async function recordStep(store: Store, vendorId: string, step: Step, by: string, now: string) {
+  const rec = await store.getVendor(vendorId);
+  if (!rec?.pending) return { ok: false as const, message: 'No open bank-detail change for this supplier.' };
+  const p = rec.pending;
+  const v = p.verification;
+  if (step.kind === 'callback') v.callback = { by, phoneUsed: step.phoneUsed, confirmed: step.confirmed };
+  if (step.kind === 'owner') v.ownerConfirmation = { by, expected: step.expected };
+  if (step.kind === 'approve') v.approvals.push({ by });
+  p.status = changeStatus(rec.vendor, p.requirements, v, rec.owners);
+  rec.history.push({ at: now, event: `${step.kind} recorded → ${p.status.state}`, by });
+
+  if (p.status.state === 'REJECTED') {
+    rec.rejectedIbans.push(normalizeIban(p.request.newIban));
+    rec.history.push({ at: now, event: `Account ${maskIban(p.request.newIban)} blocked: ${p.status.reason}`, by });
+    rec.pending = undefined;
+  } else if (p.status.state === 'VERIFIED') {
+    rec.history.push({ at: now, event: `New account ${maskIban(p.request.newIban)} verified and now on file.`, by });
+    rec.vendor.verifiedIban = p.request.newIban;
+    rec.pending = undefined;
+  }
+  await store.putVendor(rec);
+  return { ok: true as const, status: p.status };
+}
+
+/** Rovo action and rovo:mcp tool "can-pay". Callers through these paths are AI agents. */
+export async function canPayTool(store: Store, input: { vendorId: string; iban: string; amount: number }, agentId: string): Promise<PayDecision & { text: string }> {
+  const rec = await store.getVendor(input.vendorId);
+  const caller: Caller = { type: 'agent', id: agentId, mandateLimit: await store.getMandate(agentId) };
+  const d = canPay(rec ? toState(rec) : undefined, input.iban, Number(input.amount), caller, DEFAULT_POLICY);
+  const text = `${d.decision} for ${rec?.vendor.name ?? input.vendorId} (${d.account}). ${d.reasons.join(' ')} Policy: ${d.rule}.`;
+  return { ...d, text };
+}
+
+/** Rovo action and rovo:mcp tool "explain-hold": the facts Rovo explains in words. */
+export async function explainHold(store: Store, vendorId: string) {
+  const rec = await store.getVendor(vendorId);
+  if (!rec) return { found: false as const };
+  const p = rec.pending;
+  return {
+    found: true as const, supplier: rec.vendor.name, onHold: !!p && p.status.state === 'ON_HOLD', issueKey: p?.issueKey,
+    newAccount: p ? maskIban(p.request.newIban) : undefined,
+    signals: p?.signals.map((s) => ({ severity: s.severity, evidence: s.evidence, rule: `${DEFAULT_POLICY.id} ${s.rule}` })) ?? [],
+    missing: p && p.status.state === 'ON_HOLD' ? p.status.missing : [],
+    violations: p && p.status.state === 'ON_HOLD' ? p.status.violations : [],
+    history: rec.history.slice(-5),
+  };
+}
+
+/** Rovo action and rovo:mcp tool "list-held-suppliers". */
+export async function listHeld(store: Store) {
+  return (await store.listVendors())
+    .filter((r) => r.pending?.status.state === 'ON_HOLD')
+    .map((r) => ({ vendorId: r.vendor.id, supplier: r.vendor.name, issueKey: r.pending!.issueKey, risk: riskLevel(r.pending!.signals) }));
+}
+
+/** jira:workflowValidator (function): the payment run cannot move to "Release" with a non-payable line. */
+export async function validateRun(store: Store, lines: RunLine[], releasedBy: string) {
+  const states = new Map<string, VendorState>();
+  for (const l of lines) {
+    const rec = await store.getVendor(l.vendorId);
+    if (rec) states.set(l.vendorId, toState(rec));
+  }
+  const r = validatePaymentRun(lines, states, { type: 'human', id: releasedBy });
+  return r.ok
+    ? { result: true }
+    : { result: false, errorMessage: `Payment run blocked by the payment gate: ${r.blocked.map((b) => `${b.vendorId} ${b.decision} (${b.reasons[0]})`).join('; ')}` };
+}
+
+/** "Set up demo" button: invented suppliers, payments and mandates. Never real data. */
+export async function setupDemo(store: Store, now: string) {
+  for (const v of VENDORS) {
+    await store.putVendor({ vendor: v, owners: [`owner-${v.id.toLowerCase()}`], rejectedIbans: [], history: [{ at: now, event: 'Demo supplier created', by: 'setup' }] });
+  }
+  await store.putPayments(PAYMENTS);
+  await store.putMandate('*', 25_000);
+  return { suppliers: VENDORS.length, payments: PAYMENTS.length, sampleRequests: CHANGE_REQUESTS.map((c) => c.req.id) };
+}

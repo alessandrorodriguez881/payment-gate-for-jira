@@ -1,0 +1,43 @@
+// Storage seam: the handlers only talk to this interface. In Forge it is backed by the
+// Key-Value Store (@forge/kvs, see kvs-store.ts); in the tests by MemoryStore.
+import type { ChangeRequest, ChangeStatus, Requirements, ScheduledPayment, Signal, Vendor, Verification } from '../core/gate.ts';
+
+export interface PendingChange {
+  request: ChangeRequest;
+  issueKey: string;                 // the JSM request that holds the evidence
+  signals: Signal[];
+  requirements: Requirements;
+  verification: Verification;
+  status: ChangeStatus;
+}
+
+export interface VendorRecord {
+  vendor: Vendor;
+  owners: string[];                 // accountIds of colleagues who work with this supplier
+  pending?: PendingChange;
+  rejectedIbans: string[];
+  history: { at: string; event: string; by: string }[];
+}
+
+export interface Store {
+  getVendor(id: string): Promise<VendorRecord | undefined>;
+  putVendor(rec: VendorRecord): Promise<void>;
+  listVendors(): Promise<VendorRecord[]>;
+  getPayments(): Promise<ScheduledPayment[]>;
+  putPayments(p: ScheduledPayment[]): Promise<void>;
+  getMandate(agentId: string): Promise<number>;
+  putMandate(agentId: string, limit: number): Promise<void>;
+}
+
+export class MemoryStore implements Store {
+  vendors = new Map<string, VendorRecord>();
+  payments: ScheduledPayment[] = [];
+  mandates = new Map<string, number>();
+  async getVendor(id: string) { const r = this.vendors.get(id); return r ? structuredClone(r) : undefined; }
+  async putVendor(rec: VendorRecord) { this.vendors.set(rec.vendor.id, structuredClone(rec)); }
+  async listVendors() { return [...this.vendors.values()].map((r) => structuredClone(r)); }
+  async getPayments() { return structuredClone(this.payments); }
+  async putPayments(p: ScheduledPayment[]) { this.payments = structuredClone(p); }
+  async getMandate(agentId: string) { return this.mandates.get(agentId) ?? this.mandates.get('*') ?? 0; }
+  async putMandate(agentId: string, limit: number) { this.mandates.set(agentId, limit); }
+}
