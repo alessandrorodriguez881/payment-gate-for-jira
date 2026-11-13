@@ -70,8 +70,10 @@ export function detectSignals(
     out.push({ code: 'LOOKALIKE_DOMAIN', severity: 'high', rule: '§2.1',
       evidence: `Sender domain looks like ${sender.matched} but is not it (${sender.how}).` });
   } else if (sender.kind === 'unrelated') {
-    out.push({ code: 'UNKNOWN_SENDER_DOMAIN', severity: 'medium', rule: '§2.1',
-      evidence: 'Sender domain is not one of the supplier domains on file.' });
+    // High, not medium: the request did not come through any channel we hold for this supplier.
+    // (Changed on 13-nov after the noise bench: as medium, free-mail frauds passed as standard half the time.)
+    out.push({ code: 'UNKNOWN_SENDER_DOMAIN', severity: 'high', rule: '§2.1',
+      evidence: 'The request does not come from any email domain on file for this supplier.' });
   }
 
   const iban = checkIban(req.newIban);

@@ -67,11 +67,12 @@ test('the classic BEC case shows every signal the demo talks about', () => {
   assert.deepEqual(codes, ['IBAN_COUNTRY_MISMATCH', 'LARGE_PAYMENT_SOON', 'LOOKALIKE_DOMAIN', 'NEW_PHONE_IN_REQUEST', 'PRESSURE_LANGUAGE', 'VOP_NO_MATCH']);
 });
 
-test('the quiet fraud is caught without any high signal (two mediums or more)', () => {
+test('the quiet fraud (polite, same country) is caught: off-channel sender plus medium signals', () => {
   const c = caseOf('CR-2');
   const s = detectSignals(c.req, vendor('V-ORBI'), PAYMENTS);
-  assert.equal(s.some((x) => x.severity === 'high'), false);
-  assert.ok(s.filter((x) => x.severity === 'medium').length >= 2);
+  assert.equal(riskLevel(s), 'elevated');
+  assert.ok(s.some((x) => x.code === 'UNKNOWN_SENDER_DOMAIN' && x.severity === 'high'));
+  assert.ok(s.filter((x) => x.severity === 'medium').length >= 2, 'still elevated even if the sender rule were removed');
 });
 
 function heldState(id: string): VendorState {

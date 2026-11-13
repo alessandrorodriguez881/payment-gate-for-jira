@@ -52,7 +52,7 @@ function splitDomain(d: string): { label: string; tld: string } {
 
 export type DomainVerdict =
   | { kind: 'known'; matched: string }
-  | { kind: 'lookalike'; matched: string; how: 'homoglyph' | 'edit' | 'tld_swap' | 'punycode' }
+  | { kind: 'lookalike'; matched: string; how: 'homoglyph' | 'edit' | 'tld_swap' | 'punycode' | 'cousin' }
   | { kind: 'unrelated' };
 
 /**
@@ -71,8 +71,12 @@ export function classifySender(sender: string, knownDomains: string[]): DomainVe
     if (s.includes('xn--') && skeleton(s) === skeleton(k)) return { kind: 'lookalike', matched: k, how: 'punycode' };
     if (skeleton(s) === skeleton(k)) return { kind: 'lookalike', matched: k, how: 'homoglyph' };
     if (sp.label === kp.label && sp.tld !== kp.tld) return { kind: 'lookalike', matched: k, how: 'tld_swap' };
-    const dist = levenshtein(sp.label.replace(/-/g, ''), kp.label.replace(/-/g, ''));
-    if (kp.label.length >= 5 && dist > 0 && dist <= 2) return { kind: 'lookalike', matched: k, how: 'edit' };
+    const a = sp.label.replace(/-/g, '');
+    const b = kp.label.replace(/-/g, '');
+    const dist = levenshtein(a, b);
+    if (b.length >= 5 && dist > 0 && dist <= 2) return { kind: 'lookalike', matched: k, how: 'edit' };
+    // "Cousin" domains add a word to the real name: acme-supplies-billing, acmesupplies-payments.
+    if (b.length >= 5 && a !== b && a.includes(b)) return { kind: 'lookalike', matched: k, how: 'cousin' };
   }
   return { kind: 'unrelated' };
 }
