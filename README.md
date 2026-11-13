@@ -3,26 +3,70 @@
 **No supplier payment leaves without passing the gate, whether a person or an AI agent prepares it.**
 When a supplier's bank details change and something does not add up, payments to that supplier are held until the right, separate people have verified the change.
 
-Status (13-nov-2026): the rules engine and its tests are done and run locally. The Forge app (manifest, Rovo agent, `rovo:mcp` tools, workflow validator) is a **draft** that has not been deployed yet.
+**Demo video (<DURACION_DEL_VIDEO>):** <URL_DEL_VIDEO>
 
-## What it does
-- **Bank-detail change requests (Jira Service Management):** checks the request for look-alike and off-channel sender domains, IBAN checksum and country, Verification of Payee result, big payments due soon, pressure language, new phone numbers and recent contact changes. Each signal cites its policy rule.
-- **Hold and verify:** every change needs a call-back to the phone number on file. Elevated changes also need two approvals and a confirmation from a colleague who works with the supplier. The requester, the person who calls back and the approvers must all be different people.
-- **One gate for every payer:** `can-pay` answers PAY, HOLD, BLOCK or ESCALATE. The same answer serves the Rovo agent, external AI agents through the Atlassian MCP server (`rovo:mcp`) and a Jira workflow validator that stops a payment run from being released. AI agents also have a spending mandate: above it, a person must release the payment.
+**Install it on your Jira Cloud site:** <ENLACE_DE_INSTALACION> (Forge installation link)
 
-## Run the tests
-Node.js 24 or later, no dependencies:
+[![tests](https://github.com/<USUARIO_DE_GITHUB>/<NOMBRE_DEL_REPO>/actions/workflows/tests.yml/badge.svg)](https://github.com/<USUARIO_DE_GITHUB>/<NOMBRE_DEL_REPO>/actions/workflows/tests.yml)
+
+## For judges: 60 seconds
+
+<RUTA_DE_60_SEGUNDOS: se escribe tras el primer despliegue en el sitio de desarrollo, con el nombre exacto de cada botón y lo que se ve; recorrida en un sitio limpio>
+
+| Step | What you should see |
+|---|---|
+| **<BOTON_O_PASO>** | <LO_QUE_SE_VE> |
+
+### Run the tests (no keys, no network, no install)
+Node.js 24 or later; the project has no dependencies for the rules and their tests:
 ```
 npm test
+npm run bench
 ```
-- `test/core.test.ts`: the rules, with planted cases.
-- `test/handlers.test.ts`: the demo story end to end, with an in-memory store.
-- `test/bench.test.ts`: a noise bench of 640 seeded cases, with thresholds written before the first run. Results and limits are in [BENCH.md](BENCH.md).
+`npm test` runs 19 tests:
+- `test/core.test.ts`: the rules, with planted cases;
+- `test/handlers.test.ts`: the demo story end to end, with an in-memory store;
+- `test/bench.test.ts`: a noise bench of 640 seeded cases, with thresholds written before the first run.
 
-## Honest limits
-- All suppliers, people, phone numbers and accounts are invented demo data.
-- The bench uses synthetic data made by us, so it measures the rules against our own assumptions.
-- When the supplier's real mailbox is hacked, the sender is genuine. In that case the call-back is what stops the fraud.
+`npm run bench` prints the bench table for three seeds. GitHub Actions runs the tests on every push (the badge at the top).
 
-## How it was built
-Built by Alessandro Lair with Claude Code (Anthropic) as a coding assistant: the idea, the decisions and the checks are his. The rules decide, and the Rovo agent only explains. The app does not call Forge LLMs.
+### What it does
+- **Bank-detail change requests (Jira Service Management):** the app checks each request for:
+  - look-alike and off-channel sender domains;
+  - the IBAN checksum and its country;
+  - the Verification of Payee result;
+  - big payments due soon;
+  - pressure language, a new phone number and recent contact changes.
+
+  Each signal cites its policy rule.
+- **Hold and verify:** every change needs a call-back to the phone number on file. Elevated changes also need two approvals and a confirmation from a colleague who works with the supplier. The requester, the person who calls back and the approvers must all be different people.
+- **One gate for every payer:** `can-pay` answers PAY, HOLD, BLOCK or ESCALATE. The same answer serves:
+  - the Rovo agent;
+  - external AI agents, through the Atlassian MCP server (`rovo:mcp`);
+  - a Jira workflow validator that stops a payment run from being released.
+
+  AI agents also have a spending mandate: above it, a person must release the payment.
+
+### Where each number comes from
+| Number | Where it comes from | Check it yourself |
+|---|---|---|
+| 19 tests | `test/*.test.ts` | `npm test` |
+| 640 bench cases (200 invented suppliers, 400 legit changes, 4 fraud types × 60) | `src/bench/generate.ts` | `npm run bench` |
+| 97-100 % of look-alike and free-mail frauds get the extra steps (T1, T2, T4, three seeds) | [BENCH.md](BENCH.md) | `npm run bench` |
+| 1.8-4.5 % of legit changes get the extra steps | [BENCH.md](BENCH.md) | `npm run bench` |
+| 53-62 % when the supplier's real mailbox is hacked (T3) | [BENCH.md](BENCH.md) | `npm run bench` |
+
+### What is real and what is simulated
+- **Real:** the rules, the separation of duties, the IBAN checksum and the look-alike detection run as written and are tested.
+- **Simulated or synthetic:** every supplier, person, phone number, bank account and payment is invented demo data. The Verification of Payee result is an input field: the app does not call a bank.
+- **Not built yet (13-nov):** the Forge deployment. `manifest.yml`, `src/index.ts` and `src/forge/kvs-store.ts` are drafts that have not been checked with `forge lint`. The issue panel, the "Set up demo" button inside Jira and the Teamwork Graph lookup are still to do.
+
+### Honest limits
+- **The bench uses synthetic data made by us,** so it measures the rules against our own assumptions about fraud and noise. It does not use real accounts-payable data.
+- **One rule was changed after the first bench run.** A request from a domain that is not on file was a medium signal, and free-mail frauds passed as standard 31 times out of 60. It is now a high signal, with the thresholds unchanged, and it was confirmed on two new seeds ([BENCH.md](BENCH.md)).
+- **The weak spot is a hacked real mailbox:** the sender is genuine, so only the account, the VoP result and the timing can raise the bar. The mandatory call-back to the number on file is what stops it.
+- **The extra friction is not counted:** in the bench, legit requests always come from a domain on file. A supplier writing from a new domain after a rebrand would get the extra steps.
+
+### Use of AI
+- **In the product:** rules make every decision. The Rovo agent only explains the decisions and cites the policy, and it never decides a payment. The app does not call Forge LLMs.
+- **In development:** built by Alessandro Lair with Claude Code (Anthropic) as a coding assistant. The idea, the decisions and the checks are his.

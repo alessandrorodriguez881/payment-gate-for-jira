@@ -1,0 +1,21 @@
+name: tests
+
+# Adapted from the shared template (hackathons/plantillas/tests.yml) for a Node project:
+# the rules and their tests have no dependencies, so there is nothing to install.
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+      - name: Offline tests (no keys, no network)
+        run: npm test
+      - name: Noise bench table
+        run: npm run bench
