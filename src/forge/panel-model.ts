@@ -1,0 +1,103 @@
+// What the issue panel shows to the person looking at it. Pure, so it is tested locally;
+// the UI Kit component only renders this. Which buttons a viewer gets is decided by simulating
+// the step with the same changeStatus() rules, so the panel can never offer a step the gate rejects.
+import { changeStatus, riskLevel, type Severity, type Verification } from '../core/gate.ts';
+import { maskIban } from '../core/iban.ts';
+import type { Step } from './handlers.ts';
+import type { VendorRecord } from './store.ts';
+
+export type Tone = 'danger' | 'warning' | 'success' | 'neutral';
+
+export interface PanelAction { label: string; step: Step }
+export interface PanelStep { label: string; done: boolean; by?: string; youCan: boolean; whyNot?: string }
+
+export interface PanelModel {
+  headline: { tone: Tone; title: string; subtitle: string };
+  signals: { severity: Severity; text: string; rule: string }[];
+  steps: PanelStep[];
+  actions: PanelAction[];
+  phoneOnFile?: string;   // shown so the caller never uses the number from the request
+  history: { at: string; event: string; by: string }[];
+}
+
+const ORDER: Record<Severity, number> = { high: 0, medium: 1, low: 2 };
+
+function newViolations(rec: VendorRecord, v: Verification): string[] {
+  const p = rec.pending!;
+  const s = changeStatus(rec.vendor, p.requirements, v, rec.owners);
+  return s.state === 'ON_HOLD' ? s.violations : [];
+}
+
+function trial(rec: VendorRecord, viewer: string, step: Step): string | undefined {
+  const p = rec.pending!;
+  const before = new Set(newViolations(rec, p.verification));
+  const v: Verification = structuredClone(p.verification);
+  if (step.kind === 'callback') v.callback = { by: viewer, phoneUsed: step.phoneUsed, confirmed: step.confirmed };
+  if (step.kind === 'owner') v.ownerConfirmation = { by: viewer, expected: step.expected };
+  if (step.kind === 'approve') {
+    if (v.approvals.some((a) => a.by === viewer)) return 'You have already approved this change.';
+    v.approvals.push({ by: viewer });
+  }
+  return newViolations(rec, v).find((x) => !before.has(x));
+}
+
+export function panelModel(rec: VendorRecord | undefined, viewer: string): PanelModel {
+  if (!rec) {
+    return { headline: { tone: 'neutral', title: 'Unknown supplier', subtitle: 'This request does not match any supplier in the supplier master.' },
+      signals: [], steps: [], actions: [], history: [] };
+  }
+  const history = rec.history.slice(-5).reverse();
+  const p = rec.pending;
+  if (!p || p.status.state !== 'ON_HOLD') {
+    const last = rec.history[rec.history.length - 1];
+    const rejected = /blocked/i.test(last?.event ?? '');
+    return {
+      headline: rejected
+        ? { tone: 'neutral', title: `${rec.vendor.name}: change rejected`, subtitle: 'The new account is blocked for good. Payments go to the account on file.' }
+        : { tone: 'success', title: `${rec.vendor.name}: payable`, subtitle: `Payments go to ${maskIban(rec.vendor.verifiedIban)}. No open bank-detail change.` },
+      signals: [], steps: [], actions: [], history,
+    };
+  }
+
+  const level = riskLevel(p.signals);
+  const v = p.verification;
+  const phone = rec.vendor.phoneOnFile;
+
+  const callbackStep = (confirmed: boolean): Step => ({ kind: 'callback', phoneUsed: phone, confirmed });
+  const steps: PanelStep[] = [];
+  const cbWhy = v.callback ? undefined : trial(rec, viewer, callbackStep(true));
+  steps.push({ label: `Call back the supplier on the number on file (${phone})`, done: !!v.callback, by: v.callback?.by, youCan: !v.callback && !cbWhy, whyNot: cbWhy });
+
+  if (p.requirements.ownerConfirmation) {
+    const isOwner = rec.owners.includes(viewer);
+    const why = v.ownerConfirmation ? undefined : isOwner ? trial(rec, viewer, { kind: 'owner', expected: true }) : 'Only a colleague who works with this supplier can confirm.';
+    steps.push({ label: 'A colleague who works with this supplier confirms they expected the change', done: !!v.ownerConfirmation, by: v.ownerConfirmation?.by, youCan: !v.ownerConfirmation && !why, whyNot: why });
+  }
+  const approvalWhy = trial(rec, viewer, { kind: 'approve' });
+  for (let i = 0; i < p.requirements.approvals; i++) {
+    const a = v.approvals[i];
+    const nextOpen = !a && i === v.approvals.length;
+    steps.push({ label: `Approval ${i + 1} of ${p.requirements.approvals}`, done: !!a, by: a?.by, youCan: nextOpen && !approvalWhy, whyNot: nextOpen ? approvalWhy : undefined });
+  }
+
+  const actions: PanelAction[] = [];
+  if (steps[0].youCan) {
+    actions.push({ label: 'Supplier confirmed the change on the call-back', step: callbackStep(true) });
+    actions.push({ label: 'Supplier did NOT ask for this change', step: callbackStep(false) });
+  }
+  if (p.requirements.ownerConfirmation && steps[1].youCan) {
+    actions.push({ label: 'I expected this change', step: { kind: 'owner', expected: true } });
+    actions.push({ label: 'I did not expect this change', step: { kind: 'owner', expected: false } });
+  }
+  if (steps.some((s) => s.label.startsWith('Approval') && s.youCan)) actions.push({ label: 'Approve', step: { kind: 'approve' } });
+
+  return {
+    headline: {
+      tone: level === 'elevated' ? 'danger' : 'warning',
+      title: `${rec.vendor.name} is ON HOLD`,
+      subtitle: `Bank-detail change ${p.issueKey} to ${maskIban(p.request.newIban)} · ${level} risk · no payment to this supplier until it is verified`,
+    },
+    signals: [...p.signals].sort((a, b) => ORDER[a.severity] - ORDER[b.severity]).map((s) => ({ severity: s.severity, text: s.evidence, rule: s.rule })),
+    steps, actions, phoneOnFile: phone, history,
+  };
+}
