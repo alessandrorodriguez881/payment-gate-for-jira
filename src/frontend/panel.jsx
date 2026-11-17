@@ -95,7 +95,7 @@ function RunView({ view }) {
   return (
     <Stack space="space.200">
       <SectionMessage appearance={view.ok ? 'success' : 'error'} title={view.ok ? 'This payment run can be released' : `Release blocked: ${blocked} of ${view.rows.length} lines are not payable`}>
-        <Text>The workflow validator runs this same check when someone moves the run to Release.</Text>
+        <Text>Jira runs this same check (a workflow validator) when someone moves the run to Done, so a blocked run cannot be closed by mistake.</Text>
       </SectionMessage>
       <DynamicTable head={head} rows={rows} />
     </Stack>

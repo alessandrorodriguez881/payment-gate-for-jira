@@ -64,7 +64,8 @@ export function runLinesForDemo(): RunLine[] {
 /**
  * "Set up demo" (re-runnable). Resets the invented suppliers, then makes sure every sample request
  * has its Jira issue. New issues are put on hold by the trigger; issues that already exist are
- * re-applied here, because Jira will not send a "created" event for them again.
+ * re-applied here, because Jira will not send a "created" event for them again. Issues left in
+ * another project (the demo moved to a new PAY project) are not reused: new ones are created here.
  */
 export async function setupSite(store: Store, jira: JiraPort, now: string) {
   const project = await jira.findProject();
@@ -75,11 +76,12 @@ export async function setupSite(store: Store, jira: JiraPort, now: string) {
   const map = await store.getDemoIssues();
   const created: string[] = [];
   const reapplied: string[] = [];
+  const reusable = async (k: string | undefined) => !!k && k.startsWith(`${project.key}-`) && (await jira.issueExists(k));
 
   for (const { req } of CHANGE_REQUESTS.filter((c) => SITE_DEMO_REQUESTS.includes(c.req.id))) {
     const vendor = VENDORS.find((v) => v.id === req.vendorId)!;
     const known = map[req.id];
-    if (known && (await jira.issueExists(known))) {
+    if (await reusable(known)) {
       await onChangeRequest(store, known, req, 'demo-ap-clerk', now);
       reapplied.push(known);
       continue;
@@ -100,7 +102,7 @@ export async function setupSite(store: Store, jira: JiraPort, now: string) {
   }
 
   const runKnown = map.RUN;
-  if (!(runKnown && (await jira.issueExists(runKnown)))) {
+  if (!(await reusable(runKnown))) {
     map.RUN = await jira.createIssue({
       project,
       summary: 'Payment run 9-Dec-2026 (demo): 5 supplier payments',

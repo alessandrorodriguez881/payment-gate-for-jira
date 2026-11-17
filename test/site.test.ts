@@ -119,3 +119,16 @@ test('agent scene (rovo:mcp): the same can-pay answers PAY, ESCALATE above the m
   assert.match(fraud.text, /not verified yet/);
   assert.ok(!fraud.text.includes(acme.pending!.request.newIban), 'the agent never gets the full IBAN back');
 });
+
+test('when the demo moves to a new project (PAY), "Set up demo" creates fresh issues there instead of reusing the old ones', async () => {
+  const { store, jira } = await demoSite();
+  const old = await store.getDemoIssues();
+  jira.project = { id: '10001', key: 'PAYX', name: 'Supplier payments', issueTypeId: '10002' };
+  const r = await setupSite(store, jira, NOW);
+  assert.ok(r.ok);
+  if (!r.ok) return;
+  assert.equal(r.reapplied.length, 0);
+  assert.equal(r.created.length, SITE_DEMO_REQUESTS.length + 1);
+  assert.ok(r.created.every((k) => k.startsWith('PAYX-')));
+  assert.notDeepEqual(r.issues, old);
+});
