@@ -25,7 +25,7 @@ Node.js 24 or later (`npm install` only adds the Forge SDK; the rules and their 
 npm test
 npm run bench
 ```
-`npm test` runs 38 tests:
+`npm test` runs 39 tests:
 - `test/core.test.ts`: the rules, with planted cases;
 - `test/handlers.test.ts`: the demo story end to end, with an in-memory store;
 - `test/panel.test.ts`: what the issue panel shows each person. It only offers the steps the gate would accept from that person;
@@ -56,7 +56,7 @@ npm run bench
 ### Where each number comes from
 | Number | Where it comes from | Check it yourself |
 |---|---|---|
-| 38 tests | `test/*.test.ts` | `npm test` |
+| 39 tests | `test/*.test.ts` | `npm test` |
 | 640 bench cases (200 invented suppliers, 400 legit changes, 4 fraud types × 60) | `src/bench/generate.ts` | `npm run bench` |
 | 97-100 % of look-alike and free-mail frauds get the extra steps (T1, T2, T4, three seeds) | [BENCH.md](BENCH.md) | `npm run bench` |
 | 1.8-4.5 % of legit changes get the extra steps | [BENCH.md](BENCH.md) | `npm run bench` |
@@ -65,7 +65,7 @@ npm run bench
 ### What is real and what is simulated
 - **Real:** the rules, the separation of duties, the IBAN checksum and the look-alike detection run as written and are tested.
 - **Simulated or synthetic:** every supplier, person, phone number, bank account and payment is invented demo data. The Verification of Payee result is an input field: the app does not call a bank.
-- **Deployed on a Jira test site (17-nov):** the Forge app is registered, deployed to the development environment and installed on a developer site. "Set up demo" creates the 3 bank-detail change requests and the payment run as Jira issues; the trigger puts those 3 suppliers on hold; the `can-pay` action answers PAY (12,900), ESCALATE (30,000, above the agent's mandate) and HOLD (48,250 to Acme's new account), as in the tests. Not checked yet: the issue panel and the page as a person sees them in Jira, and the MCP connection from Claude. The Teamwork Graph lookup is still to do.
+- **Deployed on a Jira test site (17-nov):** the Forge app is registered, deployed to the development environment and installed on a developer site. "Set up demo" creates the 3 bank-detail change requests and the payment run as Jira issues; the trigger puts those 3 suppliers on hold; the `can-pay` action answers PAY (12,900), ESCALATE (30,000, above the agent's mandate) and HOLD (48,250 to Acme's new account), as in the tests. The issue panel and the page work in Jira, and the workflow validator on the "Done" transition stops the payment run while any line is on hold. Not checked yet: the MCP connection from Claude. The Teamwork Graph lookup is still to do.
 
 ### Honest limits
 - **The bench uses synthetic data made by us,** so it measures the rules against our own assumptions about fraud and noise. It does not use real accounts-payable data.
