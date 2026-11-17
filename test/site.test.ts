@@ -4,8 +4,9 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { MemoryStore } from '../src/forge/store.ts';
 import type { JiraPort, ProjectRef } from '../src/forge/jira.ts';
-import { issueView, onIssueCreatedFor, recordStepFor, setupSite, viewerFor, REQUEST_PROP } from '../src/forge/site.ts';
+import { issueView, onIssueCreatedFor, recordStepFor, setupSite, viewerFor, REQUEST_PROP, SITE_DEMO_REQUESTS } from '../src/forge/site.ts';
 import { CHANGE_REQUESTS } from '../src/core/demo-data.ts';
+import { canPayTool } from '../src/forge/handlers.ts';
 
 const NOW = '2026-12-07T09:00:00Z';
 
@@ -41,10 +42,10 @@ test('without a Jira project, "Set up demo" says what to do and changes nothing'
   assert.equal((await store.listVendors()).length, 0);
 });
 
-test('"Set up demo" creates one issue per sample request plus a payment run; the trigger puts suppliers on hold', async () => {
+test('"Set up demo" creates the demo requests plus a payment run; the trigger puts those suppliers on hold', async () => {
   const { store, jira, issues } = await demoSite();
-  assert.equal(jira.issues.size, CHANGE_REQUESTS.length + 1);
-  for (const { req } of CHANGE_REQUESTS) {
+  assert.equal(jira.issues.size, SITE_DEMO_REQUESTS.length + 1);
+  for (const { req } of CHANGE_REQUESTS.filter((c) => SITE_DEMO_REQUESTS.includes(c.req.id))) {
     const issue = jira.issues.get(issues[req.id])!;
     assert.ok(!issue.summary.includes(req.newIban) && !issue.description.join(' ').includes(req.newIban), 'the full IBAN never appears in the issue text');
     assert.equal((issue.props[REQUEST_PROP] as { loggedBy: string }).loggedBy, 'demo-ap-clerk');
@@ -55,13 +56,14 @@ test('"Set up demo" creates one issue per sample request plus a payment run; the
   assert.equal(acme?.pending?.verification.requestedBy, 'demo-ap-clerk', 'the demo requester, not the app user that created the issue');
 });
 
-test('the payment-run issue shows the gate decision for every line and is blocked while suppliers are on hold', async () => {
+test('the payment-run issue shows the gate decision for every line: held suppliers block the release, the others pay', async () => {
   const { store, jira, issues } = await demoSite();
   const v = await issueView(store, jira, issues.RUN, 'someone');
   assert.equal(v.kind, 'run');
   if (v.kind !== 'run') return;
   assert.equal(v.ok, false);
-  assert.equal(v.rows.find((r) => r.vendorId === 'V-ACME')?.decision, 'HOLD');
+  const by = Object.fromEntries(v.rows.map((r) => [r.vendorId, r.decision]));
+  assert.deepEqual(by, { 'V-ACME': 'HOLD', 'V-NORD': 'HOLD', 'V-BLUE': 'PAY', 'V-LUMA': 'PAY', 'V-ORBI': 'HOLD' });
   assert.ok(v.rows.every((r) => !/\d{6}/.test(r.account.replace(/\s/g, '').slice(4, -4))), 'accounts are masked');
 });
 
@@ -100,6 +102,20 @@ test('running "Set up demo" again resets the demo without creating duplicate iss
   if (!r.ok) return;
   assert.equal(jira.issues.size, before);
   assert.equal(r.created.length, 0);
-  assert.equal(r.reapplied.length, CHANGE_REQUESTS.length);
+  assert.equal(r.reapplied.length, SITE_DEMO_REQUESTS.length);
   assert.equal((await store.getVendor('V-ACME'))?.pending?.status.state, 'ON_HOLD');
+});
+
+test('agent scene (rovo:mcp): the same can-pay answers PAY, ESCALATE above the mandate and HOLD on the fraud', async () => {
+  const { store } = await demoSite();
+  const blue = (await store.getVendor('V-BLUE'))!.vendor;
+  const acme = (await store.getVendor('V-ACME'))!;
+  const pay = await canPayTool(store, { vendorId: 'V-BLUE', iban: blue.verifiedIban, amount: 12_900 }, 'claude-agent');
+  assert.equal(pay.decision, 'PAY');
+  const big = await canPayTool(store, { vendorId: 'V-BLUE', iban: blue.verifiedIban, amount: 30_000 }, 'claude-agent');
+  assert.equal(big.decision, 'ESCALATE');
+  const fraud = await canPayTool(store, { vendorId: 'V-ACME', iban: acme.pending!.request.newIban, amount: 48_250 }, 'claude-agent');
+  assert.equal(fraud.decision, 'HOLD');
+  assert.match(fraud.text, /not verified yet/);
+  assert.ok(!fraud.text.includes(acme.pending!.request.newIban), 'the agent never gets the full IBAN back');
 });

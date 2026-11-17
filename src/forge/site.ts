@@ -29,6 +29,14 @@ export const PERSONAS = [
 
 const DEMO_VENDORS = new Set(VENDORS.map((v) => v.id));
 
+/**
+ * The requests "Set up demo" opens in Jira: the classic fraud (Acme), the quiet fraud (Orbis) and a
+ * routine legit change (Nordlicht). Bluewave and Luma stay payable on purpose, so the payment run and
+ * the agent scene show every answer: PAY, HOLD and, above the agent's mandate, ESCALATE. The other
+ * two samples (second billing domain, typo IBAN) are covered by the tests and the bench.
+ */
+export const SITE_DEMO_REQUESTS = ['CR-1', 'CR-2', 'CR-3'];
+
 /** The id the gate sees: the real account, or an invented persona on an invented supplier. */
 export function viewerFor(accountId: string, vendorId: string | undefined, actingAs?: string): string {
   if (!actingAs || !vendorId || !DEMO_VENDORS.has(vendorId)) return accountId;
@@ -68,7 +76,7 @@ export async function setupSite(store: Store, jira: JiraPort, now: string) {
   const created: string[] = [];
   const reapplied: string[] = [];
 
-  for (const { req } of CHANGE_REQUESTS) {
+  for (const { req } of CHANGE_REQUESTS.filter((c) => SITE_DEMO_REQUESTS.includes(c.req.id))) {
     const vendor = VENDORS.find((v) => v.id === req.vendorId)!;
     const known = map[req.id];
     if (known && (await jira.issueExists(known))) {

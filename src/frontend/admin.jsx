@@ -46,7 +46,7 @@ const App = () => {
       <Heading size="small">Suppliers on hold</Heading>
       {data === undefined ? <Spinner label="Loading" /> : rows.length ? <DynamicTable head={head} rows={rows} /> : <Text>No supplier is on hold.</Text>}
       <Heading size="small">Demo</Heading>
-      <Text>Creates 5 invented suppliers, their payments and one Jira issue per sample request (plus a payment run). Running it again resets the demo.</Text>
+      <Text>Creates 5 invented suppliers and their payments, 3 bank-detail change requests (two frauds, one routine change) and a payment run, as Jira issues. Running it again resets the demo.</Text>
       <Button appearance="primary" isDisabled={busy} onClick={setup}>{busy ? 'Setting up…' : 'Set up demo'}</Button>
       <Heading size="small">Import suppliers from your ERP (CSV)</Heading>
       <Text>Columns: supplier id, name, country, email, iban, phone (SAP and Spanish header names work too). New suppliers are created. For a supplier you already have, only the name can change: a different bank account, phone or email domain is never applied from a file. It must go through a verified bank-detail change.</Text>
