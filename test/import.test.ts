@@ -25,6 +25,7 @@ test('new suppliers are created; a typo IBAN, a missing phone or a missing domai
     `V-NEW2,Typo Ltd,ES,ap@typo.example,${goodES.slice(0, -1)}${goodES.endsWith('1') ? '2' : '1'},+34 910 000 556`,
     `V-NEW3,No Phone,ES,ap@nophone.example,${otherES},`,
     `V-NEW4,No Mail,ES,,${otherES},+34 910 000 557`,
+    `V/NEW 5*,Bad Id,ES,ap@badid.example,${otherES},+34 910 000 558`,
   ].join('\n');
   const plan = planImport(csv, []);
   assert.deepEqual(plan.created.map((v) => v.id), ['V-NEW1']);
@@ -32,6 +33,7 @@ test('new suppliers are created; a typo IBAN, a missing phone or a missing domai
   assert.match(plan.rejected.find((r) => r.line === 3)!.reason, /checksum/);
   assert.match(plan.rejected.find((r) => r.line === 4)!.reason, /call-back/);
   assert.match(plan.rejected.find((r) => r.line === 5)!.reason, /sender/);
+  assert.match(plan.rejected.find((r) => r.line === 6)!.reason, /can only use letters/, 'the ID becomes a Forge storage key');
 });
 
 test('SAP and Spanish header names are recognised', () => {

@@ -91,6 +91,8 @@ export function planImport(csv: string, existing: Vendor[]): ImportPlan {
     const cell = (f: keyof typeof ALIASES) => (r[col[f]] ?? '').trim();
     const id = cell('id');
     if (!id) return plan.rejected.push({ line, reason: 'No supplier ID.' });
+    // The ID becomes part of a Forge storage key: letters, digits and : . _ # - only.
+    if (!/^[A-Za-z0-9:._#-]{1,64}$/.test(id)) return plan.rejected.push({ line, reason: `Supplier ID "${id}" can only use letters, digits and : . _ # - (up to 64).` });
     if (seen.has(id)) return plan.rejected.push({ line, reason: `Supplier ${id} appears twice in the file.` });
     seen.add(id);
 

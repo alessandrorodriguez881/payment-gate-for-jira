@@ -5,6 +5,9 @@ import type { ScheduledPayment } from '../core/gate';
 import type { Store, VendorRecord } from './store';
 
 const VENDOR = 'vendor:';
+// Forge KVS keys must match ^(?!\s+$)[a-zA-Z0-9:._\s-#]+$ (seen on the dev site, 17-nov): no '*'.
+const KEY_OK = /^[a-zA-Z0-9:._#-]+$/;
+const mandateKey = (agentId: string) => (agentId === '*' ? 'mandate:default' : `mandate:agent:${agentId}`);
 
 export class KvsStore implements Store {
   async getVendor(id: string) { return (await kvs.get(`${VENDOR}${id}`)) as VendorRecord | undefined; }
@@ -24,9 +27,13 @@ export class KvsStore implements Store {
   async getPayments() { return ((await kvs.get('payments')) as ScheduledPayment[] | undefined) ?? []; }
   async putPayments(p: ScheduledPayment[]) { await kvs.set('payments', p); }
   async getMandate(agentId: string) {
-    return ((await kvs.get(`mandate:${agentId}`)) as number | undefined) ?? ((await kvs.get('mandate:*')) as number | undefined) ?? 0;
+    const own = KEY_OK.test(agentId) ? ((await kvs.get(mandateKey(agentId))) as number | undefined) : undefined;
+    return own ?? ((await kvs.get(mandateKey('*'))) as number | undefined) ?? 0;
   }
-  async putMandate(agentId: string, limit: number) { await kvs.set(`mandate:${agentId}`, limit); }
+  async putMandate(agentId: string, limit: number) {
+    if (agentId !== '*' && !KEY_OK.test(agentId)) throw new Error(`Agent id "${agentId}" cannot be stored as a mandate key.`);
+    await kvs.set(mandateKey(agentId), limit);
+  }
   async getDemoIssues() { return ((await kvs.get('demo:issues')) as Record<string, string> | undefined) ?? {}; }
   async putDemoIssues(map: Record<string, string>) { await kvs.set('demo:issues', map); }
 }
