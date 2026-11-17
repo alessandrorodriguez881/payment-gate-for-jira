@@ -8,6 +8,8 @@ import { invoke } from '@forge/bridge';
 const TONE = { danger: 'error', warning: 'warning', success: 'success', neutral: 'information' };
 const SEVERITY = { high: 'removed', medium: 'moved', low: 'default' };
 const DECISION = { PAY: 'success', HOLD: 'moved', BLOCK: 'removed', ESCALATE: 'inprogress' };
+// Lozenges keep their width next to long text (on the site they were cut to "wa...").
+const tag = xcss({ flexShrink: 0 });
 const card = xcss({ padding: 'space.100', borderRadius: 'border.radius', backgroundColor: 'color.background.neutral.subtle' });
 
 const money = (n) => Number(n).toLocaleString('en-US');
@@ -40,7 +42,7 @@ function ChangeView({ view, onStep, busy, actingAs, setActingAs }) {
           <Heading size="small">Why it is on hold</Heading>
           {m.signals.map((s, i) => (
             <Inline key={i} space="space.100" alignBlock="start">
-              <Lozenge appearance={SEVERITY[s.severity]}>{s.severity}</Lozenge>
+              <Box xcss={tag}><Lozenge appearance={SEVERITY[s.severity]}>{s.severity}</Lozenge></Box>
               <Text>{s.text} <Strong>(policy {s.rule})</Strong></Text>
             </Inline>
           ))}
@@ -52,7 +54,7 @@ function ChangeView({ view, onStep, busy, actingAs, setActingAs }) {
           <Heading size="small">Verification steps</Heading>
           {m.steps.map((s, i) => (
             <Inline key={i} space="space.100" alignBlock="start">
-              <Lozenge appearance={s.done ? 'success' : s.youCan ? 'inprogress' : 'default'}>{s.done ? 'done' : s.youCan ? 'you can' : 'waiting'}</Lozenge>
+              <Box xcss={tag}><Lozenge appearance={s.done ? 'success' : s.youCan ? 'inprogress' : 'default'}>{s.done ? 'done' : s.youCan ? 'you can' : 'waiting'}</Lozenge></Box>
               <Text>{s.label}{s.by ? ` · by ${s.by}` : ''}{!s.done && s.whyNot ? ` · ${s.whyNot}` : ''}</Text>
             </Inline>
           ))}
@@ -73,7 +75,7 @@ function ChangeView({ view, onStep, busy, actingAs, setActingAs }) {
       {m.history.length > 0 && (
         <Stack space="space.050">
           <Heading size="small">History</Heading>
-          {m.history.map((h, i) => <Text key={i}>{h.at.slice(0, 16).replace('T', ' ')} · {h.event} ({h.by})</Text>)}
+          {m.history.map((h, i) => <Text key={i}>{h.at.slice(0, 16).replace('T', ' ')} UTC · {h.event} ({h.by})</Text>)}
         </Stack>
       )}
     </Stack>
