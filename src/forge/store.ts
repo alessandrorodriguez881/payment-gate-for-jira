@@ -1,6 +1,6 @@
 // Storage seam: the handlers only talk to this interface. In Forge it is backed by the
 // Key-Value Store (@forge/kvs, see kvs-store.ts); in the tests by MemoryStore.
-import type { ChangeRequest, ChangeStatus, Requirements, ScheduledPayment, Signal, Vendor, Verification } from '../core/gate.ts';
+import type { ChangeRequest, ChangeStatus, Requirements, ScheduledPayment, Signal, Vendor, Verification } from '../core/gate';
 
 export interface PendingChange {
   request: ChangeRequest;
@@ -27,12 +27,16 @@ export interface Store {
   putPayments(p: ScheduledPayment[]): Promise<void>;
   getMandate(agentId: string): Promise<number>;
   putMandate(agentId: string, limit: number): Promise<void>;
+  /** Demo only: which Jira issue holds each sample request (CR-1 → PAY-3), so "Set up demo" can be re-run. */
+  getDemoIssues(): Promise<Record<string, string>>;
+  putDemoIssues(map: Record<string, string>): Promise<void>;
 }
 
 export class MemoryStore implements Store {
   vendors = new Map<string, VendorRecord>();
   payments: ScheduledPayment[] = [];
   mandates = new Map<string, number>();
+  demoIssues: Record<string, string> = {};
   async getVendor(id: string) { const r = this.vendors.get(id); return r ? structuredClone(r) : undefined; }
   async putVendor(rec: VendorRecord) { this.vendors.set(rec.vendor.id, structuredClone(rec)); }
   async listVendors() { return [...this.vendors.values()].map((r) => structuredClone(r)); }
@@ -40,4 +44,6 @@ export class MemoryStore implements Store {
   async putPayments(p: ScheduledPayment[]) { this.payments = structuredClone(p); }
   async getMandate(agentId: string) { return this.mandates.get(agentId) ?? this.mandates.get('*') ?? 0; }
   async putMandate(agentId: string, limit: number) { this.mandates.set(agentId, limit); }
+  async getDemoIssues() { return { ...this.demoIssues }; }
+  async putDemoIssues(map: Record<string, string>) { this.demoIssues = { ...map }; }
 }

@@ -4,12 +4,12 @@
 import {
   canPay, changeStatus, detectSignals, requirementsFor, riskLevel, validatePaymentRun,
   DEFAULT_POLICY, type Caller, type ChangeRequest, type PayDecision, type RunLine, type VendorState,
-} from '../core/gate.ts';
-import { maskIban, normalizeIban } from '../core/iban.ts';
-import { CHANGE_REQUESTS, PAYMENTS, VENDORS } from '../core/demo-data.ts';
-import type { PendingChange, Store, VendorRecord } from './store.ts';
+} from '../core/gate';
+import { maskIban, normalizeIban } from '../core/iban';
+import { CHANGE_REQUESTS, PAYMENTS, VENDORS } from '../core/demo-data';
+import type { PendingChange, Store, VendorRecord } from './store';
 
-const toState = (r: VendorRecord): VendorState => ({
+export const toState = (r: VendorRecord): VendorState => ({
   vendor: r.vendor, rejectedIbans: r.rejectedIbans,
   pending: r.pending ? { request: r.pending.request, status: r.pending.status } : undefined,
 });

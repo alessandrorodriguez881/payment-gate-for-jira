@@ -1,7 +1,7 @@
 // Demo data for the judge's "Set up demo" button and for the tests.
 // Every company, person, phone number and bank account here is invented.
-import { makeIban } from './iban.ts';
-import type { ChangeRequest, ScheduledPayment, Vendor } from './gate.ts';
+import { makeIban } from './iban';
+import type { ChangeRequest, ScheduledPayment, Vendor } from './gate';
 
 export const DEMO_NOW = '2026-12-07T09:00:00Z';
 

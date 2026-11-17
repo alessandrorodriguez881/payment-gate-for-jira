@@ -1,11 +1,29 @@
-# DRAFT (13-nov-2026): written from the Forge docs, NOT yet checked with `forge lint`
-# (needs the Forge CLI and an Atlassian account). The app id is filled by `forge register`.
 modules:
   trigger:
     - key: bank-change-created
       function: on-issue-created
       events:
         - avi:jira:created:issue
+  jira:issuePanel:
+    - key: payment-gate-panel
+      resource: panel
+      resolver:
+        function: resolver
+      render: native
+      title: Payment gate
+      icon: https://developer.atlassian.com/platform/forge/images/icons/issue-panel-icon.svg
+  jira:globalPage:
+    - key: payment-gate-page
+      resource: admin
+      resolver:
+        function: resolver
+      render: native
+      title: Payment gate
+  jira:workflowValidator:
+    - key: payment-run-validator
+      name: Payment gate check
+      description: Blocks the transition if any payment-run line goes to a supplier on hold or to an unverified account.
+      function: validate-run-fn
   rovo:agent:
     - key: payment-gate-agent
       name: Payment Gate
@@ -24,9 +42,7 @@ modules:
       name: Can we pay this supplier?
       function: can-pay-fn
       actionVerb: GET
-      description: >
-        Ask the payment gate before paying a supplier. Returns PAY, HOLD, BLOCK or ESCALATE with the
-        reasons and the policy rule. Call it before every payment, for every supplier and amount.
+      description: Ask the payment gate before paying a supplier. Returns PAY, HOLD, BLOCK or ESCALATE with the reasons and the policy rule. Call it before every payment.
       inputs:
         vendorId:
           title: Supplier ID
@@ -72,11 +88,9 @@ modules:
         - can-pay
         - explain-hold
         - list-held-suppliers
-  jira:workflowValidator:
-    - key: payment-run-validator
-      name: Payment gate check
-      description: Blocks the transition if any payment-run line goes to a supplier on hold or to an unverified account.
-      function: validate-run-fn
+  webtrigger:
+    - key: dev-check
+      function: dev-check-fn
   function:
     - key: on-issue-created
       handler: index.onIssueCreated
@@ -88,9 +102,17 @@ modules:
       handler: index.listHeldAction
     - key: validate-run-fn
       handler: index.validateRunFn
+    - key: resolver
+      handler: index.resolverHandler
+    - key: dev-check-fn
+      handler: index.devCheck
 resources:
   - key: agent-prompt
     path: prompts
+  - key: panel
+    path: src/frontend/panel.jsx
+  - key: admin
+    path: src/frontend/admin.jsx
 app:
   runtime:
     name: nodejs22.x

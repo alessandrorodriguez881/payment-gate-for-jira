@@ -1,8 +1,8 @@
 // Store backed by the Forge Key-Value Store. Not loaded by the local tests (they use MemoryStore).
-// DRAFT: written from the @forge/kvs docs; to be checked on the dev site (❓ query API details).
+// Query API checked against @forge/kvs 2.1.2 types (17-nov); behaviour checked on the dev site.
 import { kvs, WhereConditions } from '@forge/kvs';
-import type { ScheduledPayment } from '../core/gate.ts';
-import type { Store, VendorRecord } from './store.ts';
+import type { ScheduledPayment } from '../core/gate';
+import type { Store, VendorRecord } from './store';
 
 const VENDOR = 'vendor:';
 
@@ -27,4 +27,6 @@ export class KvsStore implements Store {
     return ((await kvs.get(`mandate:${agentId}`)) as number | undefined) ?? ((await kvs.get('mandate:*')) as number | undefined) ?? 0;
   }
   async putMandate(agentId: string, limit: number) { await kvs.set(`mandate:${agentId}`, limit); }
+  async getDemoIssues() { return ((await kvs.get('demo:issues')) as Record<string, string> | undefined) ?? {}; }
+  async putDemoIssues(map: Record<string, string>) { await kvs.set('demo:issues', map); }
 }

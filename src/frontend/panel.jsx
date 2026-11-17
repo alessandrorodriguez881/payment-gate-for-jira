@@ -1,0 +1,137 @@
+// Issue panel (UI Kit). It only renders what the resolver returns; every rule lives in the backend.
+import React, { useEffect, useState } from 'react';
+import ForgeReconciler, {
+  Box, Button, ButtonGroup, DynamicTable, Heading, Inline, Lozenge, SectionMessage, Select, Spinner, Stack, Strong, Text, xcss,
+} from '@forge/react';
+import { invoke } from '@forge/bridge';
+
+const TONE = { danger: 'error', warning: 'warning', success: 'success', neutral: 'information' };
+const SEVERITY = { high: 'removed', medium: 'moved', low: 'default' };
+const DECISION = { PAY: 'success', HOLD: 'moved', BLOCK: 'removed', ESCALATE: 'inprogress' };
+const card = xcss({ padding: 'space.100', borderRadius: 'border.radius', backgroundColor: 'color.background.neutral.subtle' });
+
+const money = (n) => Number(n).toLocaleString('en-US');
+
+function ChangeView({ view, onStep, busy, actingAs, setActingAs }) {
+  const m = view.model;
+  const options = [{ label: 'You (your real account)', value: '' }, ...view.personas.map((p) => ({ label: p.label, value: p.id }))];
+  return (
+    <Stack space="space.200">
+      <SectionMessage title={m.headline.title} appearance={TONE[m.headline.tone]}>
+        <Text>{m.headline.subtitle}</Text>
+      </SectionMessage>
+
+      {view.demo && (
+        <Box xcss={card}>
+          <Stack space="space.050">
+            <Text><Strong>Demo personas.</Strong> Invented roles, so one account can show separation of duties. Real suppliers ignore this.</Text>
+            <Select
+              inputId="acting-as"
+              options={options}
+              value={options.find((o) => o.value === (actingAs ?? '')) ?? options[0]}
+              onChange={(o) => setActingAs(o?.value || undefined)}
+            />
+          </Stack>
+        </Box>
+      )}
+
+      {m.signals.length > 0 && (
+        <Stack space="space.100">
+          <Heading size="small">Why it is on hold</Heading>
+          {m.signals.map((s, i) => (
+            <Inline key={i} space="space.100" alignBlock="start">
+              <Lozenge appearance={SEVERITY[s.severity]}>{s.severity}</Lozenge>
+              <Text>{s.text} <Strong>(policy {s.rule})</Strong></Text>
+            </Inline>
+          ))}
+        </Stack>
+      )}
+
+      {m.steps.length > 0 && (
+        <Stack space="space.100">
+          <Heading size="small">Verification steps</Heading>
+          {m.steps.map((s, i) => (
+            <Inline key={i} space="space.100" alignBlock="start">
+              <Lozenge appearance={s.done ? 'success' : s.youCan ? 'inprogress' : 'default'}>{s.done ? 'done' : s.youCan ? 'you can' : 'waiting'}</Lozenge>
+              <Text>{s.label}{s.by ? ` · by ${s.by}` : ''}{!s.done && s.whyNot ? ` · ${s.whyNot}` : ''}</Text>
+            </Inline>
+          ))}
+          {m.phoneOnFile && <Text>Phone on file for the call-back: <Strong>{m.phoneOnFile}</Strong>. Never use a number from the request.</Text>}
+        </Stack>
+      )}
+
+      {m.actions.length > 0 && (
+        <ButtonGroup label="Verification actions">
+          {m.actions.map((a, i) => (
+            <Button key={i} isDisabled={busy} appearance={/NOT|did not/.test(a.label) ? 'danger' : 'primary'} onClick={() => onStep(a.step)}>
+              {a.label}
+            </Button>
+          ))}
+        </ButtonGroup>
+      )}
+
+      {m.history.length > 0 && (
+        <Stack space="space.050">
+          <Heading size="small">History</Heading>
+          {m.history.map((h, i) => <Text key={i}>{h.at.slice(0, 16).replace('T', ' ')} · {h.event} ({h.by})</Text>)}
+        </Stack>
+      )}
+    </Stack>
+  );
+}
+
+function RunView({ view }) {
+  const head = { cells: [{ key: 's', content: 'Supplier' }, { key: 'a', content: 'Amount (EUR)' }, { key: 'c', content: 'Account' }, { key: 'd', content: 'Gate' }, { key: 'r', content: 'Why' }] };
+  const rows = view.rows.map((r, i) => ({
+    key: `row-${i}`,
+    cells: [
+      { key: 's', content: r.supplier }, { key: 'a', content: money(r.amount) }, { key: 'c', content: r.account },
+      { key: 'd', content: <Lozenge appearance={DECISION[r.decision]}>{r.decision}</Lozenge> }, { key: 'r', content: r.reason },
+    ],
+  }));
+  const blocked = view.rows.filter((r) => r.decision !== 'PAY').length;
+  return (
+    <Stack space="space.200">
+      <SectionMessage appearance={view.ok ? 'success' : 'error'} title={view.ok ? 'This payment run can be released' : `Release blocked: ${blocked} of ${view.rows.length} lines are not payable`}>
+        <Text>The workflow validator runs this same check when someone moves the run to Release.</Text>
+      </SectionMessage>
+      <DynamicTable head={head} rows={rows} />
+    </Stack>
+  );
+}
+
+const App = () => {
+  const [view, setView] = useState(undefined);
+  const [actingAs, setActingAs] = useState(undefined);
+  const [busy, setBusy] = useState(false);
+  const [message, setMessage] = useState(undefined);
+
+  useEffect(() => {
+    invoke('getView', { actingAs }).then(setView).catch((e) => setMessage(String(e)));
+  }, [actingAs]);
+
+  const onStep = async (step) => {
+    setBusy(true);
+    try {
+      const r = await invoke('recordStep', { step, actingAs });
+      if (r.view) setView(r.view);
+      setMessage(r.ok ? undefined : r.message);
+    } catch (e) {
+      setMessage(String(e));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  if (view === undefined) return message ? <Text>{message}</Text> : <Spinner label="Loading the payment gate" />;
+  return (
+    <Stack space="space.200">
+      {message && <SectionMessage appearance="warning"><Text>{message}</Text></SectionMessage>}
+      {view.kind === 'change' && <ChangeView view={view} onStep={onStep} busy={busy} actingAs={actingAs} setActingAs={setActingAs} />}
+      {view.kind === 'run' && <RunView view={view} />}
+      {view.kind === 'none' && <Text>This issue is not a bank-detail change or a payment run, so the payment gate has nothing to check here.</Text>}
+    </Stack>
+  );
+};
+
+ForgeReconciler.render(<React.StrictMode><App /></React.StrictMode>);

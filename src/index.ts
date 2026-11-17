@@ -1,45 +1,74 @@
-// Forge entry point: thin wiring from Forge events to the tested handlers.
-// DRAFT (13-nov-2026): payload shapes come from the Forge docs and must be checked on the dev site (❓):
-//  - actions: inputs arrive in `payload`; the caller's accountId in `context`;
-//  - validator: `payload.issue.key`; must return { result, errorMessage };
-//  - trigger: `event.issue.key`. The structured request is read from an issue property that the
-//    JSM form (or "Set up demo") writes; a field-mapping page comes later.
-import api, { route } from '@forge/api';
-import { KvsStore } from './forge/kvs-store.ts';
-import { canPayTool, explainHold, listHeld, onChangeRequest, validateRun } from './forge/handlers.ts';
-import type { ChangeRequest, RunLine } from './core/gate.ts';
+// Forge entry point: thin wiring from Forge events to the tested handlers (src/forge/*).
+// Payload shapes to be confirmed on the dev site (17-nov-2026; see PLAN.md in the hackathon folder).
+import Resolver from '@forge/resolver';
+import { KvsStore } from './forge/kvs-store';
+import { ForgeJira } from './forge/jira';
+import { canPayTool, explainHold, listHeld, validateRun } from './forge/handlers';
+import { issueView, onIssueCreatedFor, recordStepFor, setupSite, RUN_PROP } from './forge/site';
+import type { Step } from './forge/handlers';
+import type { RunLine } from './core/gate';
 
 const store = new KvsStore();
-const accountOf = (context: any): string => context?.principal?.accountId ?? context?.accountId ?? 'unknown-agent';
+const jira = new ForgeJira();
+const now = () => new Date().toISOString();
+const accountOf = (context: any, payload?: any): string =>
+  context?.principal?.accountId ?? context?.accountId ?? payload?.context?.accountId ?? 'unknown-agent';
 
-async function issueProperty<T>(issueKey: string, prop: string): Promise<T | undefined> {
-  const res = await api.asApp().requestJira(route`/rest/api/3/issue/${issueKey}/properties/${prop}`);
-  if (!res.ok) return undefined;
-  return ((await res.json()) as { value: T }).value;
-}
-
+/** trigger avi:jira:created:issue */
 export async function onIssueCreated(event: any) {
-  const key: string = event?.issue?.key;
-  const req = key ? await issueProperty<ChangeRequest>(key, 'payment-gate-request') : undefined;
-  if (!req) return; // not a bank-detail change request
-  await onChangeRequest(store, key, req, event?.atlassianId ?? 'jsm', new Date().toISOString());
+  const key: string | undefined = event?.issue?.key;
+  if (!key) return;
+  const r = await onIssueCreatedFor(store, jira, key, event?.atlassianId ?? 'jira', now());
+  if (r.ok) console.log(`payment-gate: ${key} put ${r.status.state} (${r.risk})`);
 }
 
+/** Rovo actions, also exposed to external agents (Claude, Cursor…) through rovo:mcp. */
 export async function canPayAction(payload: any, context: any) {
-  return canPayTool(store, { vendorId: payload.vendorId, iban: payload.iban, amount: Number(payload.amount) }, accountOf(context));
+  return canPayTool(store, { vendorId: payload?.vendorId, iban: payload?.iban, amount: Number(payload?.amount) }, accountOf(context, payload));
 }
-
 export async function explainHoldAction(payload: any) {
-  return explainHold(store, payload.vendorId);
+  return explainHold(store, payload?.vendorId);
 }
-
 export async function listHeldAction(payload: any) {
   return (await listHeld(store)).slice(0, Number(payload?.limit) || 20);
 }
 
+/** jira:workflowValidator: the payment run cannot be released while any line is not payable. */
 export async function validateRunFn(payload: any, context: any) {
-  const key: string = payload?.issue?.key;
-  const lines = key ? await issueProperty<RunLine[]>(key, 'payment-run-lines') : undefined;
-  if (!lines) return { result: false, errorMessage: 'This payment run has no lines recorded by the payment gate.' };
-  return validateRun(store, lines, accountOf(context));
+  const key: string | undefined = payload?.issue?.key;
+  const lines = key ? await jira.getProperty<RunLine[]>(key, RUN_PROP) : undefined;
+  if (!lines) return { result: true }; // not a payment run: nothing for the gate to check
+  return validateRun(store, lines, accountOf(context, payload));
+}
+
+/** UI Kit resolvers: the issue panel and the global "Payment gate" page. */
+const resolver = new Resolver();
+resolver.define('getView', async ({ payload, context }: any) =>
+  issueView(store, jira, context?.extension?.issue?.key, accountOf(context), payload?.actingAs));
+resolver.define('recordStep', async ({ payload, context }: any) =>
+  recordStepFor(store, jira, context?.extension?.issue?.key, payload?.step as Step, accountOf(context), now(), payload?.actingAs));
+resolver.define('setupDemo', async () => setupSite(store, jira, now()));
+resolver.define('listHeld', async () => ({ held: await listHeld(store), issues: await store.getDemoIssues() }));
+export const resolverHandler = resolver.getDefinitions();
+
+/**
+ * Web trigger for the developer's own end-to-end check from a terminal (dev site only; removed
+ * before the app is shared). ?action=status | setup | can-pay&vendorId=V-ACME&amount=100
+ */
+export async function devCheck(request: any) {
+  const q = (k: string): string | undefined => request?.queryParameters?.[k]?.[0];
+  const action = q('action') ?? 'status';
+  let body: unknown;
+  if (action === 'setup') body = await setupSite(store, jira, now());
+  else if (action === 'can-pay') {
+    const vendorId = q('vendorId') ?? 'V-ACME';
+    const rec = await store.getVendor(vendorId);
+    body = await canPayTool(store, { vendorId, iban: q('iban') ?? rec?.vendor.verifiedIban ?? '', amount: Number(q('amount') ?? 100) }, 'dev-check-agent');
+  } else {
+    const issues = await store.getDemoIssues();
+    const views: Record<string, unknown> = {};
+    for (const [id, key] of Object.entries(issues)) views[`${id} ${key}`] = await issueView(store, jira, key, 'dev-check');
+    body = { held: await listHeld(store), views };
+  }
+  return { statusCode: 200, headers: { 'Content-Type': ['application/json'] }, body: JSON.stringify(body, null, 2) };
 }

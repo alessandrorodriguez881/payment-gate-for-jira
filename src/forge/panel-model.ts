@@ -1,10 +1,10 @@
 // What the issue panel shows to the person looking at it. Pure, so it is tested locally;
 // the UI Kit component only renders this. Which buttons a viewer gets is decided by simulating
 // the step with the same changeStatus() rules, so the panel can never offer a step the gate rejects.
-import { changeStatus, riskLevel, type Severity, type Verification } from '../core/gate.ts';
-import { maskIban } from '../core/iban.ts';
-import type { Step } from './handlers.ts';
-import type { VendorRecord } from './store.ts';
+import { changeStatus, riskLevel, type Severity, type Verification } from '../core/gate';
+import { maskIban } from '../core/iban';
+import type { Step } from './handlers';
+import type { VendorRecord } from './store';
 
 export type Tone = 'danger' | 'warning' | 'success' | 'neutral';
 

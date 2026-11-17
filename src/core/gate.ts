@@ -2,8 +2,8 @@
 // goes through canPay(). A bank-detail change puts the supplier ON HOLD until the
 // policy's verification steps are done by the right, separate people.
 // Rules decide; Rovo only explains. Everything here is deterministic and testable.
-import { checkIban, ibanCountry, maskIban, normalizeIban } from './iban.ts';
-import { classifySender } from './domain.ts';
+import { checkIban, ibanCountry, maskIban, normalizeIban } from './iban';
+import { classifySender } from './domain';
 
 export type Severity = 'high' | 'medium' | 'low';
 

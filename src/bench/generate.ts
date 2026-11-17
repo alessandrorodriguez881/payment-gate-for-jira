@@ -2,8 +2,8 @@
 // with realistic noise (second domains, close VoP matches, big payments that happen to be due,
 // cross-border subsidiaries). The rules never see the labels. Seeded, so runs are repeatable.
 // Limits: synthetic data made by us; it measures the rules against our own assumptions.
-import { makeIban } from '../core/iban.ts';
-import type { ChangeRequest, ScheduledPayment, Vendor } from '../core/gate.ts';
+import { makeIban } from '../core/iban';
+import type { ChangeRequest, ScheduledPayment, Vendor } from '../core/gate';
 
 export function rng(seed: number): () => number {
   let a = seed >>> 0;

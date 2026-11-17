@@ -1,0 +1,105 @@
+// The site layer (src/forge/site.ts) against a fake Jira: "Set up demo", the trigger, the issue
+// panel, demo personas and the "never trust the button" check.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { MemoryStore } from '../src/forge/store.ts';
+import type { JiraPort, ProjectRef } from '../src/forge/jira.ts';
+import { issueView, onIssueCreatedFor, recordStepFor, setupSite, viewerFor, REQUEST_PROP } from '../src/forge/site.ts';
+import { CHANGE_REQUESTS } from '../src/core/demo-data.ts';
+
+const NOW = '2026-12-07T09:00:00Z';
+
+class FakeJira implements JiraPort {
+  issues = new Map<string, { summary: string; description: string[]; props: Record<string, unknown> }>();
+  project: ProjectRef | undefined;
+  constructor(project: ProjectRef | null = { id: '10000', key: 'PAY', name: 'Supplier payments', issueTypeId: '10001' }) { this.project = project ?? undefined; }
+  async findProject() { return this.project; }
+  async createIssue(input: { project: ProjectRef; summary: string; description: string[]; properties: { key: string; value: unknown }[] }) {
+    const key = `${input.project.key}-${this.issues.size + 1}`;
+    this.issues.set(key, { summary: input.summary, description: input.description, props: Object.fromEntries(input.properties.map((p) => [p.key, structuredClone(p.value)])) });
+    return key;
+  }
+  async issueExists(k: string) { return this.issues.has(k); }
+  async getProperty<T>(k: string, prop: string) { return this.issues.get(k)?.props[prop] as T | undefined; }
+}
+
+/** Set up demo, then let "the trigger" run for every issue Jira created. */
+async function demoSite() {
+  const store = new MemoryStore();
+  const jira = new FakeJira();
+  const r = await setupSite(store, jira, NOW);
+  assert.ok(r.ok);
+  for (const k of r.created) await onIssueCreatedFor(store, jira, k, 'app-user', NOW);
+  return { store, jira, issues: r.issues };
+}
+
+test('without a Jira project, "Set up demo" says what to do and changes nothing', async () => {
+  const store = new MemoryStore();
+  const r = await setupSite(store, new FakeJira(null), NOW);
+  assert.equal(r.ok, false);
+  assert.match((r as { message: string }).message, /Create any project/);
+  assert.equal((await store.listVendors()).length, 0);
+});
+
+test('"Set up demo" creates one issue per sample request plus a payment run; the trigger puts suppliers on hold', async () => {
+  const { store, jira, issues } = await demoSite();
+  assert.equal(jira.issues.size, CHANGE_REQUESTS.length + 1);
+  for (const { req } of CHANGE_REQUESTS) {
+    const issue = jira.issues.get(issues[req.id])!;
+    assert.ok(!issue.summary.includes(req.newIban) && !issue.description.join(' ').includes(req.newIban), 'the full IBAN never appears in the issue text');
+    assert.equal((issue.props[REQUEST_PROP] as { loggedBy: string }).loggedBy, 'demo-ap-clerk');
+  }
+  const acme = await store.getVendor('V-ACME');
+  assert.equal(acme?.pending?.status.state, 'ON_HOLD');
+  assert.equal(acme?.pending?.issueKey, issues['CR-1']);
+  assert.equal(acme?.pending?.verification.requestedBy, 'demo-ap-clerk', 'the demo requester, not the app user that created the issue');
+});
+
+test('the payment-run issue shows the gate decision for every line and is blocked while suppliers are on hold', async () => {
+  const { store, jira, issues } = await demoSite();
+  const v = await issueView(store, jira, issues.RUN, 'someone');
+  assert.equal(v.kind, 'run');
+  if (v.kind !== 'run') return;
+  assert.equal(v.ok, false);
+  assert.equal(v.rows.find((r) => r.vendorId === 'V-ACME')?.decision, 'HOLD');
+  assert.ok(v.rows.every((r) => !/\d{6}/.test(r.account.replace(/\s/g, '').slice(4, -4))), 'accounts are masked');
+});
+
+test('a request issue offers each demo persona only its own steps, and the button is re-checked server-side', async () => {
+  const { store, jira, issues } = await demoSite();
+  const key = issues['CR-1'];
+  const clerk = await issueView(store, jira, key, 'real-user', 'demo-ap-clerk');
+  assert.equal(clerk.kind, 'change');
+  if (clerk.kind !== 'change') return;
+  assert.equal(clerk.model.actions.length, 0, 'the requester gets no buttons');
+
+  const forged = await recordStepFor(store, jira, key, { kind: 'callback', phoneUsed: '+44 7700 000999', confirmed: true }, 'real-user', NOW, 'demo-treasury');
+  assert.equal(forged.ok, false, 'a step the panel never offered (phone from the request) is refused');
+
+  const treasury = await issueView(store, jira, key, 'real-user', 'demo-treasury');
+  if (treasury.kind !== 'change') return assert.fail();
+  const confirm = treasury.model.actions.find((a) => a.label.startsWith('Supplier confirmed'))!;
+  const r = await recordStepFor(store, jira, key, confirm.step, 'real-user', NOW, 'demo-treasury');
+  assert.equal(r.ok, true);
+  const after = (await store.getVendor('V-ACME'))!.pending!.verification;
+  assert.equal(after.callback?.by, 'demo-treasury');
+});
+
+test('personas only apply to the invented suppliers; a real supplier always sees the real account', () => {
+  assert.equal(viewerFor('acc-1', 'V-ACME', 'demo-controller'), 'demo-controller');
+  assert.equal(viewerFor('acc-1', 'V-ACME', 'demo-owner'), 'owner-v-acme');
+  assert.equal(viewerFor('acc-1', 'V-REAL-42', 'demo-controller'), 'acc-1');
+  assert.equal(viewerFor('acc-1', 'V-ACME', 'not-a-persona'), 'acc-1');
+});
+
+test('running "Set up demo" again resets the demo without creating duplicate issues', async () => {
+  const { store, jira } = await demoSite();
+  const before = jira.issues.size;
+  const r = await setupSite(store, jira, NOW);
+  assert.ok(r.ok);
+  if (!r.ok) return;
+  assert.equal(jira.issues.size, before);
+  assert.equal(r.created.length, 0);
+  assert.equal(r.reapplied.length, CHANGE_REQUESTS.length);
+  assert.equal((await store.getVendor('V-ACME'))?.pending?.status.state, 'ON_HOLD');
+});
