@@ -1,0 +1,121 @@
+// Supplier master import from an ERP export (CSV). The import is where the gate is easiest to
+// bypass: a "re-import" that quietly swaps a bank account, a phone number or an email domain is the
+// same attack as a fake bank-detail request. So the rule is simple:
+//  - a NEW supplier is created from the file (the ERP is the source of truth at onboarding), but
+//    only if its IBAN passes the checksum and it has a phone number for the call-back;
+//  - an EXISTING supplier only gets its name updated. A different IBAN, phone or domain list is
+//    never applied: it is reported as "needs a verified bank-detail change", which goes through the gate.
+import { checkIban, normalizeIban } from './iban';
+import { normalizeDomain } from './domain';
+import type { Vendor } from './gate';
+
+/** Header names seen in ERP exports (English, Spanish, SAP field names). Compared lower-case, without spaces/underscores. */
+const ALIASES: Record<keyof Omit<Vendor, 'contactChangedAt'>, string[]> = {
+  id: ['supplierid', 'vendorid', 'vendor', 'supplier', 'id', 'lifnr', 'proveedor', 'codproveedor', 'codigoproveedor', 'vendornumber', 'suppliernumber'],
+  name: ['name', 'suppliername', 'vendorname', 'name1', 'nombre', 'razonsocial'],
+  country: ['country', 'countrycode', 'land1', 'pais', 'codpais'],
+  domains: ['email', 'emails', 'emaildomain', 'domains', 'domain', 'smtpaddr', 'correo', 'dominio'],
+  verifiedIban: ['iban', 'bankaccount', 'account', 'cuenta', 'ibancuenta'],
+  phoneOnFile: ['phone', 'telephone', 'phoneonfile', 'telf1', 'telefono', 'tel'],
+};
+
+const key = (h: string) => h.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[\s_\-.]/g, '');
+
+/** RFC 4180-style parser: quoted fields, doubled quotes, CRLF; the separator (, ; or tab) is detected from the header. */
+export function parseCsv(text: string): string[][] {
+  const clean = text.replace(/^﻿/, '');
+  const firstLine = clean.split(/\r?\n/, 1)[0] ?? '';
+  const sep = [';', '\t', ','].map((s) => [s, firstLine.split(s).length] as const).sort((a, b) => b[1] - a[1])[0][0];
+  const rows: string[][] = [];
+  let row: string[] = [];
+  let field = '';
+  let quoted = false;
+  for (let i = 0; i < clean.length; i++) {
+    const c = clean[i];
+    if (quoted) {
+      if (c === '"' && clean[i + 1] === '"') { field += '"'; i++; }
+      else if (c === '"') quoted = false;
+      else field += c;
+    } else if (c === '"' && field === '') quoted = true;
+    else if (c === sep) { row.push(field); field = ''; }
+    else if (c === '\n' || c === '\r') {
+      if (c === '\r' && clean[i + 1] === '\n') i++;
+      row.push(field); field = '';
+      if (row.some((f) => f.trim() !== '')) rows.push(row);
+      row = [];
+    } else field += c;
+  }
+  row.push(field);
+  if (row.some((f) => f.trim() !== '')) rows.push(row);
+  return rows;
+}
+
+export interface ImportPlan {
+  created: Vendor[];
+  renamed: { id: string; from: string; to: string }[];
+  /** Existing suppliers whose file row carries a different IBAN, phone or domains: never applied here. */
+  needsVerifiedChange: { id: string; fields: string[] }[];
+  rejected: { line: number; reason: string }[];
+  unchanged: number;
+}
+
+const domainsOf = (cell: string): string[] =>
+  [...new Set(cell.split(/[\s,;|]+/).filter(Boolean).map((x) => normalizeDomain(x.includes('@') ? x.split('@').pop()! : x)).filter((d) => d.includes('.')))];
+
+const sameSet = (a: string[], b: string[]) => a.length === b.length && a.every((x) => b.includes(x));
+const digits = (p: string) => p.replace(/\D/g, '');
+
+/** Pure: what an import would do. Nothing is written; the handler applies `created` and `renamed` only. */
+export function planImport(csv: string, existing: Vendor[]): ImportPlan {
+  const plan: ImportPlan = { created: [], renamed: [], needsVerifiedChange: [], rejected: [], unchanged: 0 };
+  const rows = parseCsv(csv);
+  if (rows.length < 2) {
+    plan.rejected.push({ line: 1, reason: 'The file needs a header row and at least one supplier.' });
+    return plan;
+  }
+  const header = rows[0].map(key);
+  const col = {} as Record<keyof typeof ALIASES, number>;
+  for (const field of Object.keys(ALIASES) as (keyof typeof ALIASES)[]) {
+    col[field] = header.findIndex((h) => ALIASES[field].includes(h));
+  }
+  const missingCols = (Object.keys(col) as (keyof typeof ALIASES)[]).filter((f) => col[f] < 0);
+  if (missingCols.length > 0) {
+    plan.rejected.push({ line: 1, reason: `Missing column(s): ${missingCols.join(', ')}. Expected headers like: supplier id, name, country, email, iban, phone.` });
+    return plan;
+  }
+  const byId = new Map(existing.map((v) => [v.id, v]));
+  const seen = new Set<string>();
+
+  rows.slice(1).forEach((r, i) => {
+    const line = i + 2;
+    const cell = (f: keyof typeof ALIASES) => (r[col[f]] ?? '').trim();
+    const id = cell('id');
+    if (!id) return plan.rejected.push({ line, reason: 'No supplier ID.' });
+    if (seen.has(id)) return plan.rejected.push({ line, reason: `Supplier ${id} appears twice in the file.` });
+    seen.add(id);
+
+    const iban = checkIban(cell('verifiedIban'));
+    const phone = cell('phoneOnFile');
+    const domains = domainsOf(cell('domains'));
+    const country = cell('country').toUpperCase();
+    const name = cell('name') || id;
+
+    const old = byId.get(id);
+    if (old) {
+      const fields: string[] = [];
+      if (normalizeIban(cell('verifiedIban')) !== normalizeIban(old.verifiedIban)) fields.push('bank account');
+      if (digits(phone) !== digits(old.phoneOnFile)) fields.push('phone on file');
+      if (domains.length > 0 && !sameSet(domains, old.domains)) fields.push('email domains');
+      if (fields.length > 0) plan.needsVerifiedChange.push({ id, fields });
+      if (name !== old.name) plan.renamed.push({ id, from: old.name, to: name });
+      else if (fields.length === 0) plan.unchanged++;
+      return;
+    }
+    if (!iban.ok) return plan.rejected.push({ line, reason: `Supplier ${id}: the IBAN fails the ${iban.reason} check.` });
+    if (!/^[A-Z]{2}$/.test(country)) return plan.rejected.push({ line, reason: `Supplier ${id}: country must be a 2-letter code (got "${country}").` });
+    if (digits(phone).length < 6) return plan.rejected.push({ line, reason: `Supplier ${id}: no phone number on file, so a call-back would be impossible.` });
+    if (domains.length === 0) return plan.rejected.push({ line, reason: `Supplier ${id}: no email or domain, so the sender of a request could not be checked.` });
+    plan.created.push({ id, name, country, domains, verifiedIban: iban.iban, phoneOnFile: phone });
+  });
+  return plan;
+}

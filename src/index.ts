@@ -3,7 +3,7 @@
 import Resolver from '@forge/resolver';
 import { KvsStore } from './forge/kvs-store';
 import { ForgeJira } from './forge/jira';
-import { canPayTool, explainHold, listHeld, validateRun } from './forge/handlers';
+import { canPayTool, explainHold, importSuppliers, listHeld, validateRun } from './forge/handlers';
 import { issueView, onIssueCreatedFor, recordStepFor, setupSite, RUN_PROP } from './forge/site';
 import type { Step } from './forge/handlers';
 import type { RunLine } from './core/gate';
@@ -49,6 +49,8 @@ resolver.define('recordStep', async ({ payload, context }: any) =>
   recordStepFor(store, jira, context?.extension?.issue?.key, payload?.step as Step, accountOf(context), now(), payload?.actingAs));
 resolver.define('setupDemo', async () => setupSite(store, jira, now()));
 resolver.define('listHeld', async () => ({ held: await listHeld(store), issues: await store.getDemoIssues() }));
+resolver.define('importSuppliers', async ({ payload, context }: any) =>
+  importSuppliers(store, String(payload?.csv ?? '').slice(0, 200_000), accountOf(context), now()));
 export const resolverHandler = resolver.getDefinitions();
 
 /**

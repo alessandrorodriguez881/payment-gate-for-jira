@@ -7,6 +7,7 @@ import {
 } from '../core/gate';
 import { maskIban, normalizeIban } from '../core/iban';
 import { CHANGE_REQUESTS, PAYMENTS, VENDORS } from '../core/demo-data';
+import { planImport } from '../core/supplier-import';
 import type { PendingChange, Store, VendorRecord } from './store';
 
 export const toState = (r: VendorRecord): VendorState => ({
@@ -113,4 +114,34 @@ export async function setupDemo(store: Store, now: string) {
   await store.putPayments(PAYMENTS);
   await store.putMandate('*', 25_000);
   return { suppliers: VENDORS.length, payments: PAYMENTS.length, sampleRequests: CHANGE_REQUESTS.map((c) => c.req.id) };
+}
+
+/**
+ * Supplier master import (CSV from the ERP). New suppliers are created; existing ones only get a new
+ * name. A different bank account, phone or domain list is reported, never applied: it needs a
+ * verified bank-detail change through the gate (see src/core/supplier-import.ts).
+ */
+export async function importSuppliers(store: Store, csv: string, by: string, now: string) {
+  const existing = await store.listVendors();
+  const plan = planImport(csv, existing.map((r) => r.vendor));
+  for (const v of plan.created) {
+    await store.putVendor({ vendor: v, owners: [], rejectedIbans: [], history: [{ at: now, event: 'Supplier created from the ERP import', by }] });
+  }
+  for (const r of plan.renamed) {
+    const rec = await store.getVendor(r.id);
+    if (!rec) continue;
+    rec.vendor.name = r.to;
+    rec.history.push({ at: now, event: `Name updated from the ERP import (was "${r.from}")`, by });
+    await store.putVendor(rec);
+  }
+  for (const n of plan.needsVerifiedChange) {
+    const rec = await store.getVendor(n.id);
+    if (!rec) continue;
+    rec.history.push({ at: now, event: `ERP import tried to change the ${n.fields.join(', ')}: NOT applied, needs a verified bank-detail change`, by });
+    await store.putVendor(rec);
+  }
+  return {
+    created: plan.created.map((v) => v.id), renamed: plan.renamed.map((r) => r.id),
+    needsVerifiedChange: plan.needsVerifiedChange, rejected: plan.rejected, unchanged: plan.unchanged,
+  };
 }
