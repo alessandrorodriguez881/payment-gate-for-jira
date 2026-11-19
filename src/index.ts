@@ -20,6 +20,7 @@ export async function onIssueCreated(event: any) {
   if (!key) return;
   const r = await onIssueCreatedFor(store, jira, key, event?.atlassianId ?? 'jira', now());
   if (r.ok) console.log(`payment-gate: ${key} put ${r.status.state} (${r.risk})`);
+  else console.log(`payment-gate: ${key}: ${r.message}`);
 }
 
 /** Rovo actions, also exposed to external agents (Claude, Cursor…) through rovo:mcp. */

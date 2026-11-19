@@ -85,3 +85,43 @@ test('an elevated change needs the colleague who works with the supplier, not an
   const fixed = await recordStep(s, 'V-ORBI', { kind: 'owner', expected: false }, 'owner-v-orbi', NOW);
   assert.equal(fixed.ok && fixed.status.state, 'REJECTED');
 });
+
+test('mandate is per day: two payments of 20,000 cannot pass a 25,000 mandate, and the next day starts again', async () => {
+  const s = new MemoryStore();
+  await setupDemo(s, NOW);
+  const day1 = '2026-12-07T09:00:00Z';
+  const first = await canPayTool(s, { vendorId: 'V-NORD', iban: nord.verifiedIban, amount: 20_000 }, 'agent-a', day1);
+  assert.equal(first.decision, 'PAY');
+  const second = await canPayTool(s, { vendorId: 'V-NORD', iban: nord.verifiedIban, amount: 20_000 }, 'agent-a', '2026-12-07T15:00:00Z');
+  assert.equal(second.decision, 'ESCALATE');
+  assert.match(second.reasons[0], /already cleared 20,000 today/);
+  // Another agent has its own day; an ESCALATE does not use up the mandate.
+  const other = await canPayTool(s, { vendorId: 'V-NORD', iban: nord.verifiedIban, amount: 5_000 }, 'agent-b', day1);
+  assert.equal(other.decision, 'PAY');
+  const small = await canPayTool(s, { vendorId: 'V-NORD', iban: nord.verifiedIban, amount: 5_000 }, 'agent-a', day1);
+  assert.equal(small.decision, 'PAY');
+  const next = await canPayTool(s, { vendorId: 'V-NORD', iban: nord.verifiedIban, amount: 20_000 }, 'agent-a', '2026-12-08T09:00:00Z');
+  assert.equal(next.decision, 'PAY');
+  // "Set up demo" starts the day again, so a demo can be shown twice.
+  await setupDemo(s, NOW);
+  const again = await canPayTool(s, { vendorId: 'V-NORD', iban: nord.verifiedIban, amount: 20_000 }, 'agent-a', '2026-12-08T10:00:00Z');
+  assert.equal(again.decision, 'PAY');
+});
+
+test('a second bank-detail change does not wipe the open one: logged, not applied, supplier stays on hold', async () => {
+  const s = new MemoryStore();
+  await setupDemo(s, NOW);
+  await onChangeRequest(s, 'AP-101', cr('CR-1'), 'ap-clerk', NOW);
+  await recordStep(s, 'V-ACME', { kind: 'callback', phoneUsed: acme.phoneOnFile, confirmed: true }, 'treasury-1', NOW);
+  const second = await onChangeRequest(s, 'AP-109', { ...cr('CR-1'), id: 'CR-9', newIban: 'GB33BUKB20201555555555' }, 'ap-clerk', NOW);
+  assert.equal(second.ok, false);
+  if (!second.ok) assert.match(second.message, /already has an open bank-detail change \(AP-101\)/);
+  const rec = (await s.getVendor('V-ACME'))!;
+  assert.equal(rec.pending?.issueKey, 'AP-101');
+  assert.equal(rec.pending?.verification.callback?.by, 'treasury-1');
+  assert.match(rec.history.at(-1)!.event, /AP-109 .* NOT applied/);
+  // The same event sent twice keeps the steps already done.
+  const repeat = await onChangeRequest(s, 'AP-101', cr('CR-1'), 'ap-clerk', NOW);
+  assert.equal(repeat.ok, true);
+  assert.equal((await s.getVendor('V-ACME'))!.pending?.verification.callback?.by, 'treasury-1');
+});

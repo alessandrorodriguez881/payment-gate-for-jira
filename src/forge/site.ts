@@ -2,7 +2,7 @@
 //  - "Set up demo": invented suppliers and payments in storage, plus one Jira issue per sample
 //    request and one payment-run issue. The trigger then puts the suppliers on hold, as in real use.
 //  - The issue view: for a bank-detail change, the panel model; for a payment run, the gate's
-//    decision on every line (the same check the workflow validator runs before "Release").
+//    decision on every line (the same check the workflow validator runs before "Done").
 //  - Demo personas: with one account a judge cannot show separation of duties, so on the invented
 //    suppliers only, the panel can be viewed "as" an invented role. Real suppliers ignore it.
 import { canPay, type ChangeRequest, type RunLine } from '../core/gate';
@@ -107,7 +107,7 @@ export async function setupSite(store: Store, jira: JiraPort, now: string) {
       project,
       summary: 'Payment run 9-Dec-2026 (demo): 5 supplier payments',
       description: [
-        'Release is blocked by the payment gate while any line goes to a supplier on hold or to an unverified account.',
+        'Moving this run to Done (releasing it) is blocked by the payment gate while any line goes to a supplier on hold or to an unverified account.',
         'Invented demo data.',
       ],
       properties: [{ key: RUN_PROP, value: runLinesForDemo() }],

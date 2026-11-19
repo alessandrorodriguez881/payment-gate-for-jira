@@ -36,7 +36,7 @@ export interface ScheduledPayment {
 }
 
 export interface Policy {
-  id: string;                      // Confluence page the agent cites
+  id: string;                      // policy name and number the agent cites (the text lives in the app)
   highValueAmount: number;
   paymentSoonDays: number;
   contactChangeDays: number;
@@ -148,7 +148,7 @@ export function requirementsFor(level: RiskLevel): Requirements {
 }
 
 export interface Verification {
-  requestedBy: string;               // account that logged the change in JSM
+  requestedBy: string;               // account that logged the change in Jira
   callback?: { by: string; phoneUsed: string; confirmed: boolean };
   ownerConfirmation?: { by: string; expected: boolean };
   approvals: { by: string }[];
@@ -197,7 +197,9 @@ export interface VendorState {
   rejectedIbans: string[];
 }
 
-export type Caller = { type: 'human'; id: string } | { type: 'agent'; id: string; mandateLimit: number };
+// An agent's mandate is a daily limit: usedToday is what the gate already answered PAY to for this
+// agent today, so two payments of 20,000 cannot pass a 25,000 mandate (jury, 19-nov).
+export type Caller = { type: 'human'; id: string } | { type: 'agent'; id: string; mandateLimit: number; usedToday?: number };
 
 export type PayDecision = {
   decision: 'PAY' | 'HOLD' | 'BLOCK' | 'ESCALATE';
@@ -237,15 +239,22 @@ export function canPay(
   if (target !== payable) {
     return { decision: 'BLOCK', reasons: ['This account is not the verified account on file for this supplier.'], rule: `${policy.id} §1.2`, account };
   }
-  if (caller.type === 'agent' && amount > caller.mandateLimit) {
-    return { decision: 'ESCALATE', reasons: [`Amount is above this agent's mandate (${caller.mandateLimit.toLocaleString('en-US')}): a person must release it.`], rule: `${policy.id} §5.1`, account };
+  if (caller.type === 'agent') {
+    const limit = caller.mandateLimit.toLocaleString('en-US');
+    const used = Math.max(0, caller.usedToday ?? 0);
+    if (amount > caller.mandateLimit) {
+      return { decision: 'ESCALATE', reasons: [`Amount is above this agent's mandate (${limit}): a person must release it.`], rule: `${policy.id} §5.1`, account };
+    }
+    if (amount + used > caller.mandateLimit) {
+      return { decision: 'ESCALATE', reasons: [`This agent already cleared ${used.toLocaleString('en-US')} today; with this payment it would pass its daily mandate (${limit}): a person must release it.`], rule: `${policy.id} §5.1`, account };
+    }
   }
   return { decision: 'PAY', reasons: ['Verified account on file, no open change.'], rule: `${policy.id} §1.2`, account };
 }
 
 export interface RunLine { vendorId: string; iban: string; amount: number }
 
-/** Workflow validator for the payment run: it cannot move to "Release" while any line is not PAY. */
+/** Workflow validator for the payment run: it cannot move to "Done" while any line is not PAY. */
 export function validatePaymentRun(
   lines: RunLine[], states: Map<string, VendorState>, releasedBy: Caller, policy: Policy = DEFAULT_POLICY,
 ): { ok: boolean; blocked: (RunLine & PayDecision)[] } {

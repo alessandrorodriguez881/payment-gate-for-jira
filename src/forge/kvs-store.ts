@@ -34,6 +34,19 @@ export class KvsStore implements Store {
     if (agentId !== '*' && !KEY_OK.test(agentId)) throw new Error(`Agent id "${agentId}" cannot be stored as a mandate key.`);
     await kvs.set(mandateKey(agentId), limit);
   }
+  // One key for the day's totals: agent ids go inside the value, so they never hit the key rules.
+  // Not atomic (KVS has no lock): two agents answered PAY in the same instant could lose one add.
+  async getMandateUsed(agentId: string, day: string) {
+    const u = (await kvs.get('mandate:used')) as { day: string; byAgent: Record<string, number> } | undefined;
+    return u && u.day === day ? u.byAgent[agentId] ?? 0 : 0;
+  }
+  async addMandateUsed(agentId: string, day: string, amount: number) {
+    const u = (await kvs.get('mandate:used')) as { day: string; byAgent: Record<string, number> } | undefined;
+    const today = u && u.day === day ? u : { day, byAgent: {} as Record<string, number> };
+    today.byAgent[agentId] = (today.byAgent[agentId] ?? 0) + amount;
+    await kvs.set('mandate:used', today);
+  }
+  async resetMandateUsed() { await kvs.set('mandate:used', { day: '', byAgent: {} }); }
   async getDemoIssues() { return ((await kvs.get('demo:issues')) as Record<string, string> | undefined) ?? {}; }
   async putDemoIssues(map: Record<string, string>) { await kvs.set('demo:issues', map); }
 }

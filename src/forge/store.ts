@@ -4,7 +4,7 @@ import type { ChangeRequest, ChangeStatus, Requirements, ScheduledPayment, Signa
 
 export interface PendingChange {
   request: ChangeRequest;
-  issueKey: string;                 // the JSM request that holds the evidence
+  issueKey: string;                 // the Jira issue that holds the evidence
   signals: Signal[];
   requirements: Requirements;
   verification: Verification;
@@ -27,6 +27,11 @@ export interface Store {
   putPayments(p: ScheduledPayment[]): Promise<void>;
   getMandate(agentId: string): Promise<number>;
   putMandate(agentId: string, limit: number): Promise<void>;
+  /** What the gate already answered PAY to for this agent on this UTC day (YYYY-MM-DD). */
+  getMandateUsed(agentId: string, day: string): Promise<number>;
+  addMandateUsed(agentId: string, day: string, amount: number): Promise<void>;
+  /** "Set up demo" starts every agent's day from zero again. */
+  resetMandateUsed(): Promise<void>;
   /** Demo only: which Jira issue holds each sample request (CR-1 → PAY-3), so "Set up demo" can be re-run. */
   getDemoIssues(): Promise<Record<string, string>>;
   putDemoIssues(map: Record<string, string>): Promise<void>;
@@ -37,6 +42,7 @@ export class MemoryStore implements Store {
   payments: ScheduledPayment[] = [];
   mandates = new Map<string, number>();
   demoIssues: Record<string, string> = {};
+  used: { day: string; byAgent: Record<string, number> } = { day: '', byAgent: {} };
   async getVendor(id: string) { const r = this.vendors.get(id); return r ? structuredClone(r) : undefined; }
   async putVendor(rec: VendorRecord) { this.vendors.set(rec.vendor.id, structuredClone(rec)); }
   async listVendors() { return [...this.vendors.values()].map((r) => structuredClone(r)); }
@@ -44,6 +50,12 @@ export class MemoryStore implements Store {
   async putPayments(p: ScheduledPayment[]) { this.payments = structuredClone(p); }
   async getMandate(agentId: string) { return this.mandates.get(agentId) ?? this.mandates.get('*') ?? 0; }
   async putMandate(agentId: string, limit: number) { this.mandates.set(agentId, limit); }
+  async getMandateUsed(agentId: string, day: string) { return this.used.day === day ? this.used.byAgent[agentId] ?? 0 : 0; }
+  async addMandateUsed(agentId: string, day: string, amount: number) {
+    if (this.used.day !== day) this.used = { day, byAgent: {} };
+    this.used.byAgent[agentId] = (this.used.byAgent[agentId] ?? 0) + amount;
+  }
+  async resetMandateUsed() { this.used = { day: '', byAgent: {} }; }
   async getDemoIssues() { return { ...this.demoIssues }; }
   async putDemoIssues(map: Record<string, string>) { this.demoIssues = { ...map }; }
 }

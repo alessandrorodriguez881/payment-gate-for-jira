@@ -15,10 +15,22 @@ export const toState = (r: VendorRecord): VendorState => ({
   pending: r.pending ? { request: r.pending.request, status: r.pending.status } : undefined,
 });
 
-/** Trigger: a "bank detail change" request was created in JSM. Puts the supplier on hold. */
+/** Trigger: a "bank detail change" request was created in Jira. Puts the supplier on hold. */
 export async function onChangeRequest(store: Store, issueKey: string, req: ChangeRequest, by: string, now: string) {
   const rec = await store.getVendor(req.vendorId);
   if (!rec) return { ok: false as const, message: `Unknown supplier ${req.vendorId}: nothing changed.` };
+  const open = rec.pending;
+  if (open && open.issueKey === issueKey) {
+    // The same request again (an event sent twice): keep its steps, change nothing.
+    return { ok: true as const, risk: riskLevel(open.signals), signals: open.signals, requirements: open.requirements, status: open.status };
+  }
+  if (open) {
+    // A second change while one is open must not wipe the steps already done: it is logged and
+    // not applied, and the supplier stays on hold until the open one is verified or rejected.
+    rec.history.push({ at: now, event: `Second bank-detail change ${issueKey} (new account ${maskIban(req.newIban)}) arrived while ${open.issueKey} is open: NOT applied; the supplier stays ON HOLD.`, by });
+    await store.putVendor(rec);
+    return { ok: false as const, message: `${rec.vendor.name} already has an open bank-detail change (${open.issueKey}). Finish or reject it first; ${issueKey} was logged but not applied.` };
+  }
   const signals = detectSignals(req, rec.vendor, await store.getPayments());
   const requirements = requirementsFor(riskLevel(signals));
   const verification = { requestedBy: by, approvals: [] };
@@ -62,11 +74,19 @@ export async function recordStep(store: Store, vendorId: string, step: Step, by:
   return { ok: true as const, status: p.status };
 }
 
-/** Rovo action and rovo:mcp tool "can-pay". Callers through these paths are AI agents. */
-export async function canPayTool(store: Store, input: { vendorId: string; iban: string; amount: number }, agentId: string): Promise<PayDecision & { text: string }> {
+/**
+ * Rovo action and rovo:mcp tool "can-pay". Callers through these paths are AI agents.
+ * Every PAY counts against the agent's daily mandate (UTC day): asking twice for the same
+ * payment counts twice, which errs on the safe side.
+ */
+export async function canPayTool(
+  store: Store, input: { vendorId: string; iban: string; amount: number }, agentId: string, now = new Date().toISOString(),
+): Promise<PayDecision & { text: string }> {
   const rec = await store.getVendor(input.vendorId);
-  const caller: Caller = { type: 'agent', id: agentId, mandateLimit: await store.getMandate(agentId) };
+  const day = now.slice(0, 10);
+  const caller: Caller = { type: 'agent', id: agentId, mandateLimit: await store.getMandate(agentId), usedToday: await store.getMandateUsed(agentId, day) };
   const d = canPay(rec ? toState(rec) : undefined, input.iban, Number(input.amount), caller, DEFAULT_POLICY);
+  if (d.decision === 'PAY') await store.addMandateUsed(agentId, day, Number(input.amount));
   const text = `${d.decision} for ${rec?.vendor.name ?? input.vendorId} (${d.account}). ${d.reasons.join(' ')} Policy: ${d.rule}.`;
   return { ...d, text };
 }
@@ -93,7 +113,7 @@ export async function listHeld(store: Store) {
     .map((r) => ({ vendorId: r.vendor.id, supplier: r.vendor.name, issueKey: r.pending!.issueKey, risk: riskLevel(r.pending!.signals) }));
 }
 
-/** jira:workflowValidator (function): the payment run cannot move to "Release" with a non-payable line. */
+/** jira:workflowValidator (function): the payment run cannot move to "Done" with a non-payable line. */
 export async function validateRun(store: Store, lines: RunLine[], releasedBy: string) {
   const states = new Map<string, VendorState>();
   for (const l of lines) {
@@ -113,6 +133,7 @@ export async function setupDemo(store: Store, now: string) {
   }
   await store.putPayments(PAYMENTS);
   await store.putMandate('*', 25_000);
+  await store.resetMandateUsed();
   return { suppliers: VENDORS.length, payments: PAYMENTS.length, sampleRequests: CHANGE_REQUESTS.map((c) => c.req.id) };
 }
 
