@@ -12,6 +12,24 @@ modules:
       render: native
       title: Payment gate
       icon: https://developer.atlassian.com/platform/forge/images/icons/issue-panel-icon.svg
+  # The issue panel needs a click on the apps button; this sidebar entry shows up by itself,
+  # and only on issues the gate knows (a bank-detail change request or a payment run).
+  jira:issueContext:
+    - key: payment-gate-context
+      resource: panel
+      resolver:
+        function: resolver
+      render: native
+      title: Payment gate
+      label: Payment gate
+      displayConditions:
+        or:
+          - entityPropertyExists:
+              entity: issue
+              propertyKey: payment-gate-request
+          - entityPropertyExists:
+              entity: issue
+              propertyKey: payment-run-lines
   jira:globalPage:
     - key: payment-gate-page
       resource: admin
