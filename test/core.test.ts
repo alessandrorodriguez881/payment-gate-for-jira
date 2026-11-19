@@ -157,3 +157,25 @@ test('an AI agent above its mandate must hand over to a person', () => {
   assert.equal(canPay(state, vendor('V-NORD').verifiedIban, 6_400, agent(10_000)).decision, 'PAY');
   assert.equal(canPay(undefined, vendor('V-NORD').verifiedIban, 10, agent(10_000)).decision, 'BLOCK');
 });
+
+test('the colleague who confirms cannot be the requester, even when no colleague is on file (jury, 19-nov)', () => {
+  const v = vendor('V-ACME');
+  const st = changeStatus(v, requirementsFor('elevated'), {
+    requestedBy: 'ap-clerk',
+    callback: { by: 'treasury', phoneUsed: v.phoneOnFile, confirmed: true },
+    ownerConfirmation: { by: 'ap-clerk', expected: true },
+    approvals: [{ by: 'controller' }, { by: 'cfo' }],
+  }, []);
+  assert.equal(st.state, 'ON_HOLD');
+  if (st.state === 'ON_HOLD') assert.ok(st.violations.some((x) => x.includes('colleague who confirms')));
+});
+
+test('a missing, negative or non-numeric amount is never PAY (jury, 19-nov)', () => {
+  const v = vendor('V-BLUE');
+  const state: VendorState = { vendor: v, rejectedIbans: [] } as unknown as VendorState;
+  const agent: Caller = { type: 'agent', id: 'claude', mandateLimit: 25_000 };
+  for (const amount of [Number.NaN, -500, 0, Number.POSITIVE_INFINITY]) {
+    assert.equal(canPay(state, v.verifiedIban, amount, agent).decision, 'BLOCK', String(amount));
+  }
+  assert.equal(canPay(state, v.verifiedIban, 12_900, agent).decision, 'PAY');
+});

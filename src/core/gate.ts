@@ -178,6 +178,7 @@ export function changeStatus(
   if (req.ownerConfirmation) {
     if (!v.ownerConfirmation) missing.push('Confirmation from a colleague who works with this supplier');
     else if (owners.length > 0 && !owners.includes(v.ownerConfirmation.by)) violations.push('The confirmation must come from someone who works with this supplier.');
+    else if (v.ownerConfirmation.by === v.requestedBy || v.ownerConfirmation.by === v.callback?.by) violations.push('The colleague who confirms cannot be the requester or the person who did the call-back.');
   }
 
   const approvers = new Set<string>();
@@ -211,6 +212,10 @@ export function canPay(
 ): PayDecision {
   const account = maskIban(iban);
   if (!state) return { decision: 'BLOCK', reasons: ['Unknown supplier: not in the supplier master.'], rule: `${policy.id} §1.1`, account };
+  // A missing, negative or non-numeric amount ("30000 EUR" read as NaN) must never come back as PAY.
+  if (typeof amount !== 'number' || !Number.isFinite(amount) || amount <= 0) {
+    return { decision: 'BLOCK', reasons: ['The amount must be a number greater than zero.'], rule: `${policy.id} §1.1`, account };
+  }
   const target = normalizeIban(iban);
   if (state.rejectedIbans.map(normalizeIban).includes(target)) {
     return { decision: 'BLOCK', reasons: ['This account belongs to a bank-detail change that was rejected as suspected fraud.'], rule: `${policy.id} §4.2`, account };
