@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import { MemoryStore } from '../src/forge/store.ts';
 import type { JiraPort, ProjectRef } from '../src/forge/jira.ts';
 import { issueView, onIssueCreatedFor, recordStepFor, setupSite, viewerFor, REQUEST_PROP, SITE_DEMO_REQUESTS } from '../src/forge/site.ts';
-import { CHANGE_REQUESTS } from '../src/core/demo-data.ts';
+import { CHANGE_REQUESTS, VENDORS } from '../src/core/demo-data.ts';
 import { canPayTool } from '../src/forge/handlers.ts';
 
 const NOW = '2026-12-07T09:00:00Z';
@@ -131,4 +131,24 @@ test('when the demo moves to a new project (PAY), "Set up demo" creates fresh is
   assert.equal(r.created.length, SITE_DEMO_REQUESTS.length + 1);
   assert.ok(r.created.every((k) => k.startsWith('PAYX-')));
   assert.notDeepEqual(r.issues, old);
+});
+
+test('on a real supplier, who logged the request comes from Jira, not from the editable "loggedBy" property', async () => {
+  const store = new MemoryStore();
+  const jira = new FakeJira();
+  await store.putVendor({ vendor: { ...VENDORS[0], id: 'V-REAL' }, owners: [], rejectedIbans: [], history: [] });
+  const key = await jira.createIssue({
+    project: jira.project!, summary: 'Bank-detail change', description: [],
+    properties: [{ key: REQUEST_PROP, value: { ...CHANGE_REQUESTS[0].req, vendorId: 'V-REAL', loggedBy: 'someone-else' } }],
+  });
+  const r = await onIssueCreatedFor(store, jira, key, 'real-clerk', NOW);
+  assert.equal(r.ok, true);
+  assert.equal((await store.getVendor('V-REAL'))!.pending?.verification.requestedBy, 'real-clerk');
+});
+
+test('the payment-run rows carry each line\'s currency (the panel no longer assumes EUR)', async () => {
+  const { store, jira, issues } = await demoSite();
+  const view = await issueView(store, jira, issues.RUN, 'treasury-lead');
+  assert.equal(view.kind, 'run');
+  if (view.kind === 'run') assert.ok(view.rows.every((row) => row.currency === 'EUR'));
 });

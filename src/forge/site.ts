@@ -54,11 +54,15 @@ export async function onIssueCreatedFor(store: Store, jira: JiraPort, issueKey: 
   const prop = await jira.getProperty<RequestProp>(issueKey, REQUEST_PROP);
   if (!prop) return { ok: false as const, message: 'Not a bank-detail change request.' };
   const { req, loggedBy } = splitRequest(prop);
-  return onChangeRequest(store, issueKey, req, loggedBy ?? creator, now);
+  // Who logged it comes from Jira (the issue's creator). The "loggedBy" field is an issue property
+  // anyone with edit rights could set, so it is only honoured for the invented demo suppliers,
+  // where it names a demo persona (jury, 19-nov).
+  const by = loggedBy && DEMO_VENDORS.has(req.vendorId) ? loggedBy : creator;
+  return onChangeRequest(store, issueKey, req, by, now);
 }
 
 export function runLinesForDemo(): RunLine[] {
-  return PAYMENTS.map((p) => ({ vendorId: p.vendorId, iban: VENDORS.find((v) => v.id === p.vendorId)!.verifiedIban, amount: p.amount }));
+  return PAYMENTS.map((p) => ({ vendorId: p.vendorId, iban: VENDORS.find((v) => v.id === p.vendorId)!.verifiedIban, amount: p.amount, currency: p.currency }));
 }
 
 /**
@@ -118,7 +122,7 @@ export async function setupSite(store: Store, jira: JiraPort, now: string) {
   return { ok: true as const, project: project.key, created, reapplied, issues: map };
 }
 
-export type RunRow = { vendorId: string; supplier: string; amount: number; account: string; decision: string; reason: string };
+export type RunRow = { vendorId: string; supplier: string; amount: number; currency?: string; account: string; decision: string; reason: string };
 
 export type IssueView =
   | { kind: 'none' }
@@ -141,7 +145,7 @@ export async function issueView(store: Store, jira: JiraPort, issueKey: string, 
     for (const l of lines) {
       const rec = await store.getVendor(l.vendorId);
       const d = canPay(rec ? toState(rec) : undefined, l.iban, l.amount, { type: 'human', id: accountId });
-      rows.push({ vendorId: l.vendorId, supplier: rec?.vendor.name ?? l.vendorId, amount: l.amount, account: d.account, decision: d.decision, reason: d.reasons[0] });
+      rows.push({ vendorId: l.vendorId, supplier: rec?.vendor.name ?? l.vendorId, amount: l.amount, currency: l.currency, account: d.account, decision: d.decision, reason: d.reasons[0] });
     }
     return { kind: 'run', ok: rows.every((r) => r.decision === 'PAY'), rows };
   }

@@ -83,11 +83,11 @@ function ChangeView({ view, onStep, busy, actingAs, setActingAs }) {
 }
 
 function RunView({ view }) {
-  const head = { cells: [{ key: 's', content: 'Supplier' }, { key: 'a', content: 'Amount (EUR)' }, { key: 'c', content: 'Account' }, { key: 'd', content: 'Gate' }, { key: 'r', content: 'Why' }] };
+  const head = { cells: [{ key: 's', content: 'Supplier' }, { key: 'a', content: 'Amount' }, { key: 'c', content: 'Account' }, { key: 'd', content: 'Gate' }, { key: 'r', content: 'Why' }] };
   const rows = view.rows.map((r, i) => ({
     key: `row-${i}`,
     cells: [
-      { key: 's', content: r.supplier }, { key: 'a', content: money(r.amount) }, { key: 'c', content: r.account },
+      { key: 's', content: r.supplier }, { key: 'a', content: r.currency ? `${money(r.amount)} ${r.currency}` : money(r.amount) }, { key: 'c', content: r.account },
       { key: 'd', content: <Lozenge appearance={DECISION[r.decision]}>{r.decision}</Lozenge> }, { key: 'r', content: r.reason },
     ],
   }));

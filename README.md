@@ -25,7 +25,7 @@ Node.js 24 or later (`npm install` only adds the Forge SDK; the rules and their 
 npm test
 npm run bench
 ```
-`npm test` runs 43 tests:
+`npm test` runs 45 tests:
 - `test/core.test.ts`: the rules, with planted cases;
 - `test/handlers.test.ts`: the demo story end to end, with an in-memory store;
 - `test/panel.test.ts`: what the issue panel shows each person. It only offers the steps the gate would accept from that person;
@@ -56,7 +56,7 @@ npm run bench
 ### Where each number comes from
 | Number | Where it comes from | Check it yourself |
 |---|---|---|
-| 43 tests | `test/*.test.ts` | `npm test` |
+| 45 tests | `test/*.test.ts` | `npm test` |
 | 640 bench cases (200 invented suppliers, 400 legit changes, 4 fraud types × 60) | `src/bench/generate.ts` | `npm run bench` |
 | 97-100 % of look-alike and free-mail frauds get the extra steps (T1, T2, T4, three seeds) | [BENCH.md](BENCH.md) | `npm run bench` |
 | 1.8-4.5 % of legit changes get the extra steps | [BENCH.md](BENCH.md) | `npm run bench` |
@@ -73,6 +73,8 @@ npm run bench
 - **One rule was changed after the first bench run.** A request from a domain that is not on file was a medium signal, and free-mail frauds passed as standard 31 times out of 60. It is now a high signal, with the thresholds unchanged, and it was confirmed on two new seeds ([BENCH.md](BENCH.md)).
 - **The weak spot is a hacked real mailbox:** the sender is genuine, so only the account, the VoP result and the timing can raise the bar. The mandatory call-back to the number on file is what stops it.
 - **The gate does not connect to an ERP or a bank.** It answers whoever asks (people, the Rovo agent, external AI agents through MCP) and blocks the payment-run issue in Jira. A payment made without asking is not stopped.
+- **Request and payment-run data live in Jira issue properties.** Who logged a request comes from Jira (the issue's creator), but a user with edit rights could still change a run's lines through the REST API before moving it to Done.
+- **No currency conversion:** amounts are compared as plain numbers, so the agent's mandate assumes one currency (EUR in the demo).
 - **The extra friction is not counted:** in the bench, legit requests always come from a domain on file. A supplier writing from a new domain after a rebrand would get the extra steps.
 
 ### Use of AI

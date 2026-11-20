@@ -252,7 +252,8 @@ export function canPay(
   return { decision: 'PAY', reasons: ['Verified account on file, no open change.'], rule: `${policy.id} §1.2`, account };
 }
 
-export interface RunLine { vendorId: string; iban: string; amount: number }
+// currency is shown as given; the gate does not convert currencies (the mandate is a plain number).
+export interface RunLine { vendorId: string; iban: string; amount: number; currency?: string }
 
 /** Workflow validator for the payment run: it cannot move to "Done" while any line is not PAY. */
 export function validatePaymentRun(
