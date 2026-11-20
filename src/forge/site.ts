@@ -142,10 +142,12 @@ export async function issueView(store: Store, jira: JiraPort, issueKey: string, 
   const lines = await jira.getProperty<RunLine[]>(issueKey, RUN_PROP);
   if (lines) {
     const rows: RunRow[] = [];
+    // Runs created before 20-nov carry no currency: take it from the supplier's scheduled payment.
+    const scheduled = await store.getPayments();
     for (const l of lines) {
       const rec = await store.getVendor(l.vendorId);
       const d = canPay(rec ? toState(rec) : undefined, l.iban, l.amount, { type: 'human', id: accountId });
-      rows.push({ vendorId: l.vendorId, supplier: rec?.vendor.name ?? l.vendorId, amount: l.amount, currency: l.currency, account: d.account, decision: d.decision, reason: d.reasons[0] });
+      rows.push({ vendorId: l.vendorId, supplier: rec?.vendor.name ?? l.vendorId, amount: l.amount, currency: l.currency ?? scheduled.find((p) => p.vendorId === l.vendorId)?.currency, account: d.account, decision: d.decision, reason: d.reasons[0] });
     }
     return { kind: 'run', ok: rows.every((r) => r.decision === 'PAY'), rows };
   }
