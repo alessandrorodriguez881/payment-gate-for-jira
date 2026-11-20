@@ -2,7 +2,7 @@
 // Query API checked against @forge/kvs 2.1.2 types (17-nov); behaviour checked on the dev site.
 import { kvs, WhereConditions } from '@forge/kvs';
 import type { ScheduledPayment } from '../core/gate';
-import type { Store, VendorRecord } from './store';
+import type { FormSubmission, Store, VendorRecord } from './store';
 
 const VENDOR = 'vendor:';
 // Forge KVS keys must match ^(?!\s+$)[a-zA-Z0-9:._\s-#]+$ (seen on the dev site, 17-nov): no '*'.
@@ -49,4 +49,9 @@ export class KvsStore implements Store {
   async resetMandateUsed() { await kvs.set('mandate:used', { day: '', byAgent: {} }); }
   async getDemoIssues() { return ((await kvs.get('demo:issues')) as Record<string, string> | undefined) ?? {}; }
   async putDemoIssues(map: Record<string, string>) { await kvs.set('demo:issues', map); }
+  // Tokens are random UUIDs (hex and dashes), always valid key characters.
+  async getFormSubmission(token: string) {
+    return KEY_OK.test(token) ? ((await kvs.get(`form:${token}`)) as FormSubmission | undefined) : undefined;
+  }
+  async putFormSubmission(token: string, sub: FormSubmission) { await kvs.set(`form:${token}`, sub); }
 }

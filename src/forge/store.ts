@@ -35,7 +35,15 @@ export interface Store {
   /** Demo only: which Jira issue holds each sample request (CR-1 → PAY-3), so "Set up demo" can be re-run. */
   getDemoIssues(): Promise<Record<string, string>>;
   putDemoIssues(map: Record<string, string>): Promise<void>;
+  /**
+   * The "Report a bank-detail change" form: who submitted it, keyed by a one-time token that the new
+   * issue carries. Jira says the app created the issue, so the trigger reads the real person here.
+   */
+  getFormSubmission(token: string): Promise<FormSubmission | undefined>;
+  putFormSubmission(token: string, sub: FormSubmission): Promise<void>;
 }
+
+export interface FormSubmission { by: string; issueKey?: string }
 
 export class MemoryStore implements Store {
   vendors = new Map<string, VendorRecord>();
@@ -58,4 +66,7 @@ export class MemoryStore implements Store {
   async resetMandateUsed() { this.used = { day: '', byAgent: {} }; }
   async getDemoIssues() { return { ...this.demoIssues }; }
   async putDemoIssues(map: Record<string, string>) { this.demoIssues = { ...map }; }
+  forms = new Map<string, FormSubmission>();
+  async getFormSubmission(token: string) { const s = this.forms.get(token); return s ? { ...s } : undefined; }
+  async putFormSubmission(token: string, sub: FormSubmission) { this.forms.set(token, { ...sub }); }
 }

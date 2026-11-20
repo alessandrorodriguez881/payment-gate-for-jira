@@ -8,6 +8,7 @@ import {
 import { maskIban, normalizeIban } from '../core/iban';
 import { CHANGE_REQUESTS, PAYMENTS, VENDORS } from '../core/demo-data';
 import { planImport } from '../core/supplier-import';
+import { matchSuppliers, parsePaymentFile } from '../core/payment-file';
 import type { PendingChange, Store, VendorRecord } from './store';
 
 export const toState = (r: VendorRecord): VendorState => ({
@@ -123,7 +124,40 @@ export async function validateRun(store: Store, lines: RunLine[], releasedBy: st
   const r = validatePaymentRun(lines, states, { type: 'human', id: releasedBy });
   return r.ok
     ? { result: true }
-    : { result: false, errorMessage: `Payment run blocked by the payment gate: ${r.blocked.map((b) => `${b.vendorId} ${b.decision} (${b.reasons[0]})`).join('; ')}` };
+    : { result: false, errorMessage: `Payment run blocked by the payment gate: ${r.blocked.map((b) => `${b.vendorId || b.account} ${b.decision} (${b.vendorId ? b.reasons[0] : NO_SUPPLIER})`).join('; ')}` };
+}
+
+/** Why a line whose account no supplier has is blocked (from a payment file). */
+export const NO_SUPPLIER = 'No supplier on file has this account: a new supplier, or an account someone slipped into the file.';
+
+/** One line of a payment run or payment file, as the page and the issue panel show it. */
+export type GateRow = { line?: number; vendorId: string; supplier: string; amount: number; currency?: string; account: string; decision: PayDecision['decision']; reason: string };
+
+export function gateRow(state: VendorState | undefined, l: RunLine & { line?: number; name?: string }, caller: Caller): GateRow {
+  const d = canPay(state, l.iban, l.amount, caller);
+  return {
+    line: l.line, vendorId: l.vendorId,
+    supplier: state?.vendor.name ?? (l.name ? `${l.name} (name in the file)` : l.vendorId || 'Unknown'),
+    amount: l.amount, currency: l.currency, account: d.account, decision: d.decision,
+    reason: l.vendorId ? d.reasons[0] : NO_SUPPLIER,
+  };
+}
+
+/**
+ * "Check a payment file": the file the ERP would send to the bank (CSV or SEPA pain.001), checked
+ * line by line by the same gate, as the person who checks it. Nothing is written.
+ */
+export async function checkPaymentFile(store: Store, text: string, by: string) {
+  const file = parsePaymentFile(text);
+  const states = (await store.listVendors()).map(toState);
+  const lines = matchSuppliers(file.lines, states);
+  const rows = lines.map((l) => gateRow(states.find((s) => s.vendor.id === l.vendorId), l, { type: 'human', id: by }));
+  const count = (d: string) => rows.filter((r) => r.decision === d).length;
+  return {
+    format: file.format, rows, rejected: file.rejected, lines: lines.map(({ vendorId, iban, amount, currency }) => ({ vendorId, iban, amount, currency })),
+    ok: rows.length > 0 && file.rejected.length === 0 && rows.every((r) => r.decision === 'PAY'),
+    summary: { PAY: count('PAY'), HOLD: count('HOLD'), BLOCK: count('BLOCK'), ESCALATE: count('ESCALATE') },
+  };
 }
 
 /** "Set up demo" button: invented suppliers, payments and mandates. Never real data. */

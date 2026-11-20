@@ -4,7 +4,9 @@ import Resolver from '@forge/resolver';
 import { KvsStore } from './forge/kvs-store';
 import { ForgeJira } from './forge/jira';
 import { canPayTool, explainHold, importSuppliers, listHeld, validateRun } from './forge/handlers';
-import { issueView, onIssueCreatedFor, recordStepFor, setupSite, RUN_PROP } from './forge/site';
+import { checkPaymentFile } from './forge/handlers';
+import { decodeUpload } from './core/payment-file';
+import { issueView, onIssueCreatedFor, recordStepFor, reportChange, runFromFile, samplePaymentFile, setupSite, supplierChoices, RUN_PROP } from './forge/site';
 import type { Step } from './forge/handlers';
 import type { RunLine } from './core/gate';
 
@@ -44,6 +46,7 @@ export async function validateRunFn(payload: any, context: any) {
 
 /** UI Kit resolvers: the issue panel and the global "Payment gate" page. */
 const resolver = new Resolver();
+const fileText = (payload: any) => decodeUpload(String(payload?.text ?? ''));
 resolver.define('getView', async ({ payload, context }: any) =>
   issueView(store, jira, context?.extension?.issue?.key, accountOf(context), payload?.actingAs));
 resolver.define('recordStep', async ({ payload, context }: any) =>
@@ -52,7 +55,13 @@ resolver.define('setupDemo', async () => setupSite(store, jira, now()));
 resolver.define('listHeld', async () => ({ held: await listHeld(store), issues: await store.getDemoIssues() }));
 resolver.define('importSuppliers', async ({ payload, context }: any) =>
   importSuppliers(store, String(payload?.csv ?? '').slice(0, 200_000), accountOf(context), now()));
+resolver.define('listSuppliers', async () => supplierChoices(store));
+resolver.define('reportChange', async ({ payload, context }: any) => reportChange(store, jira, payload?.form, accountOf(context), now()));
+resolver.define('checkPaymentFile', async ({ payload, context }: any) => checkPaymentFile(store, fileText(payload), accountOf(context)));
+resolver.define('runFromFile', async ({ payload, context }: any) => runFromFile(store, jira, fileText(payload), accountOf(context), now()));
+resolver.define('samplePaymentFile', async ({ payload }: any) => samplePaymentFile(payload?.format === 'csv' ? 'csv' : 'pain.001'));
 export const resolverHandler = resolver.getDefinitions();
+
 
 /**
  * Web trigger for the developer's own end-to-end check from a terminal (dev site only; removed
