@@ -32,6 +32,12 @@ export interface Store {
   addMandateUsed(agentId: string, day: string, amount: number): Promise<void>;
   /** "Set up demo" starts every agent's day from zero again. */
   resetMandateUsed(): Promise<void>;
+  /**
+   * Runs fn alone: no other mandate check runs at the same time, so two parallel calls cannot both
+   * read the same daily total and both pass (fresh-eyes review, 21-nov). Throws MandateBusy if the
+   * lock cannot be taken in time; the caller then answers ESCALATE.
+   */
+  withMandateLock<T>(fn: () => Promise<T>): Promise<T>;
   /** Demo only: which Jira issue holds each sample request (CR-1 → PAY-3), so "Set up demo" can be re-run. */
   getDemoIssues(): Promise<Record<string, string>>;
   putDemoIssues(map: Record<string, string>): Promise<void>;
@@ -44,6 +50,8 @@ export interface Store {
 }
 
 export interface FormSubmission { by: string; issueKey?: string }
+
+export class MandateBusy extends Error {}
 
 export class MemoryStore implements Store {
   vendors = new Map<string, VendorRecord>();
@@ -64,6 +72,12 @@ export class MemoryStore implements Store {
     this.used.byAgent[agentId] = (this.used.byAgent[agentId] ?? 0) + amount;
   }
   async resetMandateUsed() { this.used = { day: '', byAgent: {} }; }
+  private queue: Promise<unknown> = Promise.resolve();
+  withMandateLock<T>(fn: () => Promise<T>): Promise<T> {
+    const run = this.queue.then(fn, fn);
+    this.queue = run.catch(() => undefined);
+    return run;
+  }
   async getDemoIssues() { return { ...this.demoIssues }; }
   async putDemoIssues(map: Record<string, string>) { this.demoIssues = { ...map }; }
   forms = new Map<string, FormSubmission>();

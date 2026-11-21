@@ -2,7 +2,7 @@
 // Query API checked against @forge/kvs 2.1.2 types (17-nov); behaviour checked on the dev site.
 import { kvs, WhereConditions } from '@forge/kvs';
 import type { ScheduledPayment } from '../core/gate';
-import type { FormSubmission, Store, VendorRecord } from './store';
+import { MandateBusy, type FormSubmission, type Store, type VendorRecord } from './store';
 
 const VENDOR = 'vendor:';
 // Forge KVS keys must match ^(?!\s+$)[a-zA-Z0-9:._\s-#]+$ (seen on the dev site, 17-nov): no '*'.
@@ -36,7 +36,7 @@ export class KvsStore implements Store {
     await kvs.set(mandateKey(agentId), limit);
   }
   // One key for the day's totals: agent ids go inside the value, so they never hit the key rules.
-  // Not atomic (KVS has no lock): two agents answered PAY in the same instant could lose one add.
+  // Read and add happen inside withMandateLock (handlers.ts), so parallel calls cannot both pass.
   async getMandateUsed(agentId: string, day: string) {
     const u = (await kvs.get('mandate:used')) as { day: string; byAgent: Record<string, number> } | undefined;
     return u && u.day === day ? u.byAgent[agentId] ?? 0 : 0;
@@ -48,6 +48,22 @@ export class KvsStore implements Store {
     await kvs.set('mandate:used', today);
   }
   async resetMandateUsed() { await kvs.set('mandate:used', { day: '', byAgent: {} }); }
+  // A lock key written with FAIL_IF_EXISTS: only one caller can create it. It expires by itself after
+  // 15 s, so a crashed call never blocks the gate for long. If it cannot be taken in about 5 s, the
+  // check is not run (MandateBusy) and the agent gets ESCALATE: never PAY without the lock.
+  async withMandateLock<T>(fn: () => Promise<T>): Promise<T> {
+    const deadline = Date.now() + 5_000;
+    for (;;) {
+      try {
+        await kvs.set('lock:mandate', Date.now(), { ttl: { value: 15, unit: 'SECONDS' }, keyPolicy: 'FAIL_IF_EXISTS' });
+        break;
+      } catch {
+        if (Date.now() > deadline) throw new MandateBusy('The payment gate is busy with another payment.');
+        await new Promise((r) => setTimeout(r, 100 + Math.floor(Math.random() * 150)));
+      }
+    }
+    try { return await fn(); } finally { await kvs.delete('lock:mandate'); }
+  }
   async getDemoIssues() { return ((await kvs.get('demo:issues')) as Record<string, string> | undefined) ?? {}; }
   async putDemoIssues(map: Record<string, string>) { await kvs.set('demo:issues', map); }
   // Tokens are random UUIDs (hex and dashes), always valid key characters.

@@ -137,3 +137,11 @@ test('a second request issue shows the open change but offers no buttons that wo
   assert.ok(view.model.steps.every((s) => !s.youCan));
   assert.match(view.model.headline.subtitle, new RegExp(`not the open change: ${open} is`));
 });
+
+test('the agent\'s daily mandate holds under parallel calls: three payments of 20,000 at once against 25,000, only one passes', async () => {
+  const { store } = await demoSite();
+  const iban = v('V-BLUE').verifiedIban;
+  const answers = await Promise.all([1, 2, 3].map(() => canPayTool(store, { vendorId: 'V-BLUE', iban, amount: 20_000 }, 'agent-p')));
+  assert.deepEqual(answers.map((a) => a.decision).sort(), ['ESCALATE', 'ESCALATE', 'PAY']);
+  assert.equal(await store.getMandateUsed('agent-p', new Date().toISOString().slice(0, 10)), 20_000);
+});

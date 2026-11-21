@@ -9,7 +9,7 @@ import { maskIban, normalizeIban } from '../core/iban';
 import { CHANGE_REQUESTS, PAYMENTS, VENDORS } from '../core/demo-data';
 import { planImport } from '../core/supplier-import';
 import { matchSuppliers, parsePaymentFile } from '../core/payment-file';
-import type { PendingChange, Store, VendorRecord } from './store';
+import { MandateBusy, type PendingChange, type Store, type VendorRecord } from './store';
 
 export const toState = (r: VendorRecord): VendorState => ({
   vendor: r.vendor, rejectedIbans: r.rejectedIbans,
@@ -89,11 +89,23 @@ export async function recordStep(store: Store, vendorId: string, step: Step, by:
 export async function canPayTool(
   store: Store, input: { vendorId: string; iban: string; amount: number }, agentId: string, now = new Date().toISOString(),
 ): Promise<PayDecision & { text: string }> {
-  const rec = await store.getVendor(input.vendorId);
   const day = now.slice(0, 10);
-  const caller: Caller = { type: 'agent', id: agentId, mandateLimit: await store.getMandate(agentId), usedToday: await store.getMandateUsed(agentId, day) };
-  const d = canPay(rec ? toState(rec) : undefined, input.iban, Number(input.amount), caller, DEFAULT_POLICY);
-  if (d.decision === 'PAY') await store.addMandateUsed(agentId, day, Number(input.amount));
+  // Read the day's total, decide and add, with no other mandate check in between.
+  const decide = async (): Promise<PayDecision> => {
+    const rec = await store.getVendor(input.vendorId);
+    const caller: Caller = { type: 'agent', id: agentId, mandateLimit: await store.getMandate(agentId), usedToday: await store.getMandateUsed(agentId, day) };
+    const d = canPay(rec ? toState(rec) : undefined, input.iban, Number(input.amount), caller, DEFAULT_POLICY);
+    if (d.decision === 'PAY') await store.addMandateUsed(agentId, day, Number(input.amount));
+    return d;
+  };
+  let d: PayDecision;
+  try {
+    d = await store.withMandateLock(decide);
+  } catch (e) {
+    if (!(e instanceof MandateBusy)) throw e;
+    d = { decision: 'ESCALATE', reasons: ['The gate is busy with another payment for an agent right now: a person must release this one, or ask again in a minute.'], rule: `${DEFAULT_POLICY.id} §5.1`, account: maskIban(String(input.iban ?? '')) };
+  }
+  const rec = await store.getVendor(input.vendorId);
   const text = `${d.decision} for ${rec?.vendor.name ?? input.vendorId} (${d.account}). ${d.reasons.join(' ')} Policy: ${d.rule}.`;
   return { ...d, text };
 }

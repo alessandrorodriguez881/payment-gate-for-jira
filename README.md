@@ -81,7 +81,6 @@ npm run bench
 - **The SEPA file is read, not validated:** from each transaction the app reads only the creditor name, the creditor IBAN and the amount, skipping comments, processing instructions and CDATA as an XML parser would. It does not check the file against the XML schema. A transaction with two accounts or two amounts, and amounts that could be read two ways ("1.250"), are refused rather than guessed.
 - **Request and payment-run data live in Jira issue properties.** Who logged a request comes from Jira (the issue's creator), but a user with edit rights could still change a run's lines through the REST API before moving it to Done, and anyone who can browse the issue can read the full IBANs stored there through the same API.
 - **No admin-only actions yet:** anyone who can open the app's page can import suppliers and press "Set up demo", which also resets the agents' daily totals. A real installation would keep both for admins.
-- **The daily mandate has no lock:** two calls for the same agent in the same instant can both pass, because Forge storage has no atomic update.
 - **No currency conversion:** amounts are compared as plain numbers, so the agent's mandate assumes one currency (EUR in the demo).
 - **The extra friction is not counted:** in the bench, legit requests always come from a domain on file. A supplier writing from a new domain after a rebrand would get the extra steps.
 
