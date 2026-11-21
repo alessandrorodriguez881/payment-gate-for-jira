@@ -10,7 +10,8 @@ const KEY_OK = /^[a-zA-Z0-9:._#-]+$/;
 const mandateKey = (agentId: string) => (agentId === '*' ? 'mandate:default' : `mandate:agent:${agentId}`);
 
 export class KvsStore implements Store {
-  async getVendor(id: string) { return (await kvs.get(`${VENDOR}${id}`)) as VendorRecord | undefined; }
+  // An id with characters Forge keys do not allow cannot be a stored supplier: unknown, not a crash.
+  async getVendor(id: string) { return KEY_OK.test(id) ? ((await kvs.get(`${VENDOR}${id}`)) as VendorRecord | undefined) : undefined; }
   async putVendor(rec: VendorRecord) { await kvs.set(`${VENDOR}${rec.vendor.id}`, rec); }
   async listVendors() {
     const out: VendorRecord[] = [];

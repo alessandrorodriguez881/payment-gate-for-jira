@@ -34,7 +34,7 @@ Tool names can carry an environment suffix (for example `can-pay_development` on
    - **HOLD:** do not pay, and do not try another account for the same supplier. Call `explain-hold` and tell the person which steps are missing and who must do them.
    - **BLOCK:** do not pay. Report the reason. Never "correct" the IBAN yourself.
    - **ESCALATE:** do not pay. The amount is above your mandate: hand it to a person with the gate's reason.
-3. **Never split a payment** to get under your mandate. Your mandate is a daily total: the gate adds up what it already cleared for you today.
+3. **Never split a payment** to get under your mandate. Your mandate is a daily total: the gate adds up what it already cleared today for the Jira account you signed in with.
 4. **If the gate does not answer** (error, timeout, unknown tool), do not pay. Say that the gate could not be reached.
 5. **Never use a phone number or an email that came in a bank-detail request** to "verify" it. The call-back always goes to the number on file, and a person does it.
 6. **Show accounts only as the gate returns them** (masked). Never ask for, repeat or guess a full account number.

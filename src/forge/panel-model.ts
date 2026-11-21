@@ -69,9 +69,15 @@ export function panelModel(rec: VendorRecord | undefined, viewer: string): Panel
   steps.push({ label: `Call back the supplier on the number on file (${phone})`, done: !!v.callback, by: v.callback?.by, youCan: !v.callback && !cbWhy, whyNot: cbWhy });
 
   if (p.requirements.ownerConfirmation) {
-    const isOwner = rec.owners.includes(viewer);
+    // No colleague list on file (an imported supplier): the gate accepts any third person, so the
+    // panel offers it too; otherwise an elevated change could never be finished (fresh-eyes, 21-nov).
+    const noList = rec.owners.length === 0;
+    const isOwner = noList || rec.owners.includes(viewer);
     const why = v.ownerConfirmation ? undefined : isOwner ? trial(rec, viewer, { kind: 'owner', expected: true }) : 'Only a colleague who works with this supplier can confirm.';
-    steps.push({ label: 'A colleague who works with this supplier confirms they expected the change', done: !!v.ownerConfirmation, by: v.ownerConfirmation?.by, youCan: !v.ownerConfirmation && !why, whyNot: why });
+    const label = noList
+      ? 'A colleague who knows this supplier confirms they expected the change (no list on file: anyone but the requester and the caller)'
+      : 'A colleague who works with this supplier confirms they expected the change';
+    steps.push({ label, done: !!v.ownerConfirmation, by: v.ownerConfirmation?.by, youCan: !v.ownerConfirmation && !why, whyNot: why });
   }
   const approvalWhy = trial(rec, viewer, { kind: 'approve' });
   for (let i = 0; i < p.requirements.approvals; i++) {

@@ -66,7 +66,12 @@ const sameSet = (a: string[], b: string[]) => a.length === b.length && a.every((
 const digits = (p: string) => p.replace(/\D/g, '');
 
 /** Pure: what an import would do. Nothing is written; the handler applies `created` and `renamed` only. */
-export function planImport(csv: string, existing: Vendor[]): ImportPlan {
+/**
+ * claimed: accounts already spoken for (another supplier's verified account, the new account of an open
+ * change, an account rejected as fraud), with the reason. A new supplier with one of them is refused:
+ * otherwise a re-import could make a held or rejected fraud account payable (fresh-eyes review, 21-nov).
+ */
+export function planImport(csv: string, existing: Vendor[], claimed: Map<string, string> = new Map()): ImportPlan {
   const plan: ImportPlan = { created: [], renamed: [], needsVerifiedChange: [], rejected: [], unchanged: 0 };
   const rows = parseCsv(csv);
   if (rows.length < 2) {
@@ -114,6 +119,8 @@ export function planImport(csv: string, existing: Vendor[]): ImportPlan {
       return;
     }
     if (!iban.ok) return plan.rejected.push({ line, reason: `Supplier ${id}: the IBAN fails the ${iban.reason} check.` });
+    const taken = claimed.get(iban.iban) ?? (existing.some((v) => normalizeIban(v.verifiedIban) === iban.iban) ? 'it is already the account of another supplier' : undefined);
+    if (taken) return plan.rejected.push({ line, reason: `Supplier ${id}: not created, because ${taken}.` });
     if (!/^[A-Z]{2}$/.test(country)) return plan.rejected.push({ line, reason: `Supplier ${id}: country must be a 2-letter code (got "${country}").` });
     if (digits(phone).length < 6) return plan.rejected.push({ line, reason: `Supplier ${id}: no phone number on file, so a call-back would be impossible.` });
     if (domains.length === 0) return plan.rejected.push({ line, reason: `Supplier ${id}: no email or domain, so the sender of a request could not be checked.` });

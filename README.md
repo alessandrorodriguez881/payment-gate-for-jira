@@ -25,14 +25,15 @@ Node.js 24 or later (`npm install` only adds the Forge SDK; the rules and their 
 npm test
 npm run bench
 ```
-`npm test` runs 57 tests:
+`npm test` runs 64 tests:
 - `test/core.test.ts`: the rules, with planted cases;
 - `test/handlers.test.ts`: the demo story end to end, with an in-memory store;
 - `test/panel.test.ts`: what the issue panel shows each person. It only offers the steps the gate would accept from that person;
 - `test/bench.test.ts`: a noise bench of 640 seeded cases, with thresholds written before the first run;
 - `test/site.test.ts`: "Set up demo", the trigger, the issue panel and the demo personas against a fake Jira. A step is recorded only if the panel offered it to that person;
 - `test/import.test.ts`: the supplier import from an ERP CSV. A re-import can never swap a supplier's bank account, call-back phone or email domains;
-- `test/inputs.test.ts`: the "Report a bank-detail change" form (the person who sends it is the requester, even though the app creates the issue) and the payment file (CSV or SEPA pain.001) checked line by line and turned into a payment run.
+- `test/inputs.test.ts`: the "Report a bank-detail change" form (the person who sends it is the requester, even though the app creates the issue) and the payment file (CSV or SEPA pain.001) checked line by line and turned into a payment run;
+- `test/fresh-eyes.test.ts`: the ways a fresh-eyes review (21-nov) found to fool the gate, each now refused: a decoy account hidden in a SEPA file, an import that would make a held or rejected fraud account payable, an elevated change on an imported supplier that could never be finished, and buttons on a second request that would always fail.
 
 `npm run bench` prints the bench table for three seeds. GitHub Actions runs the tests on every push (the badge at the top).
 
@@ -51,8 +52,8 @@ npm run bench
   - external AI agents, through the Atlassian MCP server (`rovo:mcp`);
   - a Jira workflow validator that stops a payment run from being released.
 
-  AI agents also have a daily spending mandate (25,000 in the demo). A payment that would take the agent's day above it comes back ESCALATE, so a person must release it; splitting a payment does not get round it.
-- **Report a bank-detail change (a form on the app's page):** pick the supplier, type the new IBAN, the sender's email and the text of the request. The app creates the Jira issue and puts the supplier on hold at once, with the signals and the steps still missing. The person who sent the form is the requester, so they cannot also call back or approve.
+  AI agents also have a daily spending mandate (25,000 in the demo). A payment that would take the agent's day above it comes back ESCALATE, so a person must release it; splitting a payment does not get round it. The total is counted per Jira account the agent signs in with.
+- **Report a bank-detail change (a form on the app's page):** pick the supplier, type the new IBAN, the sender's email and the text of the request. The app creates the Jira issue and puts the supplier on hold at once, with the signals and the steps still missing. The person who sent the form is the requester, so they cannot also call back or approve (on the invented demo suppliers, the demo personas let one account play every role to show the whole flow).
 - **Check a payment file before it goes to the bank:** paste or choose the file your ERP would send (CSV, or the SEPA credit transfer file `pain.001`). Every line gets PAY, HOLD or BLOCK; lines without a supplier id are matched by their IBAN, and an account that no supplier has is blocked. One click turns the checked file into a payment-run issue, which the workflow validator stops at "Done" while any line is not PAY. Two sample files are one click away.
 - **Supplier import from your ERP (CSV):** new suppliers come in from the file; for an existing supplier only the name can change. A different bank account, phone or domain in the file is reported, never applied: it needs a verified bank-detail change.
 - **A skill for other AI agents:** [`skills/payment-gate/SKILL.md`](skills/payment-gate/SKILL.md) tells any agent (Claude, Cursor and others) how to connect to the gate through the Atlassian MCP server, to ask before every supplier payment and what to do with each answer.
@@ -60,7 +61,7 @@ npm run bench
 ### Where each number comes from
 | Number | Where it comes from | Check it yourself |
 |---|---|---|
-| 57 tests | `test/*.test.ts` | `npm test` |
+| 64 tests | `test/*.test.ts` | `npm test` |
 | 640 bench cases (200 invented suppliers, 400 legit changes, 4 fraud types × 60) | `src/bench/generate.ts` | `npm run bench` |
 | 97-100 % of look-alike and free-mail frauds get the extra steps (T1, T2, T4, three seeds) | [BENCH.md](BENCH.md) | `npm run bench` |
 | 1.8-4.5 % of legit changes get the extra steps | [BENCH.md](BENCH.md) | `npm run bench` |
@@ -70,15 +71,17 @@ npm run bench
 - **Real:** the rules, the separation of duties, the IBAN checksum and the look-alike detection run as written and are tested.
 - **Simulated or synthetic:** every supplier, person, phone number, bank account and payment is invented demo data. The Verification of Payee result is an input field: the app does not call a bank.
 - **Deployed on a Jira test site (17-nov):** the Forge app is registered, deployed to the development environment and installed on a developer site. "Set up demo" creates the 3 bank-detail change requests and the payment run as Jira issues; the trigger puts those 3 suppliers on hold; the `can-pay` action answers PAY (12,900), ESCALATE (30,000, above the agent's mandate) and HOLD (48,250 to Acme's new account), as in the tests. The issue panel and the page work in Jira, and the workflow validator on the "Done" transition stops the payment run while any line is on hold. Claude, connected through the Atlassian MCP server, got the same three answers (17-nov). Since 19-nov the gate also shows by itself in the issue sidebar, only on the issues it knows. On 20-nov the form and the payment-file check were tried on the same site: the sample SEPA file came back 2 PAY, 2 HOLD and 1 BLOCK and became a payment-run issue, and a request logged with the form put its supplier on hold with the person who sent it as the requester.
-- **Not built:** the Teamwork Graph lookup and a policy page in Confluence. Today the colleagues who work with each supplier are a stored list, and the policy is text inside the app.
+- **Not built:** the Teamwork Graph lookup and a policy page in Confluence. Today the colleagues who work with each supplier are a stored list, filled only for the demo suppliers; for an imported supplier, anyone other than the requester and the person who called back can give that confirmation. The policy is text inside the app.
 
 ### Honest limits
 - **The bench uses synthetic data made by us,** so it measures the rules against our own assumptions about fraud and noise. It does not use real accounts-payable data.
 - **One rule was changed after the first bench run.** A request from a domain that is not on file was a medium signal, and free-mail frauds passed as standard 31 times out of 60. It is now a high signal, with the thresholds unchanged, and it was confirmed on two new seeds ([BENCH.md](BENCH.md)).
 - **The weak spot is a hacked real mailbox:** the sender is genuine, so only the account, the VoP result and the timing can raise the bar. The mandatory call-back to the number on file is what stops it.
 - **The gate does not connect to an ERP or a bank.** It answers whoever asks (people, the Rovo agent, external AI agents through MCP), checks the payment file you give it and blocks the payment-run issue in Jira. A payment or a file sent to the bank without asking is not stopped.
-- **The SEPA file is read, not validated:** from each transaction the app reads only the creditor name, the creditor IBAN and the amount. It does not check the file against the XML schema, and amounts that could be read two ways ("1.250") are refused rather than guessed.
-- **Request and payment-run data live in Jira issue properties.** Who logged a request comes from Jira (the issue's creator), but a user with edit rights could still change a run's lines through the REST API before moving it to Done.
+- **The SEPA file is read, not validated:** from each transaction the app reads only the creditor name, the creditor IBAN and the amount, skipping comments, processing instructions and CDATA as an XML parser would. It does not check the file against the XML schema. A transaction with two accounts or two amounts, and amounts that could be read two ways ("1.250"), are refused rather than guessed.
+- **Request and payment-run data live in Jira issue properties.** Who logged a request comes from Jira (the issue's creator), but a user with edit rights could still change a run's lines through the REST API before moving it to Done, and anyone who can browse the issue can read the full IBANs stored there through the same API.
+- **No admin-only actions yet:** anyone who can open the app's page can import suppliers and press "Set up demo", which also resets the agents' daily totals. A real installation would keep both for admins.
+- **The daily mandate has no lock:** two calls for the same agent in the same instant can both pass, because Forge storage has no atomic update.
 - **No currency conversion:** amounts are compared as plain numbers, so the agent's mandate assumes one currency (EUR in the demo).
 - **The extra friction is not counted:** in the bench, legit requests always come from a domain on file. A supplier writing from a new domain after a rebrand would get the extra steps.
 

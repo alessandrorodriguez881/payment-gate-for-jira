@@ -62,7 +62,14 @@ export function parseAmount(raw: string): number | undefined {
 /** pain.001 XML: one line per CdtTrfTxInf (credit transfer transaction). */
 function parsePain001(xml: string): PaymentFile {
   const out: PaymentFile = { format: 'pain.001', lines: [], rejected: [] };
-  const strip = (x: string) => x.replace(/<!--[\s\S]*?-->/g, '');
+  // A bank's XML parser ignores comments and processing instructions, and reads CDATA as text. Do the
+  // same before looking for tags, so a decoy account hidden in one of them is never the one checked
+  // (fresh-eyes review, 21-nov).
+  const strip = (x: string) => x
+    .replace(/<!--[\s\S]*?-->/g, '')
+    .replace(/<\?[\s\S]*?\?>/g, '')
+    .replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, (_m, s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;'));
+  const count = (block: string, t: string) => (block.match(new RegExp(`<(?:\\w+:)?${t}[\\s>]`, 'g')) ?? []).length;
   const tag = (block: string, path: string[]): { text: string; attrs: string } | undefined => {
     let cur = block;
     let attrs = '';
@@ -79,6 +86,9 @@ function parsePain001(xml: string): PaymentFile {
   if (blocks.length === 0) out.rejected.push({ line: 1, reason: 'No credit transfer (CdtTrfTxInf) found in this pain.001 file.' });
   blocks.slice(0, MAX_LINES).forEach((b, i) => {
     const line = i + 1;
+    // One transaction pays one account one amount: anything else is refused, never guessed.
+    if (count(b, 'CdtrAcct') > 1 || count(b, 'IBAN') > 1) return out.rejected.push({ line, reason: `Transaction ${line}: more than one creditor account.` });
+    if (count(b, 'Amt') > 1 || count(b, 'InstdAmt') > 1) return out.rejected.push({ line, reason: `Transaction ${line}: more than one amount.` });
     const iban = tag(b, ['CdtrAcct', 'Id', 'IBAN'])?.text;
     const amt = tag(b, ['Amt', 'InstdAmt']);
     const name = tag(b, ['Cdtr', 'Nm'])?.text;
@@ -112,6 +122,8 @@ function parseCsvFile(text: string): PaymentFile {
     const cell = (f: keyof typeof ALIASES) => (col[f] >= 0 ? (r[col[f]] ?? '').trim() : '');
     const iban = normalizeIban(cell('iban'));
     if (!iban) return out.rejected.push({ line, reason: 'No IBAN.' });
+    // The supplier id is looked up in Forge storage, whose keys allow only these characters.
+    if (cell('id') && !/^[A-Za-z0-9:._#-]{1,64}$/.test(cell('id'))) return out.rejected.push({ line, reason: `Supplier id "${cell('id').slice(0, 64)}" can only use letters, digits and : . _ # - (up to 64).` });
     const amount = parseAmount(cell('amount'));
     if (amount === undefined) return out.rejected.push({ line, reason: `The amount "${cell('amount')}" is not a positive number, or could be read two ways (write 1250 or 1250.00).` });
     const currency = cell('currency').toUpperCase() || undefined;
@@ -133,10 +145,13 @@ export function parsePaymentFile(text: string): PaymentFile {
  * id keep it (the gate then checks that the IBAN is that supplier's verified account).
  */
 export function matchSuppliers(lines: FileLine[], states: VendorState[]): FileLine[] {
+  // The most suspicious claim wins: an account rejected as fraud, then the new account of an open
+  // change, and only then a verified account. If two suppliers ever claimed the same account, the line
+  // would land on the one that blocks or holds it.
   const owner = (iban: string) =>
-    states.find((s) => normalizeIban(s.vendor.verifiedIban) === iban)
+    states.find((s) => s.rejectedIbans.map(normalizeIban).includes(iban))
     ?? states.find((s) => s.pending && normalizeIban(s.pending.request.newIban) === iban)
-    ?? states.find((s) => s.rejectedIbans.map(normalizeIban).includes(iban));
+    ?? states.find((s) => normalizeIban(s.vendor.verifiedIban) === iban);
   return lines.map((l) => (l.vendorId ? l : { ...l, vendorId: owner(l.iban)?.vendor.id ?? '' }));
 }
 

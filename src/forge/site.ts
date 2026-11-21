@@ -105,7 +105,7 @@ export async function setupSite(store: Store, jira: JiraPort, now: string) {
       summary: `Bank-detail change: ${vendor.name} (${req.id})`,
       description: [
         `From: ${req.senderEmail}`,
-        `New account: ${maskIban(req.newIban)} (full IBAN kept in the request data, never shown in full).`,
+        `New account: ${maskIban(req.newIban)} (the full IBAN is in this issue's request data, not in this text).`,
         `Message: "${req.message}"`,
         'Invented demo data: every company, person, phone number and account here is fictional.',
       ],
@@ -145,8 +145,16 @@ export async function issueView(store: Store, jira: JiraPort, issueKey: string, 
     const rec = await store.getVendor(prop.vendorId);
     const demo = DEMO_VENDORS.has(prop.vendorId);
     const viewer = viewerFor(accountId, prop.vendorId, actingAs);
-    // The panel belongs to this issue: if the supplier's open change is another issue, show that.
-    return { kind: 'change', vendorId: prop.vendorId, demo, personas: demo ? [...PERSONAS] : [], actingAs: viewer === accountId ? undefined : actingAs, model: panelModel(rec, viewer) };
+    let model = panelModel(rec, viewer);
+    // If the supplier's open change is another issue, show its state but offer no buttons here: a step
+    // pressed on this issue would be refused (fresh-eyes review, 21-nov).
+    if (rec?.pending && rec.pending.issueKey !== issueKey) {
+      model = {
+        ...model, actions: [], steps: model.steps.map((s) => ({ ...s, youCan: false, whyNot: undefined })),
+        headline: { ...model.headline, subtitle: `This request is not the open change: ${rec.pending.issueKey} is, and its steps are done there. ${model.headline.subtitle}` },
+      };
+    }
+    return { kind: 'change', vendorId: prop.vendorId, demo, personas: demo ? [...PERSONAS] : [], actingAs: viewer === accountId ? undefined : actingAs, model };
   }
   const lines = await jira.getProperty<RunLine[]>(issueKey, RUN_PROP);
   if (lines) {
@@ -220,7 +228,7 @@ export async function reportChange(store: Store, jira: JiraPort, form: ChangeFor
     summary: `Bank-detail change: ${rec.vendor.name}`,
     description: [
       `From: ${senderEmail}`,
-      `New account: ${maskIban(newIban)} (full IBAN kept in the request data, never shown in full).`,
+      `New account: ${maskIban(newIban)} (the full IBAN is in this issue's request data, not in this text).`,
       `Message: "${message}"`,
       'Logged with the "Report a bank-detail change" form on the Payment gate page.',
     ],

@@ -39,9 +39,14 @@ export async function listHeldAction(payload: any) {
 /** jira:workflowValidator: the payment run cannot be released while any line is not payable. */
 export async function validateRunFn(payload: any, context: any) {
   const key: string | undefined = payload?.issue?.key;
-  const lines = key ? await jira.getProperty<RunLine[]>(key, RUN_PROP) : undefined;
-  if (!lines) return { result: true }; // not a payment run: nothing for the gate to check
-  return validateRun(store, lines, accountOf(context, payload));
+  try {
+    const lines = key ? await jira.getProperty<RunLine[]>(key, RUN_PROP) : undefined;
+    if (!lines) return { result: true }; // not a payment run: nothing for the gate to check
+    return await validateRun(store, lines, accountOf(context, payload));
+  } catch (e) {
+    // Fail closed: if the gate cannot read the run or the suppliers, the run is not released.
+    return { result: false, errorMessage: `The payment gate could not check this run (${String(e).slice(0, 120)}). Try again in a minute.` };
+  }
 }
 
 /** UI Kit resolvers: the issue panel and the global "Payment gate" page. */

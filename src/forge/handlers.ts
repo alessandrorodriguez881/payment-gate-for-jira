@@ -33,6 +33,10 @@ export async function onChangeRequest(store: Store, issueKey: string, req: Chang
     return { ok: false as const, message: `${rec.vendor.name} already has an open bank-detail change (${open.issueKey}). Finish or reject it first; ${issueKey} was logged but not applied.` };
   }
   const signals = detectSignals(req, rec.vendor, await store.getPayments());
+  if (rec.rejectedIbans.map(normalizeIban).includes(normalizeIban(req.newIban))) {
+    signals.unshift({ code: 'REJECTED_BEFORE', severity: 'high', rule: '§4.2',
+      evidence: 'This account was already rejected as suspected fraud for this supplier.' });
+  }
   const requirements = requirementsFor(riskLevel(signals));
   const verification = { requestedBy: by, approvals: [] };
   const pending: PendingChange = {
@@ -69,6 +73,8 @@ export async function recordStep(store: Store, vendorId: string, step: Step, by:
   } else if (p.status.state === 'VERIFIED') {
     rec.history.push({ at: now, event: `New account ${maskIban(p.request.newIban)} verified and now on file.`, by });
     rec.vendor.verifiedIban = p.request.newIban;
+    // Verified by the right, separate people: an earlier rejection of this account no longer applies.
+    rec.rejectedIbans = rec.rejectedIbans.filter((x) => normalizeIban(x) !== normalizeIban(p.request.newIban));
     rec.pending = undefined;
   }
   await store.putVendor(rec);
@@ -178,7 +184,12 @@ export async function setupDemo(store: Store, now: string) {
  */
 export async function importSuppliers(store: Store, csv: string, by: string, now: string) {
   const existing = await store.listVendors();
-  const plan = planImport(csv, existing.map((r) => r.vendor));
+  const claimed = new Map<string, string>();
+  for (const r of existing) {
+    for (const x of r.rejectedIbans) claimed.set(normalizeIban(x), `this account was rejected as suspected fraud for ${r.vendor.name}`);
+    if (r.pending) claimed.set(normalizeIban(r.pending.request.newIban), `this account is the unverified new account of ${r.vendor.name}`);
+  }
+  const plan = planImport(csv, existing.map((r) => r.vendor), claimed);
   for (const v of plan.created) {
     await store.putVendor({ vendor: v, owners: [], rejectedIbans: [], history: [{ at: now, event: 'Supplier created from the ERP import', by }] });
   }

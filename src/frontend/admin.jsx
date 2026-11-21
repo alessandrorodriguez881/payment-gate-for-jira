@@ -23,10 +23,11 @@ const Held = ({ data }) => {
     cells: [{ key: 'v', content: h.supplier }, { key: 'i', content: <Link href={`/browse/${h.issueKey}`}>{h.issueKey}</Link> }, { key: 'r', content: <Lozenge appearance={h.risk === 'elevated' ? 'removed' : 'moved'}>{h.risk}</Lozenge> }],
   }));
   if (data === undefined) return <Spinner label="Loading" />;
+  if (data.error) return <SectionMessage appearance="error" title="Could not load the suppliers on hold"><Text>{data.error}</Text></SectionMessage>;
   return rows.length ? <DynamicTable head={head} rows={rows} /> : <Text>No supplier is on hold. New here? Open the "Demo" tab and press "Set up demo", or import your suppliers.</Text>;
 };
 
-const ReportChange = ({ onDone }) => {
+const ReportChange = ({ onDone, version }) => {
   const [suppliers, setSuppliers] = useState(undefined);
   const [supplier, setSupplier] = useState(null);
   const [iban, setIban] = useState('');
@@ -40,14 +41,14 @@ const ReportChange = ({ onDone }) => {
   // (each one is a round trip). formKey remounts them empty after a request is logged.
   const [formKey, setFormKey] = useState(0);
   const loadSuppliers = () => invoke('listSuppliers').then(setSuppliers).catch(() => setSuppliers([]));
-  useEffect(() => { loadSuppliers(); }, []);
+  useEffect(() => { loadSuppliers(); }, [version]); // again after "Set up demo" or an import
 
   const submit = async () => {
     setBusy(true);
     try {
       const r = await invoke('reportChange', { form: { vendorId: supplier?.value, newIban: iban, senderEmail: email, message, phoneInRequest: phone, vopResult: vop?.value } });
       setResult(r);
-      if (r.ok) { setIban(''); setEmail(''); setMessage(''); setPhone(''); setSupplier(null); setFormKey((k) => k + 1); loadSuppliers(); onDone(); }
+      if (r.ok) { setIban(''); setEmail(''); setMessage(''); setPhone(''); setSupplier(null); setVop(VOP[0]); setFormKey((k) => k + 1); onDone(); }
     } catch (e) { setResult({ ok: false, message: String(e) }); } finally { setBusy(false); }
   };
 
@@ -105,6 +106,8 @@ const PaymentFile = () => {
     if (!f) return;
     setText(f.data); setFileName(f.name); setCheck(undefined); setRun(undefined);
   };
+  const onEdit = (value) => { setText(value); setCheck(undefined); setRun(undefined); };
+  const pasteInstead = () => { setText(''); setTextKey((k) => k + 1); setFileName(undefined); setCheck(undefined); setRun(undefined); };
   const doCheck = async () => {
     setBusy(true); setRun(undefined);
     try { setCheck(await invoke('checkPaymentFile', { text })); } catch (e) { setCheck({ error: String(e) }); } finally { setBusy(false); }
@@ -135,8 +138,8 @@ const PaymentFile = () => {
       </Inline>
       <FilePicker label="Payment file" description="CSV or pain.001 XML" onChange={onFile} />
       {fileName
-        ? <Text>File chosen: {fileName}</Text>
-        : <TextArea key={`file-${textKey}`} label="Payment file" placeholder="name;iban;amount;currency" defaultValue={text} minimumRows={6} onChange={(e) => setText(e.target.value)} />}
+        ? <Inline space="space.100" alignBlock="center"><Text>File chosen: {fileName}</Text><Button appearance="subtle" onClick={pasteInstead}>Paste a file instead</Button></Inline>
+        : <TextArea key={`file-${textKey}`} label="Payment file" placeholder="name;iban;amount;currency" defaultValue={text} minimumRows={6} onChange={(e) => onEdit(e.target.value)} />}
       <Box><Button appearance="primary" isDisabled={busy || !text.trim()} onClick={doCheck}>{busy ? 'Checking…' : 'Check the file'}</Button></Box>
       {check?.error && <SectionMessage appearance="error"><Text>{check.error}</Text></SectionMessage>}
       {check && !check.error && (
@@ -147,7 +150,7 @@ const PaymentFile = () => {
           </SectionMessage>
           {rows.length > 0 && <DynamicTable head={head} rows={rows} />}
           {rows.length > 0 && !check.rejected.length && (
-            <Box><Button isDisabled={busy} onClick={doRun}>Create the payment run in Jira</Button></Box>
+            <Box><Button isDisabled={busy || run?.ok} onClick={doRun}>Create the payment run in Jira</Button></Box>
           )}
         </Stack>
       )}
@@ -188,7 +191,11 @@ const App = () => {
   const [busy, setBusy] = useState(false);
   const [result, setResult] = useState(undefined);
 
-  const load = () => invoke('listHeld').then(setData).catch((e) => setResult({ ok: false, message: String(e) }));
+  const [version, setVersion] = useState(0); // tells the form to reload its supplier list
+  const load = () => {
+    setVersion((n) => n + 1);
+    return invoke('listHeld').then(setData).catch((e) => setData({ held: [], error: String(e) }));
+  };
   useEffect(() => { load(); }, []);
 
   const setup = async () => {
@@ -216,7 +223,7 @@ const App = () => {
           <Tab>Demo</Tab>
         </TabList>
         <TabPanel><Box paddingBlock="space.200"><Held data={data} /></Box></TabPanel>
-        <TabPanel><Box paddingBlock="space.200"><ReportChange onDone={load} /></Box></TabPanel>
+        <TabPanel><Box paddingBlock="space.200"><ReportChange onDone={load} version={version} /></Box></TabPanel>
         <TabPanel><Box paddingBlock="space.200"><PaymentFile /></Box></TabPanel>
         <TabPanel><Box paddingBlock="space.200"><ImportSuppliers onDone={load} /></Box></TabPanel>
         <TabPanel>

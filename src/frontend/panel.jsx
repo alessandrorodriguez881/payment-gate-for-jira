@@ -109,6 +109,7 @@ const App = () => {
   const [message, setMessage] = useState(undefined);
 
   useEffect(() => {
+    setMessage(undefined); // a warning about the previous persona no longer applies
     invoke('getView', { actingAs }).then(setView).catch((e) => setMessage(String(e)));
   }, [actingAs]);
 

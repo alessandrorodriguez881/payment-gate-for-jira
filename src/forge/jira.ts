@@ -57,7 +57,10 @@ export class ForgeJira implements JiraPort {
 
   async getProperty<T>(issueKey: string, prop: string): Promise<T | undefined> {
     const res = await api.asApp().requestJira(route`/rest/api/3/issue/${issueKey}/properties/${prop}`);
-    if (!res.ok) return undefined;
+    // Only "not found" means the issue has no such data. Any other failure (403, 429, 5xx) is an error,
+    // so the workflow validator never reads it as "not a payment run" (fresh-eyes review, 21-nov).
+    if (res.status === 404) return undefined;
+    if (!res.ok) throw new Error(`Jira property read failed (${res.status})`);
     return ((await res.json()) as { value: T }).value;
   }
 }
