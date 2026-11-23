@@ -1,6 +1,6 @@
 // Storage seam: the handlers only talk to this interface. In Forge it is backed by the
 // Key-Value Store (@forge/kvs, see kvs-store.ts); in the tests by MemoryStore.
-import type { ChangeRequest, ChangeStatus, Requirements, ScheduledPayment, Signal, Vendor, Verification } from '../core/gate';
+import type { ChangeRequest, ChangeStatus, Requirements, RunLine, ScheduledPayment, Signal, Vendor, Verification } from '../core/gate';
 import type { PolicyPageInfo } from '../core/policy-text';
 
 export interface PendingChange {
@@ -43,17 +43,24 @@ export interface Store {
   getDemoIssues(): Promise<Record<string, string>>;
   putDemoIssues(map: Record<string, string>): Promise<void>;
   /**
-   * The "Report a bank-detail change" form: who submitted it, keyed by a one-time token that the new
-   * issue carries. Jira says the app created the issue, so the trigger reads the real person here.
+   * What the app keeps for each Jira issue it made or took in (S1, 23-nov): the full request or the
+   * run's lines live here, under a random reference, and the issue carries only that reference and
+   * masked accounts. A record knows its issue and the issue's key points back to it, so a reference
+   * copied onto another issue is refused.
    */
-  getFormSubmission(token: string): Promise<FormSubmission | undefined>;
-  putFormSubmission(token: string, sub: FormSubmission): Promise<void>;
+  getIssueRecord(ref: string): Promise<IssueRecord | undefined>;
+  putIssueRecord(ref: string, rec: IssueRecord): Promise<void>;
+  getIssueRef(issueKey: string): Promise<string | undefined>;
+  putIssueRef(issueKey: string, ref: string): Promise<void>;
   /** The Confluence page with the policy, once "Set up demo" wrote it (policy-text.ts). */
   getPolicyPage(): Promise<PolicyPageInfo | undefined>;
   putPolicyPage(page: PolicyPageInfo): Promise<void>;
 }
 
-export interface FormSubmission { by: string; issueKey?: string }
+/** by: who logged the request or made the run, as the app saw it (never read from the Jira issue). */
+export type IssueRecord =
+  | { kind: 'request'; request: ChangeRequest; by: string; issueKey?: string }
+  | { kind: 'run'; lines: RunLine[]; by: string; issueKey?: string };
 
 export class MandateBusy extends Error {}
 
@@ -84,9 +91,12 @@ export class MemoryStore implements Store {
   }
   async getDemoIssues() { return { ...this.demoIssues }; }
   async putDemoIssues(map: Record<string, string>) { this.demoIssues = { ...map }; }
-  forms = new Map<string, FormSubmission>();
-  async getFormSubmission(token: string) { const s = this.forms.get(token); return s ? { ...s } : undefined; }
-  async putFormSubmission(token: string, sub: FormSubmission) { this.forms.set(token, { ...sub }); }
+  records = new Map<string, IssueRecord>();
+  refs = new Map<string, string>();
+  async getIssueRecord(ref: string) { const r = this.records.get(ref); return r ? structuredClone(r) : undefined; }
+  async putIssueRecord(ref: string, rec: IssueRecord) { this.records.set(ref, structuredClone(rec)); }
+  async getIssueRef(issueKey: string) { return this.refs.get(issueKey); }
+  async putIssueRef(issueKey: string, ref: string) { this.refs.set(issueKey, ref); }
   private policyPage?: PolicyPageInfo;
   async getPolicyPage() { return this.policyPage ? structuredClone(this.policyPage) : undefined; }
   async putPolicyPage(page: PolicyPageInfo) { this.policyPage = structuredClone(page); }

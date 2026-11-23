@@ -24,6 +24,8 @@ class FakeJira implements JiraPort {
   }
   async issueExists(k: string) { return this.issues.has(k); }
   async getProperty<T>(k: string, prop: string) { return this.issues.get(k)?.props[prop] as T | undefined; }
+  async setProperty(k: string, prop: string, value: unknown) { this.issues.get(k)!.props[prop] = structuredClone(value); }
+  async isAdmin(_accountId: string) { return true; }
 }
 
 /** Renders anchors the way Confluence does: the page title without spaces, a dash, the anchor name. */

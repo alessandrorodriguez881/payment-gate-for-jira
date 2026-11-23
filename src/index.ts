@@ -1,16 +1,16 @@
 // Forge entry point: thin wiring from Forge events to the tested handlers (src/forge/*).
 // Payload shapes to be confirmed on the dev site (17-nov-2026; see PLAN.md in the hackathon folder).
 import Resolver from '@forge/resolver';
+import api, { route } from '@forge/api';
 import { KvsStore } from './forge/kvs-store';
 import { ForgeJira } from './forge/jira';
 import { ForgeConfluence } from './forge/confluence';
 import { publishPolicyPage } from './forge/policy-page';
-import { canPayTool, explainHold, importSuppliers, listHeld, validateRun } from './forge/handlers';
+import { canPayTool, explainHold, importSuppliers, listHeld } from './forge/handlers';
 import { checkPaymentFile } from './forge/handlers';
 import { decodeUpload } from './core/payment-file';
-import { issueView, onIssueCreatedFor, recordStepFor, reportChange, runFromFile, samplePaymentFile, setupSite, supplierChoices, RUN_PROP } from './forge/site';
+import { adminOnly, adminStatus, appIssue, issueView, onIssueCreatedFor, recordStepFor, reportChange, runFromFile, samplePaymentFile, setupSite, supplierChoices, takeIn, validateIssue } from './forge/site';
 import type { Step } from './forge/handlers';
-import type { RunLine } from './core/gate';
 
 const store = new KvsStore();
 const jira = new ForgeJira();
@@ -43,9 +43,8 @@ export async function listHeldAction(payload: any) {
 export async function validateRunFn(payload: any, context: any) {
   const key: string | undefined = payload?.issue?.key;
   try {
-    const lines = key ? await jira.getProperty<RunLine[]>(key, RUN_PROP) : undefined;
-    if (!lines) return { result: true }; // not a payment run: nothing for the gate to check
-    return await validateRun(store, lines, accountOf(context, payload));
+    // The lines the app stored for this run, never the issue's own data (S1, 23-nov).
+    return key ? await validateIssue(store, jira, key, accountOf(context, payload)) : { result: true };
   } catch (e) {
     // Fail closed: if the gate cannot read the run or the suppliers, the run is not released.
     return { result: false, errorMessage: `The payment gate could not check this run (${String(e).slice(0, 120)}). Try again in a minute.` };
@@ -59,10 +58,13 @@ resolver.define('getView', async ({ payload, context }: any) =>
   issueView(store, jira, context?.extension?.issue?.key, accountOf(context), payload?.actingAs));
 resolver.define('recordStep', async ({ payload, context }: any) =>
   recordStepFor(store, jira, context?.extension?.issue?.key, payload?.step as Step, accountOf(context), now(), payload?.actingAs));
-resolver.define('setupDemo', async () => setupSite(store, jira, now(), confluence));
+resolver.define('whoAmI', async ({ context }: any) => ({ admin: await adminStatus(jira, accountOf(context)) }));
+// Jira admins only (S2, 23-nov): checked here for the person calling, whatever the page shows.
+resolver.define('setupDemo', async ({ context }: any) =>
+  adminOnly(jira, accountOf(context), 'set up the demo', () => setupSite(store, jira, now(), confluence)));
 resolver.define('listHeld', async () => ({ held: await listHeld(store), issues: await store.getDemoIssues() }));
 resolver.define('importSuppliers', async ({ payload, context }: any) =>
-  importSuppliers(store, String(payload?.csv ?? '').slice(0, 200_000), accountOf(context), now()));
+  adminOnly(jira, accountOf(context), 'import suppliers', () => importSuppliers(store, String(payload?.csv ?? '').slice(0, 200_000), accountOf(context), now())));
 resolver.define('listSuppliers', async () => supplierChoices(store));
 resolver.define('reportChange', async ({ payload, context }: any) => reportChange(store, jira, payload?.form, accountOf(context), now()));
 resolver.define('checkPaymentFile', async ({ payload, context }: any) => checkPaymentFile(store, fileText(payload), accountOf(context)));
@@ -87,6 +89,15 @@ export async function devCheck(request: any) {
     } catch (e) { body = { error: String(e) }; }
   } else if (action === 'policy') {
     body = await publishPolicyPage(store, confluence, now());
+  } else if (action === 'migrate') {
+    body = await moveOldIssues();
+  } else if (action === 'admin') {
+    // S2 probe: can the app tell whether an account is a Jira admin with the scopes it already has?
+    const res = await api.asApp().requestJira(route`/rest/api/3/permissions/check`, {
+      method: 'POST', headers: { Accept: 'application/json', 'Content-Type': 'application/json' },
+      body: JSON.stringify({ accountId: q('accountId') ?? '', globalPermissions: ['ADMINISTER'] }),
+    });
+    body = { status: res.status, body: (await res.text()).slice(0, 600) };
   }
   else if (action === 'can-pay') {
     const vendorId = q('vendorId') ?? 'V-ACME';
@@ -99,4 +110,28 @@ export async function devCheck(request: any) {
     body = { held: await listHeld(store), views };
   }
   return { statusCode: 200, headers: { 'Content-Type': ['application/json'] }, body: JSON.stringify(body, null, 2) };
+}
+
+/**
+ * Developer's one-off on the dev site (23-nov): issues made before S1 still carry full IBANs. Each is
+ * taken into app storage and masked; an open request keeps the copy the gate already had.
+ */
+async function moveOldIssues() {
+  const res = await api.asApp().requestJira(route`/rest/api/3/search/jql?jql=${'project = PAY ORDER BY key ASC'}&fields=summary&maxResults=100`);
+  if (!res.ok) return { error: `search failed (${res.status})` };
+  const { issues } = (await res.json()) as { issues: { key: string }[] };
+  const out: Record<string, string> = {};
+  for (const { key } of issues) {
+    const it = await appIssue(store, jira, key);
+    if (it.kind === 'legacy-request') {
+      const { loggedBy: _l, formToken: _f, ...req } = it.prop;
+      const open = (await store.getVendor(String(req.vendorId)))?.pending;
+      const mine = open?.issueKey === key ? open : undefined;
+      const ok = await takeIn(store, jira, key, { kind: 'request', request: mine?.request ?? req, by: mine?.verification.requestedBy ?? 'before-23-nov' });
+      out[key] = ok ? 'request masked' : 'request kept, mask failed';
+    } else if (it.kind === 'legacy-run') {
+      out[key] = (await takeIn(store, jira, key, { kind: 'run', lines: it.lines, by: 'before-23-nov' })) ? 'run masked' : 'run kept, mask failed';
+    } else out[key] = it.kind;
+  }
+  return out;
 }

@@ -7,26 +7,111 @@
 //    suppliers only, the panel can be viewed "as" an invented role. Real suppliers ignore it.
 //  - The page's own inputs (20-nov): a form to report a bank-detail change on any supplier, and a
 //    payment file (CSV or SEPA pain.001) checked by the gate and turned into a payment-run issue.
+//  - Since 23-nov (S1) the full request and the run's lines live only in app storage. The Jira issue
+//    carries a random reference and masked accounts, so reading the issue through the REST API shows
+//    no full IBAN, and editing its data changes nothing the gate checks.
 import { randomUUID } from 'node:crypto';
 import { type ChangeRequest, type RunLine } from '../core/gate';
 import { makeIban, maskIban, normalizeIban } from '../core/iban';
 import { CHANGE_REQUESTS, PAYMENTS, VENDORS } from '../core/demo-data';
-import { checkPaymentFile, gateRow, onChangeRequest, recordStep, setupDemo, toState, withRuleLinks, type GateRow, type Step } from './handlers';
+import { checkPaymentFile, gateRow, onChangeRequest, recordStep, setupDemo, toState, validateRun, withRuleLinks, type GateRow, type Step } from './handlers';
 import { policyLink } from '../core/policy-text';
 import { publishPolicyPage, type PolicyPageResult } from './policy-page';
 import type { ConfluencePort } from './confluence';
 import { panelModel, type PanelModel } from './panel-model';
 import type { JiraPort } from './jira';
-import type { Store } from './store';
+import type { IssueRecord, Store } from './store';
 
 export const REQUEST_PROP = 'payment-gate-request';
 export const RUN_PROP = 'payment-run-lines';
 
+/** What a Jira issue carries since 23-nov: the reference to the app's record and masked accounts only. */
+export type RequestMarker = { ref: string; vendorId: string; newAccount: string };
+export type RunMarker = { ref: string; payments: number };
+
 /**
- * What a request issue carries: the structured request plus, for the demo, who logged it, or for the
- * form, the one-time token that says who submitted it.
+ * The full request inside the issue: issues made before 23-nov, and what an integration may still
+ * send when it creates an issue through the REST API. The trigger moves it to app storage and puts
+ * the marker in its place.
  */
-export type RequestProp = ChangeRequest & { loggedBy?: string; formToken?: string };
+export type LegacyRequest = ChangeRequest & { loggedBy?: string; formToken?: string };
+
+const requestMarker = (ref: string, req: ChangeRequest): RequestMarker => ({ ref, vendorId: req.vendorId, newAccount: maskIban(req.newIban) });
+const runMarker = (ref: string, lines: RunLine[]): RunMarker => ({ ref, payments: lines.length });
+const isMarker = (v: unknown): v is { ref: string } =>
+  !!v && typeof v === 'object' && !Array.isArray(v) && typeof (v as { ref?: unknown }).ref === 'string' && !('newIban' in v);
+
+/** Once Jira gave the issue its key, the record and the issue point at each other. */
+async function bind(store: Store, ref: string, rec: IssueRecord, issueKey: string) {
+  await store.putIssueRecord(ref, { ...rec, issueKey });
+  await store.putIssueRef(issueKey, ref);
+}
+
+/**
+ * Keeps the record for an issue that already exists (an issue "Set up demo" reuses, or one made
+ * outside the app) and swaps the issue's data for the marker. If Jira refuses the swap, the record
+ * still rules: the gate never reads the issue's data again for a key it knows.
+ */
+export async function takeIn(store: Store, jira: JiraPort, issueKey: string, rec: IssueRecord) {
+  const ref = (await store.getIssueRef(issueKey)) ?? randomUUID();
+  await bind(store, ref, rec, issueKey);
+  try {
+    if (rec.kind === 'request') await jira.setProperty(issueKey, REQUEST_PROP, requestMarker(ref, rec.request));
+    else await jira.setProperty(issueKey, RUN_PROP, runMarker(ref, rec.lines));
+    return true;
+  } catch (e) {
+    console.log(`payment-gate: ${issueKey}: could not mask the issue data (${String(e).slice(0, 120)})`);
+    return false;
+  }
+}
+
+/** Creates the issue with the marker only; the record is written first, so Jira's event can find it. */
+async function createWithRecord(
+  store: Store, jira: JiraPort, input: Omit<Parameters<JiraPort['createIssue']>[0], 'properties'>, rec: IssueRecord, ref: string = randomUUID(),
+) {
+  await store.putIssueRecord(ref, rec);
+  const value = rec.kind === 'request' ? requestMarker(ref, rec.request) : runMarker(ref, rec.lines);
+  const issueKey = await jira.createIssue({ ...input, properties: [{ key: rec.kind === 'request' ? REQUEST_PROP : RUN_PROP, value }] });
+  await bind(store, ref, rec, issueKey);
+  return issueKey;
+}
+
+export type AppIssue =
+  | (IssueRecord & { ref: string })
+  | { kind: 'legacy-request'; prop: LegacyRequest }
+  | { kind: 'legacy-run'; lines: RunLine[] }
+  | { kind: 'copy'; what: 'request' | 'run'; of?: string }
+  | { kind: 'none' };
+
+/**
+ * What the gate knows about an issue. App storage first (the issue's key points to its record), so
+ * the issue's own data is never read for an issue the app knows. Else the marker in the issue, only
+ * if its record belongs to this issue, or to none yet: Jira's "created" event can arrive before the
+ * app wrote the key, and then the trigger claims it. Else the full data in the issue (made before
+ * 23-nov, or by an integration).
+ */
+export async function appIssue(store: Store, jira: JiraPort, issueKey: string, claim = false): Promise<AppIssue> {
+  const own = await store.getIssueRef(issueKey);
+  const known = own ? await store.getIssueRecord(own) : undefined;
+  if (own && known) return { ...known, ref: own };
+  for (const [prop, what] of [[REQUEST_PROP, 'request'], [RUN_PROP, 'run']] as const) {
+    const v = await jira.getProperty<unknown>(issueKey, prop);
+    if (v === undefined) continue;
+    if (isMarker(v)) {
+      const rec = await store.getIssueRecord(v.ref);
+      if (!rec || rec.kind !== what || (rec.issueKey && rec.issueKey !== issueKey)) return { kind: 'copy', what, of: rec?.issueKey };
+      if (claim) await bind(store, v.ref, rec, issueKey);
+      return { ...rec, ref: v.ref };
+    }
+    if (what === 'run') return Array.isArray(v) ? { kind: 'legacy-run', lines: v as RunLine[] } : { kind: 'copy', what };
+    return { kind: 'legacy-request', prop: v as LegacyRequest };
+  }
+  return { kind: 'none' };
+}
+
+/** A run made before 23-nov: its lines are in the issue, where anyone with edit rights could change them. */
+export const OLD_RUN = 'This run was made before 23-nov, when its lines were kept in the Jira issue, where anyone with edit rights could change them. The gate no longer trusts them and will not release this run: create it again from the payment file.';
+const copyNote = (of?: string) => `This issue carries the payment-gate data of ${of ?? 'an issue the gate does not know'} (a copy or a clone). The gate checks each request and payment run only on the issue it was made for.`;
 
 export const PERSONAS = [
   { id: 'demo-ap-clerk', label: 'AP clerk (logged the request)' },
@@ -53,24 +138,31 @@ export function viewerFor(accountId: string, vendorId: string | undefined, actin
   return actingAs === 'demo-owner' ? `owner-${vendorId.toLowerCase()}` : actingAs;
 }
 
-export function splitRequest(prop: RequestProp): { req: ChangeRequest; loggedBy?: string; formToken?: string } {
-  const { loggedBy, formToken, ...req } = prop;
-  return { req, loggedBy, formToken };
-}
-
-/** Trigger body: a new issue that carries a request puts its supplier on hold. */
+/**
+ * Trigger body: a new issue that carries a request puts its supplier on hold. For an issue the app
+ * made, the request and who logged it come from app storage. For one made outside the app, the
+ * request is taken from the issue, moved to app storage and masked in the issue; who logged it is
+ * the issue's creator in Jira, because "loggedBy" is issue data anyone with edit rights could set
+ * (it is honoured only for the invented demo suppliers, where it names a demo persona; jury, 19-nov).
+ */
 export async function onIssueCreatedFor(store: Store, jira: JiraPort, issueKey: string, creator: string, now: string) {
-  const prop = await jira.getProperty<RequestProp>(issueKey, REQUEST_PROP);
-  if (!prop) return { ok: false as const, message: 'Not a bank-detail change request.' };
-  const { req, loggedBy, formToken } = splitRequest(prop);
-  // Who logged it comes from Jira (the issue's creator). The "loggedBy" field is an issue property
-  // anyone with edit rights could set, so it is only honoured for the invented demo suppliers,
-  // where it names a demo persona (jury, 19-nov). An issue made by the form was created by the app,
-  // so the person comes from app storage, through the token, and only for the issue it was made for.
-  const form = formToken ? await store.getFormSubmission(formToken) : undefined;
-  const fromForm = form && (!form.issueKey || form.issueKey === issueKey) ? form.by : undefined;
-  const by = fromForm ?? (loggedBy && DEMO_VENDORS.has(req.vendorId) ? loggedBy : creator);
-  return onChangeRequest(store, issueKey, req, by, now);
+  const it = await appIssue(store, jira, issueKey, true);
+  if (it.kind === 'request') return onChangeRequest(store, issueKey, it.request, it.by, now);
+  if (it.kind === 'legacy-request') {
+    const { loggedBy, formToken: _old, ...req } = it.prop;
+    if (!(await store.getVendor(String(req.vendorId)))) return { ok: false as const, message: `Unknown supplier ${req.vendorId}: nothing changed.` };
+    const by = loggedBy && DEMO_VENDORS.has(req.vendorId) ? loggedBy : creator;
+    // Hold first, mask after: if Jira refused the masking, the supplier is still on hold.
+    const r = await onChangeRequest(store, issueKey, req, by, now);
+    await takeIn(store, jira, issueKey, { kind: 'request', request: req, by });
+    return r;
+  }
+  if (it.kind === 'legacy-run') {
+    await takeIn(store, jira, issueKey, { kind: 'run', lines: it.lines, by: creator });
+    return { ok: false as const, message: `Payment run with ${it.lines.length} lines, now kept by the gate.` };
+  }
+  if (it.kind === 'copy') return { ok: false as const, message: copyNote(it.of) };
+  return { ok: false as const, message: it.kind === 'run' ? 'Payment run made by the app.' : 'Not a bank-detail change request.' };
 }
 
 export function runLinesForDemo(): RunLine[] {
@@ -97,37 +189,40 @@ export async function setupSite(store: Store, jira: JiraPort, now: string, confl
   for (const { req } of CHANGE_REQUESTS.filter((c) => SITE_DEMO_REQUESTS.includes(c.req.id))) {
     const vendor = VENDORS.find((v) => v.id === req.vendorId)!;
     const known = map[req.id];
+    const rec: IssueRecord = { kind: 'request', request: req, by: 'demo-ap-clerk' };
     if (await reusable(known)) {
+      await takeIn(store, jira, known, rec);   // also masks an issue made before 23-nov
       await onChangeRequest(store, known, req, 'demo-ap-clerk', now);
       reapplied.push(known);
       continue;
     }
-    const value: RequestProp = { ...req, loggedBy: 'demo-ap-clerk' };
-    map[req.id] = await jira.createIssue({
+    map[req.id] = await createWithRecord(store, jira, {
       project,
       summary: `Bank-detail change: ${vendor.name} (${req.id})`,
       description: [
         `From: ${req.senderEmail}`,
-        `New account: ${maskIban(req.newIban)} (the full IBAN is in this issue's request data, not in this text).`,
+        `New account: ${maskIban(req.newIban)} (the full IBAN is kept only in the Payment gate app's storage).`,
         `Message: "${req.message}"`,
         'Invented demo data: every company, person, phone number and account here is fictional.',
       ],
-      properties: [{ key: REQUEST_PROP, value }],
-    });
+    }, rec);
+    // On hold now; Jira's "created" event arrives later and changes nothing.
+    await onChangeRequest(store, map[req.id], req, 'demo-ap-clerk', now);
     created.push(map[req.id]);
   }
 
-  const runKnown = map.RUN;
-  if (!(await reusable(runKnown))) {
-    map.RUN = await jira.createIssue({
+  const runRec: IssueRecord = { kind: 'run', lines: runLinesForDemo(), by: 'setup' };
+  if (await reusable(map.RUN)) {
+    await takeIn(store, jira, map.RUN, runRec);
+  } else {
+    map.RUN = await createWithRecord(store, jira, {
       project,
       summary: 'Payment run 9-Dec-2026 (demo): 5 supplier payments',
       description: [
         'Moving this run to Done (releasing it) is blocked by the payment gate while any line goes to a supplier on hold or to an unverified account.',
         'Invented demo data.',
       ],
-      properties: [{ key: RUN_PROP, value: runLinesForDemo() }],
-    });
+    }, runRec);
     created.push(map.RUN);
   }
   await store.putDemoIssues(map);
@@ -139,17 +234,20 @@ export async function setupSite(store: Store, jira: JiraPort, now: string, confl
 export type RunRow = GateRow;
 
 export type IssueView =
-  | { kind: 'none' }
+  | { kind: 'none'; note?: string }
   | { kind: 'change'; vendorId: string; demo: boolean; personas: { id: string; label: string }[]; actingAs?: string; model: PanelModel; policyUrl?: string }
-  | { kind: 'run'; ok: boolean; rows: RunRow[]; policyUrl?: string };
+  | { kind: 'run'; ok: boolean; rows: RunRow[]; policyUrl?: string; note?: string };
+
+const vendorOf = (it: AppIssue) => (it.kind === 'request' ? it.request.vendorId : it.kind === 'legacy-request' ? String(it.prop.vendorId) : undefined);
 
 /** Everything the issue panel shows, for one viewer. */
 export async function issueView(store: Store, jira: JiraPort, issueKey: string, accountId: string, actingAs?: string): Promise<IssueView> {
-  const prop = await jira.getProperty<RequestProp>(issueKey, REQUEST_PROP);
-  if (prop) {
-    const rec = await store.getVendor(prop.vendorId);
-    const demo = DEMO_VENDORS.has(prop.vendorId);
-    const viewer = viewerFor(accountId, prop.vendorId, actingAs);
+  const it = await appIssue(store, jira, issueKey);
+  const vendorId = vendorOf(it);
+  if (vendorId !== undefined) {
+    const rec = await store.getVendor(vendorId);
+    const demo = DEMO_VENDORS.has(vendorId);
+    const viewer = viewerFor(accountId, vendorId, actingAs);
     let model = panelModel(rec, viewer);
     // If the supplier's open change is another issue, show its state but offer no buttons here: a step
     // pressed on this issue would be refused (fresh-eyes review, 21-nov).
@@ -162,9 +260,9 @@ export async function issueView(store: Store, jira: JiraPort, issueKey: string, 
     // Each warning sign links to its section of the policy page in Confluence, once it exists.
     const page = await store.getPolicyPage();
     if (page) model = { ...model, signals: model.signals.map((s) => ({ ...s, ruleUrl: policyLink(page, s.rule) })) };
-    return { kind: 'change', vendorId: prop.vendorId, demo, personas: demo ? [...PERSONAS] : [], actingAs: viewer === accountId ? undefined : actingAs, model, policyUrl: page?.url };
+    return { kind: 'change', vendorId, demo, personas: demo ? [...PERSONAS] : [], actingAs: viewer === accountId ? undefined : actingAs, model, policyUrl: page?.url };
   }
-  const lines = await jira.getProperty<RunLine[]>(issueKey, RUN_PROP);
+  const lines = it.kind === 'run' || it.kind === 'legacy-run' ? it.lines : undefined;
   if (lines) {
     const rows: RunRow[] = [];
     // Runs created before 20-nov carry no currency: take it from the supplier's scheduled payment.
@@ -174,23 +272,37 @@ export async function issueView(store: Store, jira: JiraPort, issueKey: string, 
       const currency = l.currency ?? scheduled.find((p) => p.vendorId === l.vendorId)?.currency;
       rows.push(gateRow(rec ? toState(rec) : undefined, { ...l, currency }, { type: 'human', id: accountId }));
     }
-    return { kind: 'run', ok: rows.every((r) => r.decision === 'PAY'), rows: await withRuleLinks(store, rows), policyUrl: (await store.getPolicyPage())?.url };
+    const note = it.kind === 'legacy-run' ? OLD_RUN : undefined;
+    return { kind: 'run', ok: !note && rows.every((r) => r.decision === 'PAY'), rows: await withRuleLinks(store, rows), policyUrl: (await store.getPolicyPage())?.url, note };
   }
-  return { kind: 'none' };
+  return it.kind === 'copy' ? { kind: 'none', note: copyNote(it.of) } : { kind: 'none' };
+}
+
+/**
+ * jira:workflowValidator: the lines it checks are the ones the app stored when the run was made,
+ * never the issue's own data. A run made before 23-nov, or an issue carrying another run's data,
+ * is not released (fail closed).
+ */
+export async function validateIssue(store: Store, jira: JiraPort, issueKey: string, releasedBy: string) {
+  const it = await appIssue(store, jira, issueKey);
+  if (it.kind === 'run') return validateRun(store, it.lines, releasedBy);
+  if (it.kind === 'legacy-run') return { result: false, errorMessage: `Payment run blocked by the payment gate: ${OLD_RUN}` };
+  if (it.kind === 'copy' && it.what === 'run') return { result: false, errorMessage: `Payment run blocked by the payment gate: ${copyNote(it.of)}` };
+  return { result: true }; // not a payment run: nothing for the gate to check
 }
 
 /** A button in the panel: records the step as the viewer (or the demo persona) and re-renders. */
 export async function recordStepFor(store: Store, jira: JiraPort, issueKey: string, step: Step, accountId: string, now: string, actingAs?: string) {
-  const prop = await jira.getProperty<RequestProp>(issueKey, REQUEST_PROP);
-  if (!prop) return { ok: false as const, message: 'This issue is not a bank-detail change request.' };
-  const rec = await store.getVendor(prop.vendorId);
+  const vendorId = vendorOf(await appIssue(store, jira, issueKey));
+  if (vendorId === undefined) return { ok: false as const, message: 'This issue is not a bank-detail change request.' };
+  const rec = await store.getVendor(vendorId);
   if (rec?.pending?.issueKey !== issueKey) return { ok: false as const, message: 'This request is no longer the open change for this supplier.' };
   // Never trust the button: only a step the panel offers this viewer is recorded. The panel offers
   // a step only if the gate's own rules accept it from this person (panel-model.ts).
-  const viewer = viewerFor(accountId, prop.vendorId, actingAs);
+  const viewer = viewerFor(accountId, vendorId, actingAs);
   const offered = panelModel(rec, viewer).actions.some((a) => JSON.stringify(a.step) === JSON.stringify(step));
   if (!offered) return { ok: false as const, message: 'This step is not available to you on this request.' };
-  const r = await recordStep(store, prop.vendorId, step, viewer, now);
+  const r = await recordStep(store, vendorId, step, viewer, now);
   return { ...r, view: await issueView(store, jira, issueKey, accountId, actingAs) };
 }
 
@@ -206,9 +318,9 @@ const VOP = ['match', 'close_match', 'no_match', 'not_available'];
 
 /**
  * "Report a bank-detail change": what a clerk does when the email arrives. The app creates the Jira
- * issue (with the request as an issue property, as "Set up demo" does) and puts the supplier on hold
- * at once. The person who submitted the form is the requester for separation of duties: it is kept in
- * app storage under a one-time token, so the trigger reads the same person (Jira would say "the app").
+ * issue and puts the supplier on hold at once. The request and the person who submitted the form (the
+ * requester, for separation of duties) are kept in app storage under the issue's reference, so the
+ * trigger reads the same person (Jira would say "the app") and the issue never holds the full IBAN.
  */
 export async function reportChange(store: Store, jira: JiraPort, form: ChangeForm, accountId: string, now: string, token: string = randomUUID()) {
   const rec = form?.vendorId ? await store.getVendor(String(form.vendorId)) : undefined;
@@ -230,19 +342,16 @@ export async function reportChange(store: Store, jira: JiraPort, form: ChangeFor
     id: `REQ-${token.slice(0, 8)}`, vendorId: rec.vendor.id, newIban, senderEmail, receivedAt: now, message,
     phoneInRequest: phone || undefined, vopResult: VOP.includes(String(form.vopResult)) ? form.vopResult : 'not_available',
   };
-  await store.putFormSubmission(token, { by: accountId });
-  const issueKey = await jira.createIssue({
+  const issueKey = await createWithRecord(store, jira, {
     project,
     summary: `Bank-detail change: ${rec.vendor.name}`,
     description: [
       `From: ${senderEmail}`,
-      `New account: ${maskIban(newIban)} (the full IBAN is in this issue's request data, not in this text).`,
+      `New account: ${maskIban(newIban)} (the full IBAN is kept only in the Payment gate app's storage).`,
       `Message: "${message}"`,
       'Logged with the "Report a bank-detail change" form on the Payment gate page.',
     ],
-    properties: [{ key: REQUEST_PROP, value: { ...req, formToken: token } satisfies RequestProp }],
-  });
-  await store.putFormSubmission(token, { by: accountId, issueKey });
+  }, { kind: 'request', request: req, by: accountId }, token);
   const r = await onChangeRequest(store, issueKey, req, accountId, now);
   if (!r.ok) return { ok: false as const, message: r.message, issueKey };
   const missing = r.status.state === 'ON_HOLD' ? r.status.missing : [];
@@ -261,15 +370,15 @@ export async function runFromFile(store: Store, jira: JiraPort, text: string, ac
   const project = await jira.findProject();
   if (!project) return { ok: false as const, message: 'No Jira project found. Create any project (for example "Supplier payments", key PAY) first.' };
   const s = check.summary;
-  const issueKey = await jira.createIssue({
+  const issueKey = await createWithRecord(store, jira, {
     project,
     summary: `Payment run from a ${check.format === 'csv' ? 'CSV' : 'SEPA pain.001'} file (${now.slice(0, 10)}): ${check.rows.length} payments`,
     description: [
       `Checked by the payment gate when it was created: ${s.PAY} PAY, ${s.HOLD} HOLD, ${s.BLOCK} BLOCK, ${s.ESCALATE} ESCALATE.`,
       'Moving this run to Done (releasing it) is blocked while any line goes to a supplier on hold, to an account that is not the verified one, or to an account no supplier has.',
+      "The full accounts are kept only in the Payment gate app's storage; the gate checks those, not this issue's data.",
     ],
-    properties: [{ key: RUN_PROP, value: check.lines }],
-  });
+  }, { kind: 'run', lines: check.lines, by: accountId });
   return { ok: true as const, issueKey, summary: s };
 }
 
@@ -307,4 +416,25 @@ export function samplePaymentFile(format: 'csv' | 'pain.001'): string {
     '  </CstmrCdtTrfInitn>',
     '</Document>',
   ].join('\n');
+}
+
+/**
+ * S2 (23-nov): "Set up demo" and the supplier import change what the gate trusts (and "Set up demo"
+ * resets the agents' daily totals), so only a Jira admin can run them. The check runs here, on the
+ * server, for the person Forge says is calling; the page only explains it. If Jira cannot answer, the
+ * answer is no. Forge's request for consent ("Allow access", the first time) is passed on to the page.
+ */
+const needsConsent = (e: unknown) => (e as { name?: string } | undefined)?.name === 'NEEDS_AUTHENTICATION_ERR';
+export const ADMIN_ONLY = (what: string) => `Only a Jira admin can ${what}: it changes what the payment gate trusts. Ask a Jira admin to do it.`;
+
+export async function adminOnly<T>(jira: JiraPort, accountId: string, what: string, fn: () => Promise<T>) {
+  let admin = false;
+  try { admin = await jira.isAdmin(accountId); } catch (e) { if (needsConsent(e)) throw e; }
+  if (!admin) return { ok: false as const, adminOnly: true as const, message: ADMIN_ONLY(what) };
+  return fn();
+}
+
+/** For the page only: true, false, or undefined when Jira has not answered yet (no consent yet). */
+export async function adminStatus(jira: JiraPort, accountId: string): Promise<boolean | undefined> {
+  try { return await jira.isAdmin(accountId); } catch { return undefined; }
 }

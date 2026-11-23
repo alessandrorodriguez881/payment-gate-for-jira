@@ -4,9 +4,9 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { MemoryStore } from '../src/forge/store.ts';
 import type { JiraPort, ProjectRef } from '../src/forge/jira.ts';
-import { issueView, onIssueCreatedFor, recordStepFor, setupSite, viewerFor, REQUEST_PROP, SITE_DEMO_REQUESTS } from '../src/forge/site.ts';
+import { adminOnly, adminStatus, issueView, onIssueCreatedFor, recordStepFor, setupSite, viewerFor, REQUEST_PROP, SITE_DEMO_REQUESTS } from '../src/forge/site.ts';
 import { CHANGE_REQUESTS, VENDORS } from '../src/core/demo-data.ts';
-import { canPayTool } from '../src/forge/handlers.ts';
+import { canPayTool, importSuppliers } from '../src/forge/handlers.ts';
 
 const NOW = '2026-12-07T09:00:00Z';
 
@@ -22,6 +22,14 @@ class FakeJira implements JiraPort {
   }
   async issueExists(k: string) { return this.issues.has(k); }
   async getProperty<T>(k: string, prop: string) { return this.issues.get(k)?.props[prop] as T | undefined; }
+  async setProperty(k: string, prop: string, value: unknown) { this.issues.get(k)!.props[prop] = structuredClone(value); }
+  admins = new Set<string>();
+  check: 'ok' | 'down' | 'consent' = 'ok';
+  async isAdmin(accountId: string) {
+    if (this.check === 'down') throw new Error('Jira permission check failed (503)');
+    if (this.check === 'consent') throw Object.assign(new Error('Authentication Required'), { name: 'NEEDS_AUTHENTICATION_ERR' });
+    return this.admins.has(accountId);
+  }
 }
 
 /** Set up demo, then let "the trigger" run for every issue Jira created. */
@@ -48,7 +56,11 @@ test('"Set up demo" creates the demo requests plus a payment run; the trigger pu
   for (const { req } of CHANGE_REQUESTS.filter((c) => SITE_DEMO_REQUESTS.includes(c.req.id))) {
     const issue = jira.issues.get(issues[req.id])!;
     assert.ok(!issue.summary.includes(req.newIban) && !issue.description.join(' ').includes(req.newIban), 'the full IBAN never appears in the issue text');
-    assert.equal((issue.props[REQUEST_PROP] as { loggedBy: string }).loggedBy, 'demo-ap-clerk');
+    const marker = issue.props[REQUEST_PROP] as { ref: string; vendorId: string; newAccount: string };
+    assert.deepEqual(Object.keys(marker).sort(), ['newAccount', 'ref', 'vendorId'], 'the issue carries a reference and the masked account only');
+    assert.ok(!marker.newAccount.includes(req.newIban.slice(4, -4)));
+    const rec = await store.getIssueRecord(marker.ref);
+    assert.ok(rec?.kind === 'request' && rec.by === 'demo-ap-clerk' && rec.issueKey === issues[req.id]);
   }
   const acme = await store.getVendor('V-ACME');
   assert.equal(acme?.pending?.status.state, 'ON_HOLD');
@@ -144,6 +156,11 @@ test('on a real supplier, who logged the request comes from Jira, not from the e
   const r = await onIssueCreatedFor(store, jira, key, 'real-clerk', NOW);
   assert.equal(r.ok, true);
   assert.equal((await store.getVendor('V-REAL'))!.pending?.verification.requestedBy, 'real-clerk');
+  // An issue made outside the app: the trigger moves the full request to app storage and masks it in Jira.
+  const marker = jira.issues.get(key)!.props[REQUEST_PROP] as { ref: string; newIban?: string };
+  assert.ok(marker.ref && !('newIban' in marker));
+  assert.ok(!JSON.stringify(jira.issues.get(key)!.props).includes(CHANGE_REQUESTS[0].req.newIban));
+  assert.equal((await store.getIssueRecord(marker.ref))?.issueKey, key);
 });
 
 test('the payment-run rows carry each line\'s currency (the panel no longer assumes EUR)', async () => {
@@ -151,4 +168,34 @@ test('the payment-run rows carry each line\'s currency (the panel no longer assu
   const view = await issueView(store, jira, issues.RUN, 'treasury-lead');
   assert.equal(view.kind, 'run');
   if (view.kind === 'run') assert.ok(view.rows.every((row) => row.currency === 'EUR'));
+});
+
+test('S2: only a Jira admin can set up the demo or import suppliers; if Jira cannot answer, the answer is no', async () => {
+  const store = new MemoryStore();
+  const jira = new FakeJira();
+  jira.admins.add('admin-1');
+  const no = await adminOnly(jira, 'clerk-1', 'set up the demo', () => setupSite(store, jira, NOW));
+  assert.equal(no.ok, false);
+  assert.match((no as { message: string }).message, /Only a Jira admin can set up the demo/);
+  assert.equal(jira.issues.size, 0);
+  assert.equal((await store.listVendors()).length, 0, 'nothing was written');
+  const yes = await adminOnly(jira, 'admin-1', 'set up the demo', () => setupSite(store, jira, NOW));
+  assert.equal(yes.ok, true);
+  const before = (await store.listVendors()).length;
+  const csv = 'id;name;country;email;iban;phone\nS-1;Real Co;ES;ap@real.example;ES9121000418450200051332;+34 600 000 000';
+  const imp = await adminOnly(jira, 'clerk-1', 'import suppliers', () => importSuppliers(store, csv, 'clerk-1', NOW));
+  assert.ok('adminOnly' in imp && imp.adminOnly);
+  assert.equal((await store.listVendors()).length, before);
+  const ok = await adminOnly(jira, 'admin-1', 'import suppliers', () => importSuppliers(store, csv, 'admin-1', NOW));
+  assert.ok(!('adminOnly' in ok));
+  assert.equal((await store.listVendors()).length, before + 1);
+  assert.equal(await adminStatus(jira, 'admin-1'), true);
+  assert.equal(await adminStatus(jira, 'clerk-1'), false);
+  // Jira down: no. No consent yet: Forge's request is passed on, so the page asks for "Allow access".
+  jira.check = 'down';
+  assert.equal((await adminOnly(jira, 'admin-1', 'set up the demo', () => setupSite(store, jira, NOW))).ok, false, 'fail closed');
+  assert.equal(await adminStatus(jira, 'admin-1'), undefined);
+  jira.check = 'consent';
+  await assert.rejects(adminOnly(jira, 'admin-1', 'set up the demo', () => setupSite(store, jira, NOW)), { name: 'NEEDS_AUTHENTICATION_ERR' });
+  assert.equal(await adminStatus(jira, 'admin-1'), undefined, 'the page does not disable the button before Jira answers');
 });

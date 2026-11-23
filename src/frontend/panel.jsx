@@ -102,7 +102,8 @@ function RunView({ view }) {
   const blocked = view.rows.filter((r) => r.decision !== 'PAY').length;
   return (
     <Stack space="space.200">
-      <SectionMessage appearance={view.ok ? 'success' : 'error'} title={view.ok ? 'This payment run can be released' : `Release blocked: ${blocked} of ${view.rows.length} lines are not payable`}>
+      {view.note && <SectionMessage appearance="warning" title="Made before the gate kept its own copy"><Text>{view.note}</Text></SectionMessage>}
+      <SectionMessage appearance={view.ok ? 'success' : 'error'} title={view.ok ? 'This payment run can be released' : blocked === 0 ? 'Release blocked: make this run again from the payment file' : `Release blocked: ${blocked} of ${view.rows.length} lines are not payable`}>
         <Text>Jira runs this same check (a workflow validator) when someone moves the run to Done, so a blocked run cannot be closed by mistake.</Text>
       </SectionMessage>
       <DynamicTable head={head} rows={rows} />
@@ -140,7 +141,9 @@ const App = () => {
       {message && <SectionMessage appearance="warning"><Text>{message}</Text></SectionMessage>}
       {view.kind === 'change' && <ChangeView view={view} onStep={onStep} busy={busy} actingAs={actingAs} setActingAs={setActingAs} />}
       {view.kind === 'run' && <RunView view={view} />}
-      {view.kind === 'none' && <Text>This issue is not a bank-detail change or a payment run, so the payment gate has nothing to check here.</Text>}
+      {view.kind === 'none' && (view.note
+        ? <SectionMessage appearance="warning" title="Not checked on this issue"><Text>{view.note}</Text></SectionMessage>
+        : <Text>This issue is not a bank-detail change or a payment run, so the payment gate has nothing to check here.</Text>)}
     </Stack>
   );
 };

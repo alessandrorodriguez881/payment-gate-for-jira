@@ -3,7 +3,7 @@
 import { kvs, WhereConditions } from '@forge/kvs';
 import type { ScheduledPayment } from '../core/gate';
 import type { PolicyPageInfo } from '../core/policy-text';
-import { MandateBusy, type FormSubmission, type Store, type VendorRecord } from './store';
+import { MandateBusy, type IssueRecord, type Store, type VendorRecord } from './store';
 
 const VENDOR = 'vendor:';
 // Forge KVS keys must match ^(?!\s+$)[a-zA-Z0-9:._\s-#]+$ (seen on the dev site, 17-nov): no '*'.
@@ -67,11 +67,12 @@ export class KvsStore implements Store {
   }
   async getDemoIssues() { return ((await kvs.get('demo:issues')) as Record<string, string> | undefined) ?? {}; }
   async putDemoIssues(map: Record<string, string>) { await kvs.set('demo:issues', map); }
-  // Tokens are random UUIDs (hex and dashes), always valid key characters.
-  async getFormSubmission(token: string) {
-    return KEY_OK.test(token) ? ((await kvs.get(`form:${token}`)) as FormSubmission | undefined) : undefined;
-  }
-  async putFormSubmission(token: string, sub: FormSubmission) { await kvs.set(`form:${token}`, sub); }
+  // References are random UUIDs and issue keys are letters, digits and a dash: both valid key characters.
+  // Anything else read from an issue cannot be a stored reference: unknown, not a crash.
+  async getIssueRecord(ref: string) { return KEY_OK.test(ref) ? ((await kvs.get(`ref:${ref}`)) as IssueRecord | undefined) : undefined; }
+  async putIssueRecord(ref: string, rec: IssueRecord) { await kvs.set(`ref:${ref}`, rec); }
+  async getIssueRef(issueKey: string) { return KEY_OK.test(issueKey) ? ((await kvs.get(`issue:${issueKey}`)) as string | undefined) : undefined; }
+  async putIssueRef(issueKey: string, ref: string) { await kvs.set(`issue:${issueKey}`, ref); }
   async getPolicyPage() { return (await kvs.get('policy:page')) as PolicyPageInfo | undefined; }
   async putPolicyPage(page: PolicyPageInfo) { await kvs.set('policy:page', page); }
 }

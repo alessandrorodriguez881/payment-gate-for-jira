@@ -161,7 +161,14 @@ const PaymentFile = () => {
   );
 };
 
-const ImportSuppliers = ({ onDone }) => {
+// Only a Jira admin can import suppliers or set up the demo. The server checks it on every call; this only explains it.
+const AdminOnly = ({ what }) => (
+  <SectionMessage appearance="information" title="Jira admins only">
+    <Text>Only a Jira admin can {what}, because it changes what the payment gate trusts. Ask a Jira admin to do it.</Text>
+  </SectionMessage>
+);
+
+const ImportSuppliers = ({ onDone, admin }) => {
   const [csv, setCsv] = useState('');
   const [busy, setBusy] = useState(false);
   const [imported, setImported] = useState(undefined);
@@ -175,9 +182,10 @@ const ImportSuppliers = ({ onDone }) => {
     <Stack space="space.150">
       <Text>Columns: supplier id, name, country, email, iban, phone (SAP and Spanish header names work too). New suppliers are created. For a supplier you already have, only the name can change: a different bank account, phone or email domain is never applied from a file. It must go through a verified bank-detail change.</Text>
       <TextArea label="CSV" placeholder="id;name;country;email;iban;phone" onChange={(e) => setCsv(e.target.value)} />
-      <Box><Button isDisabled={busy || !csv.trim()} onClick={runImport}>Import suppliers</Button></Box>
-      {imported && (imported.error
-        ? <SectionMessage appearance="error"><Text>{imported.error}</Text></SectionMessage>
+      {admin === false && <AdminOnly what="import suppliers" />}
+      <Box><Button isDisabled={busy || !csv.trim() || admin === false} onClick={runImport}>Import suppliers</Button></Box>
+      {imported && (imported.error || imported.ok === false
+        ? <SectionMessage appearance="error"><Text>{imported.error ?? imported.message}</Text></SectionMessage>
         : <SectionMessage appearance={imported.needsVerifiedChange.length || imported.rejected.length ? 'warning' : 'success'} title={`Created ${imported.created.length}, renamed ${imported.renamed.length}, unchanged ${imported.unchanged}`}>
             {imported.needsVerifiedChange.map((n) => <Text key={n.id}>{n.id}: the file has a different {n.fields.join(', ')}. Not applied: report it as a bank-detail change instead.</Text>)}
             {imported.rejected.map((r) => <Text key={r.line}>Line {r.line}: {r.reason}</Text>)}
@@ -190,6 +198,10 @@ const App = () => {
   const [data, setData] = useState(undefined);
   const [busy, setBusy] = useState(false);
   const [result, setResult] = useState(undefined);
+
+  // true, false, or undefined while Jira has not answered (the first time, Forge asks for "Allow access" on the first click).
+  const [admin, setAdmin] = useState(undefined);
+  useEffect(() => { invoke('whoAmI').then((r) => setAdmin(r.admin)).catch(() => setAdmin(undefined)); }, []);
 
   const [version, setVersion] = useState(0); // tells the form to reload its supplier list
   const load = () => {
@@ -225,13 +237,14 @@ const App = () => {
         <TabPanel><Box paddingBlock="space.200"><Held data={data} /></Box></TabPanel>
         <TabPanel><Box paddingBlock="space.200"><ReportChange onDone={load} version={version} /></Box></TabPanel>
         <TabPanel><Box paddingBlock="space.200"><PaymentFile /></Box></TabPanel>
-        <TabPanel><Box paddingBlock="space.200"><ImportSuppliers onDone={load} /></Box></TabPanel>
+        <TabPanel><Box paddingBlock="space.200"><ImportSuppliers onDone={load} admin={admin} /></Box></TabPanel>
         <TabPanel>
           <Box paddingBlock="space.200">
             <Stack space="space.150">
               <Heading size="small">Try it with invented data</Heading>
               <Text>Creates 5 invented suppliers and their payments, 3 bank-detail change requests (two frauds, one routine change) and a payment run, as Jira issues. Running it again resets the demo. Then try the other tabs on these suppliers.</Text>
-              <Box><Button appearance="primary" isDisabled={busy} onClick={setup}>{busy ? 'Setting up…' : 'Set up demo'}</Button></Box>
+              {admin === false && <AdminOnly what="set up the demo" />}
+              <Box><Button appearance="primary" isDisabled={busy || admin === false} onClick={setup}>{busy ? 'Setting up…' : 'Set up demo'}</Button></Box>
               {result && (
                 <SectionMessage appearance={result.ok ? 'success' : 'warning'} title={result.ok ? `Demo ready in project ${result.project}` : 'Not done'}>
                   <Text>{result.ok ? `Created: ${result.created.join(', ') || 'none'}. Reset: ${result.reapplied.join(', ') || 'none'}.` : result.message}</Text>

@@ -8,6 +8,7 @@ import {
   issueView, onIssueCreatedFor, reportChange, runFromFile, samplePaymentFile, setupSite, supplierChoices, REQUEST_PROP, RUN_PROP,
 } from '../src/forge/site.ts';
 import { checkPaymentFile, importSuppliers, recordStep, validateRun, NO_SUPPLIER } from '../src/forge/handlers.ts';
+import { validateIssue } from '../src/forge/site.ts';
 import { decodeUpload, parseAmount, parsePaymentFile } from '../src/core/payment-file.ts';
 import { makeIban } from '../src/core/iban.ts';
 import { VENDORS } from '../src/core/demo-data.ts';
@@ -25,6 +26,8 @@ class FakeJira implements JiraPort {
   }
   async issueExists(k: string) { return this.issues.has(k); }
   async getProperty<T>(k: string, prop: string) { return this.issues.get(k)?.props[prop] as T | undefined; }
+  async setProperty(k: string, prop: string, value: unknown) { this.issues.get(k)!.props[prop] = structuredClone(value); }
+  async isAdmin(_accountId: string) { return true; }
 }
 
 async function demoSite() {
@@ -113,8 +116,13 @@ test('"Create the payment run": the file becomes a payment-run issue; the panel 
   const issue = jira.issues.get(run.issueKey)!;
   assert.match(issue.summary, /Payment run from a SEPA pain\.001 file \(2026-12-07\): 5 payments/);
   assert.match(issue.description[0], /2 PAY, 2 HOLD, 1 BLOCK/);
-  const lines = issue.props[RUN_PROP] as RunLine[];
+  const marker = issue.props[RUN_PROP] as { ref: string; payments: number };
+  assert.equal(marker.payments, 5);
+  const rec = await store.getIssueRecord(marker.ref);
+  assert.ok(rec?.kind === 'run');
+  const lines: RunLine[] = rec.kind === 'run' ? rec.lines : [];
   assert.equal(lines.length, 5);
+  assert.ok(lines.every((l) => !JSON.stringify(issue).includes(l.iban)), 'no full account in the Jira issue');
   const view = await issueView(store, jira, run.issueKey, 'treasurer-1');
   assert.equal(view.kind, 'run');
   if (view.kind !== 'run') return;
@@ -148,7 +156,8 @@ test('the form creates the Jira issue and puts the supplier on hold at once; the
   const issue = jira.issues.get(r.issueKey)!;
   assert.match(issue.summary, /Bank-detail change: Luma Print/);
   assert.ok(!issue.description.join(' ').includes(luma.newIban), 'the full IBAN never appears in the issue text');
-  assert.equal((issue.props[REQUEST_PROP] as { formToken: string }).formToken, 'tok-1');
+  assert.equal((issue.props[REQUEST_PROP] as { ref: string }).ref, 'tok-1');
+  assert.ok(!JSON.stringify(issue.props).includes(luma.newIban), 'the full IBAN is not in the issue data either');
   const rec = await store.getVendor('V-LUMA');
   assert.equal(rec?.pending?.issueKey, r.issueKey);
   assert.equal(rec?.pending?.verification.requestedBy, 'real-clerk');
@@ -163,20 +172,109 @@ test('if Jira\'s event arrives before the form finishes, the trigger still names
   const store = new MemoryStore();
   const jira = new FakeJira();
   await setupSite(store, jira, NOW);
-  await store.putFormSubmission('tok-2', { by: 'real-clerk' });
-  const key = await jira.createIssue({ project: await jira.findProject(), summary: 'x', description: [], properties: [{ key: REQUEST_PROP, value: { id: 'REQ-1', receivedAt: NOW, ...luma, formToken: 'tok-2' } }] });
+  // The app wrote its record, Jira created the issue, and the event came before the app linked the two.
+  await store.putIssueRecord('tok-2', { kind: 'request', request: { id: 'REQ-1', receivedAt: NOW, ...luma }, by: 'real-clerk' });
+  const key = await jira.createIssue({ project: await jira.findProject(), summary: 'x', description: [], properties: [{ key: REQUEST_PROP, value: { ref: 'tok-2', vendorId: 'V-LUMA', newAccount: 'masked' } }] });
   await onIssueCreatedFor(store, jira, key, 'the-app', NOW);
   assert.equal((await store.getVendor('V-LUMA'))?.pending?.verification.requestedBy, 'real-clerk');
+  assert.equal((await store.getIssueRecord('tok-2'))?.issueKey, key, 'the trigger claims the record for its issue');
+  assert.equal(await store.getIssueRef(key), 'tok-2');
 });
 
-test('a form token copied onto another issue is ignored: the requester is that issue\'s creator', async () => {
+test('a reference copied onto another issue is refused; a full request typed into an issue names its creator', async () => {
   const { store, jira } = await demoSite();
   const r = await reportChange(store, jira, luma, 'real-clerk', NOW, 'tok-3');
   assert.ok(r.ok);
-  // Someone with edit rights copies the request, with its token, onto their own issue for Bluewave.
-  const key = await jira.createIssue({ project: await jira.findProject(), summary: 'copy', description: [], properties: [{ key: REQUEST_PROP, value: { id: 'REQ-X', receivedAt: NOW, ...luma, vendorId: 'V-BLUE', senderEmail: 'ar@bluewave.example', formToken: 'tok-3' } }] });
+  if (!r.ok) return;
+  // Someone with edit rights copies the request's data, with its reference, onto their own issue.
+  const copy = await jira.createIssue({ project: await jira.findProject(), summary: 'copy', description: [], properties: [{ key: REQUEST_PROP, value: jira.issues.get(r.issueKey)!.props[REQUEST_PROP] }] });
+  const t = await onIssueCreatedFor(store, jira, copy, 'mallory', NOW);
+  assert.equal(t.ok, false);
+  assert.match((t as { message: string }).message, new RegExp(`payment-gate data of ${r.issueKey} \\(a copy`));
+  assert.equal((await issueView(store, jira, copy, 'treasurer-1')).kind, 'none');
+  // Writing a full request by hand (through the REST API) works as an integration would: the requester is the creator.
+  const key = await jira.createIssue({ project: await jira.findProject(), summary: 'by hand', description: [], properties: [{ key: REQUEST_PROP, value: { id: 'REQ-X', receivedAt: NOW, ...luma, vendorId: 'V-BLUE', senderEmail: 'ar@bluewave.example', formToken: 'tok-3' } }] });
   await onIssueCreatedFor(store, jira, key, 'mallory', NOW);
   assert.equal((await store.getVendor('V-BLUE'))?.pending?.verification.requestedBy, 'mallory');
+});
+
+// ── S1 (23-nov): the full accounts live only in app storage ─────────────────────────────────────
+test('S1: "Set up demo", the form and a payment file never put a full IBAN in a Jira issue', async () => {
+  const { store, jira } = await demoSite();
+  await reportChange(store, jira, luma, 'real-clerk', NOW);
+  await runFromFile(store, jira, samplePaymentFile('pain.001'), 'treasurer-1', NOW);
+  await runFromFile(store, jira, samplePaymentFile('csv'), 'treasurer-1', NOW);
+  const ibans = new Set<string>();
+  for (const r of await store.listVendors()) { ibans.add(r.vendor.verifiedIban); if (r.pending) ibans.add(r.pending.request.newIban); }
+  for (const rec of store.records.values()) if (rec.kind === 'run') for (const l of rec.lines) ibans.add(l.iban);
+  assert.ok(ibans.size >= 8);
+  assert.equal(jira.issues.size, 7);
+  for (const [key, issue] of jira.issues) for (const iban of ibans) assert.ok(!JSON.stringify(issue).includes(iban), `${key} shows ${iban}`);
+});
+
+test('S1: editing or deleting a run\'s data in Jira changes nothing: the validator checks the lines the app kept', async () => {
+  const { store, jira } = await demoSite();
+  const run = await runFromFile(store, jira, samplePaymentFile('csv'), 'treasurer-1', NOW);
+  assert.ok(run.ok);
+  if (!run.ok) return;
+  const before = await validateIssue(store, jira, run.issueKey, 'treasurer-1');
+  assert.equal(before.result, false);
+  // Mallory swaps the lines for two payable ones (the old shape), then deletes the data altogether.
+  const payable = [{ vendorId: 'V-BLUE', iban: v('V-BLUE').verifiedIban, amount: 10 }];
+  await jira.setProperty(run.issueKey, RUN_PROP, payable);
+  assert.deepEqual(await validateIssue(store, jira, run.issueKey, 'treasurer-1'), before);
+  delete jira.issues.get(run.issueKey)!.props[RUN_PROP];
+  assert.deepEqual(await validateIssue(store, jira, run.issueKey, 'treasurer-1'), before);
+  const view = await issueView(store, jira, run.issueKey, 'treasurer-1');
+  assert.ok(view.kind === 'run' && view.rows.length === 5);
+});
+
+test('S1: a run made before 23-nov, or a copy of another run, is not released; an issue with no gate data is', async () => {
+  const { store, jira } = await demoSite();
+  const project = await jira.findProject();
+  const payable = [{ vendorId: 'V-BLUE', iban: v('V-BLUE').verifiedIban, amount: 10 }];
+  // Before 23-nov the lines were in the issue. If such an issue exists, the gate does not trust them.
+  jira.issues.set('PAY-90', { summary: 'old run', description: [], props: { [RUN_PROP]: payable } });
+  const old = await validateIssue(store, jira, 'PAY-90', 'treasurer-1');
+  assert.equal(old.result, false);
+  assert.match(String((old as { errorMessage: string }).errorMessage), /made before 23-nov/);
+  const oldView = await issueView(store, jira, 'PAY-90', 'treasurer-1');
+  assert.ok(oldView.kind === 'run' && !oldView.ok && /create it again/.test(oldView.note ?? ''));
+  // A clone of a real run carries its reference: refused on the clone.
+  const run = await runFromFile(store, jira, samplePaymentFile('csv'), 'treasurer-1', NOW);
+  assert.ok(run.ok);
+  if (!run.ok) return;
+  const clone = await jira.createIssue({ project, summary: 'clone', description: [], properties: [{ key: RUN_PROP, value: jira.issues.get(run.issueKey)!.props[RUN_PROP] }] });
+  const c = await validateIssue(store, jira, clone, 'treasurer-1');
+  assert.equal(c.result, false);
+  assert.match(String((c as { errorMessage: string }).errorMessage), new RegExp(`data of ${run.issueKey}`));
+  // Any other issue moves to Done as before.
+  const plain = await jira.createIssue({ project, summary: 'a task', description: [], properties: [] });
+  assert.deepEqual(await validateIssue(store, jira, plain, 'treasurer-1'), { result: true });
+  // A run written in full by an integration when it creates the issue is kept and masked by the trigger.
+  const ext = await jira.createIssue({ project, summary: 'from the ERP', description: [], properties: [{ key: RUN_PROP, value: payable }] });
+  await onIssueCreatedFor(store, jira, ext, 'erp-user', NOW);
+  assert.ok(!JSON.stringify(jira.issues.get(ext)!.props).includes(v('V-BLUE').verifiedIban));
+  assert.deepEqual(await validateIssue(store, jira, ext, 'treasurer-1'), { result: true });
+});
+
+test('S1: "Set up demo" on a site with issues made before 23-nov masks them and keeps working', async () => {
+  const store = new MemoryStore();
+  const jira = new FakeJira();
+  await setupSite(store, jira, NOW);
+  // Put the old shape back, as the issues on the dev site still had it: the full request and the full lines.
+  const map = await store.getDemoIssues();
+  store.refs.clear();
+  store.records.clear();
+  const acmeReq = (await store.getVendor('V-ACME'))!.pending!.request;
+  await jira.setProperty(map['CR-1'], REQUEST_PROP, { ...acmeReq, loggedBy: 'demo-ap-clerk' });
+  await jira.setProperty(map.RUN, RUN_PROP, [{ vendorId: 'V-BLUE', iban: v('V-BLUE').verifiedIban, amount: 12_900 }]);
+  const again = await setupSite(store, jira, NOW);
+  assert.ok(again.ok && again.created.length === 0);
+  assert.ok(!JSON.stringify(jira.issues.get(map['CR-1'])!.props).includes(acmeReq.newIban));
+  assert.ok(!JSON.stringify(jira.issues.get(map.RUN)!.props).includes(v('V-BLUE').verifiedIban));
+  const view = await issueView(store, jira, map.RUN, 'treasurer-1');
+  assert.ok(view.kind === 'run' && view.rows.length === 5 && !view.note, 'the demo run is the app\'s own again, with its 5 lines');
 });
 
 test('the form says what is wrong and creates nothing: no supplier, bad email, empty text, or a change already open', async () => {

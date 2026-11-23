@@ -10,6 +10,13 @@ export interface JiraPort {
   createIssue(input: { project: ProjectRef; summary: string; description: string[]; properties: { key: string; value: unknown }[] }): Promise<string>;
   issueExists(issueKey: string): Promise<boolean>;
   getProperty<T>(issueKey: string, prop: string): Promise<T | undefined>;
+  /** Replaces an issue property (used to swap a full request or run for its masked marker). */
+  setProperty(issueKey: string, prop: string, value: unknown): Promise<void>;
+  /**
+   * Whether the person calling has Jira's "Administer Jira" global permission (S2, 23-nov). In Forge
+   * Jira answers for the calling person only, so accountId must be the caller's.
+   */
+  isAdmin(accountId: string): Promise<boolean>;
 }
 
 const doc = (paragraphs: string[]) => ({
@@ -62,5 +69,22 @@ export class ForgeJira implements JiraPort {
     if (res.status === 404) return undefined;
     if (!res.ok) throw new Error(`Jira property read failed (${res.status})`);
     return ((await res.json()) as { value: T }).value;
+  }
+
+  async setProperty(issueKey: string, prop: string, value: unknown) {
+    const res = await api.asApp().requestJira(route`/rest/api/3/issue/${issueKey}/properties/${prop}`, {
+      method: 'PUT', headers: { Accept: 'application/json', 'Content-Type': 'application/json' }, body: JSON.stringify(value),
+    });
+    if (!res.ok) throw new Error(`Jira property write failed (${res.status})`);
+  }
+
+  // Asked as the person (asUser): the app cannot ask about someone else (Jira refused the bulk
+  // permission check as the app with 403 on the dev site, 23-nov). The first time, Forge asks the person
+  // to "Allow access": the NEEDS_AUTHENTICATION_ERR it throws is passed on, so the page shows that prompt.
+  async isAdmin(_accountId: string) {
+    const res = await api.asUser().requestJira(route`/rest/api/3/mypermissions?permissions=ADMINISTER`, { headers: { Accept: 'application/json' } });
+    if (!res.ok) throw new Error(`Jira permission check failed (${res.status})`);
+    const body = (await res.json()) as { permissions?: Record<string, { havePermission?: boolean }> };
+    return body.permissions?.ADMINISTER?.havePermission === true;
   }
 }
