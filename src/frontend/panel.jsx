@@ -1,7 +1,7 @@
 // Issue panel (UI Kit). It only renders what the resolver returns; every rule lives in the backend.
 import React, { useEffect, useState } from 'react';
 import ForgeReconciler, {
-  Box, Button, ButtonGroup, DynamicTable, Heading, Inline, Link, Lozenge, SectionMessage, Select, Spinner, Stack, Strong, Text, xcss,
+  Box, Button, ButtonGroup, DynamicTable, Heading, Inline, Link, Lozenge, SectionMessage, Select, Spinner, Stack, Strong, Text, User, xcss,
 } from '@forge/react';
 import { invoke } from '@forge/bridge';
 
@@ -18,6 +18,9 @@ const Rule = ({ rule, url }) => {
   const short = `policy ${String(rule).replace(/^.*(§\d+\.\d+)$/, '$1')}`;
   return url ? <Link href={url} openNewTab>({short})</Link> : <Strong>({short})</Strong>;
 };
+
+// A real account by its name and avatar (UI Kit User, inline inside Text); a demo persona by its role.
+const Who = ({ who, raw }) => (who?.accountId ? <User accountId={who.accountId} /> : <Strong>{who?.name ?? raw}</Strong>);
 
 function ChangeView({ view, onStep, busy, actingAs, setActingAs }) {
   const m = view.model;
@@ -60,7 +63,7 @@ function ChangeView({ view, onStep, busy, actingAs, setActingAs }) {
           {m.steps.map((s, i) => (
             <Inline key={i} space="space.100" alignBlock="start">
               <Box xcss={tag}><Lozenge appearance={s.done ? 'success' : s.youCan ? 'inprogress' : 'default'}>{s.done ? 'done' : s.youCan ? 'you can' : 'waiting'}</Lozenge></Box>
-              <Text>{s.label}{s.by ? ` · by ${s.by}` : ''}{!s.done && s.whyNot ? ` · ${s.whyNot}` : ''}</Text>
+              <Text>{s.label}{s.by ? <> · by <Who who={s.byWho} raw={s.by} /></> : ''}{!s.done && s.whyNot ? ` · ${s.whyNot}` : ''}</Text>
             </Inline>
           ))}
           {m.phoneOnFile && <Text>Phone on file for the call-back: <Strong>{m.phoneOnFile}</Strong>. Never use a number from the request.</Text>}
@@ -80,7 +83,7 @@ function ChangeView({ view, onStep, busy, actingAs, setActingAs }) {
       {m.history.length > 0 && (
         <Stack space="space.050">
           <Heading size="small">History</Heading>
-          {m.history.map((h, i) => <Text key={i}>{h.at.slice(0, 16).replace('T', ' ')} UTC · {h.event} ({h.by})</Text>)}
+          {m.history.map((h, i) => <Text key={i}>{h.at.slice(0, 16).replace('T', ' ')} UTC · {h.event} · <Who who={h.who} raw={h.by} /></Text>)}
         </Stack>
       )}
     </Stack>

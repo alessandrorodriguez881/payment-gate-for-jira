@@ -56,6 +56,14 @@ export type Step =
   | { kind: 'approve' };
 
 /** Issue panel (a person): records one verification step and recomputes the status. */
+// The history line for a step, as a person reads it (it was "approve recorded → ON_HOLD" until 23-nov).
+const STATE_WORDS = { ON_HOLD: 'still on hold', VERIFIED: 'change verified', REJECTED: 'change rejected' } as const;
+function stepEvent(step: Step, approvals: number, needed: number): string {
+  if (step.kind === 'callback') return step.confirmed ? 'Call-back on the number on file: the supplier confirmed the change' : 'Call-back on the number on file: the supplier did NOT ask for this change';
+  if (step.kind === 'owner') return step.expected ? 'A colleague who works with the supplier expected the change' : 'A colleague who works with the supplier did NOT expect the change';
+  return `Approval ${approvals} of ${needed}`;
+}
+
 export async function recordStep(store: Store, vendorId: string, step: Step, by: string, now: string) {
   const rec = await store.getVendor(vendorId);
   if (!rec?.pending) return { ok: false as const, message: 'No open bank-detail change for this supplier.' };
@@ -65,7 +73,7 @@ export async function recordStep(store: Store, vendorId: string, step: Step, by:
   if (step.kind === 'owner') v.ownerConfirmation = { by, expected: step.expected };
   if (step.kind === 'approve') v.approvals.push({ by });
   p.status = changeStatus(rec.vendor, p.requirements, v, rec.owners);
-  rec.history.push({ at: now, event: `${step.kind} recorded → ${p.status.state}`, by });
+  rec.history.push({ at: now, event: `${stepEvent(step, v.approvals.length, p.requirements.approvals)} · ${STATE_WORDS[p.status.state]}`, by });
 
   if (p.status.state === 'REJECTED') {
     rec.rejectedIbans.push(normalizeIban(p.request.newIban));
@@ -145,7 +153,12 @@ export async function validateRun(store: Store, lines: RunLine[], releasedBy: st
   const r = validatePaymentRun(lines, states, { type: 'human', id: releasedBy });
   if (r.ok) return { result: true };
   const policyUrl = (await store.getPolicyPage())?.url;
-  return { result: false, errorMessage: `Payment run blocked by the payment gate: ${r.blocked.map((b) => `${b.vendorId || b.account} ${b.decision} (${b.vendorId ? b.reasons[0] : NO_SUPPLIER})`).join('; ')}${policyUrl ? `. Policy: ${policyUrl}` : ''}` };
+  // Each blocked line by the supplier's name (and its id), as a person reads it in Jira's error box.
+  const label = (b: RunLine & { account: string }) => {
+    const name = b.vendorId ? (states.get(b.vendorId)?.vendor.name ?? b.vendorId) : undefined;
+    return name && name !== b.vendorId ? `${name} [${b.vendorId}]` : (b.vendorId || b.account);
+  };
+  return { result: false, errorMessage: `Payment run blocked by the payment gate: ${r.blocked.map((b) => `${label(b)} ${b.decision} (${(b.vendorId ? b.reasons[0] : NO_SUPPLIER).replace(/\.$/, '')})`).join('; ')}${policyUrl ? `. Policy: ${policyUrl}` : ''}` };
 }
 
 /** Why a line whose account no supplier has is blocked (from a payment file). */

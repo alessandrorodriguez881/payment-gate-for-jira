@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { MemoryStore } from '../src/forge/store.ts';
 import { onChangeRequest, recordStep, setupDemo } from '../src/forge/handlers.ts';
-import { panelModel } from '../src/forge/panel-model.ts';
+import { panelModel, who } from '../src/forge/panel-model.ts';
 import { CHANGE_REQUESTS, VENDORS } from '../src/core/demo-data.ts';
 
 const NOW = '2026-12-07T09:00:00Z';
@@ -76,4 +76,24 @@ test('after the supplier denies it, the panel says rejected and offers nothing',
   const m = panelModel(await s.getVendor('V-ACME'), 'controller');
   assert.match(m.headline.title, /rejected/);
   assert.deepEqual(m.actions, []);
+});
+
+test('steps and history name who did them: a real account by its Jira name, a demo persona by its role (23-nov)', async () => {
+  assert.deepEqual(who('712020:c884c514-1a2b-4c3d-8e9f-0123456789ab'), { accountId: '712020:c884c514-1a2b-4c3d-8e9f-0123456789ab' });
+  assert.deepEqual(who('5b10ac8d82e05b22cc7d4ef5'), { accountId: '5b10ac8d82e05b22cc7d4ef5' });
+  assert.deepEqual(who('demo-treasury'), { name: 'Treasury (demo persona)' });
+  assert.deepEqual(who('owner-v-acme'), { name: 'Colleague who works with the supplier (demo persona)' });
+  assert.deepEqual(who('setup'), { name: 'Set up demo' });
+  assert.deepEqual(who('claude-ap-agent'), { name: 'claude-ap-agent' }, 'anything else is shown as it is');
+
+  const s = await heldAcme();
+  await recordStep(s, 'V-ACME', { kind: 'callback', phoneUsed: acme.phoneOnFile, confirmed: true }, 'demo-treasury', NOW);
+  const m = panelModel(await s.getVendor('V-ACME'), 'demo-controller');
+  assert.deepEqual(m.steps[0].byWho, { name: 'Treasury (demo persona)' });
+  assert.equal(m.steps[0].by, 'demo-treasury');
+  assert.ok(m.history.every((h) => h.who.name || h.who.accountId));
+  assert.equal(m.history[0].who.name, 'Treasury (demo persona)');
+  assert.equal(m.history[0].event, 'Call-back on the number on file: the supplier confirmed the change · still on hold');
+  await recordStep(s, 'V-ACME', { kind: 'approve' }, 'demo-controller', NOW);
+  assert.equal((await s.getVendor('V-ACME'))!.history.at(-1)!.event, 'Approval 1 of 2 · still on hold');
 });

@@ -28,7 +28,8 @@ test('scene 1-2: the look-alike request puts Acme on hold and the AI agent canno
     { vendorId: 'V-NORD', iban: nord.verifiedIban, amount: 6_400 },
   ], 'treasury-lead');
   assert.equal(run.result, false);
-  assert.match(run.errorMessage!, /V-ACME HOLD/);
+  assert.match(run.errorMessage!, /: Acme Supplies[^;]* \[V-ACME\] HOLD \(Payments to this supplier are frozen while a bank-detail change is being verified\)/, 'blocked lines by the supplier name, then its id');
+  assert.ok(!run.errorMessage!.includes('.)'), 'no doubled full stop');
 
   const held = await listHeld(s);
   assert.deepEqual(held.map((h) => h.vendorId), ['V-ACME']);
