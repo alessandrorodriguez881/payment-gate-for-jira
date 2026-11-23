@@ -13,7 +13,7 @@ export interface PanelStep { label: string; done: boolean; by?: string; youCan: 
 
 export interface PanelModel {
   headline: { tone: Tone; title: string; subtitle: string };
-  signals: { severity: Severity; text: string; rule: string }[];
+  signals: { severity: Severity; text: string; rule: string; ruleUrl?: string }[];
   steps: PanelStep[];
   actions: PanelAction[];
   phoneOnFile?: string;   // shown so the caller never uses the number from the request

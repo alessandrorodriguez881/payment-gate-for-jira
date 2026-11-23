@@ -11,7 +11,10 @@ import { randomUUID } from 'node:crypto';
 import { type ChangeRequest, type RunLine } from '../core/gate';
 import { makeIban, maskIban, normalizeIban } from '../core/iban';
 import { CHANGE_REQUESTS, PAYMENTS, VENDORS } from '../core/demo-data';
-import { checkPaymentFile, gateRow, onChangeRequest, recordStep, setupDemo, toState, type GateRow, type Step } from './handlers';
+import { checkPaymentFile, gateRow, onChangeRequest, recordStep, setupDemo, toState, withRuleLinks, type GateRow, type Step } from './handlers';
+import { policyLink } from '../core/policy-text';
+import { publishPolicyPage, type PolicyPageResult } from './policy-page';
+import type { ConfluencePort } from './confluence';
 import { panelModel, type PanelModel } from './panel-model';
 import type { JiraPort } from './jira';
 import type { Store } from './store';
@@ -80,7 +83,7 @@ export function runLinesForDemo(): RunLine[] {
  * re-applied here, because Jira will not send a "created" event for them again. Issues left in
  * another project (the demo moved to a new PAY project) are not reused: new ones are created here.
  */
-export async function setupSite(store: Store, jira: JiraPort, now: string) {
+export async function setupSite(store: Store, jira: JiraPort, now: string, confluence?: ConfluencePort) {
   const project = await jira.findProject();
   if (!project) {
     return { ok: false as const, message: 'No Jira project found. Create any project (for example "Supplier payments", key PAY) and press "Set up demo" again.' };
@@ -128,15 +131,17 @@ export async function setupSite(store: Store, jira: JiraPort, now: string) {
     created.push(map.RUN);
   }
   await store.putDemoIssues(map);
-  return { ok: true as const, project: project.key, created, reapplied, issues: map };
+  // The policy page in Confluence: optional, it never makes the setup fail.
+  const policy: PolicyPageResult | undefined = confluence ? await publishPolicyPage(store, confluence, now) : undefined;
+  return { ok: true as const, project: project.key, created, reapplied, issues: map, policy };
 }
 
 export type RunRow = GateRow;
 
 export type IssueView =
   | { kind: 'none' }
-  | { kind: 'change'; vendorId: string; demo: boolean; personas: { id: string; label: string }[]; actingAs?: string; model: PanelModel }
-  | { kind: 'run'; ok: boolean; rows: RunRow[] };
+  | { kind: 'change'; vendorId: string; demo: boolean; personas: { id: string; label: string }[]; actingAs?: string; model: PanelModel; policyUrl?: string }
+  | { kind: 'run'; ok: boolean; rows: RunRow[]; policyUrl?: string };
 
 /** Everything the issue panel shows, for one viewer. */
 export async function issueView(store: Store, jira: JiraPort, issueKey: string, accountId: string, actingAs?: string): Promise<IssueView> {
@@ -154,7 +159,10 @@ export async function issueView(store: Store, jira: JiraPort, issueKey: string, 
         headline: { ...model.headline, subtitle: `This request is not the open change: ${rec.pending.issueKey} is, and its steps are done there. ${model.headline.subtitle}` },
       };
     }
-    return { kind: 'change', vendorId: prop.vendorId, demo, personas: demo ? [...PERSONAS] : [], actingAs: viewer === accountId ? undefined : actingAs, model };
+    // Each warning sign links to its section of the policy page in Confluence, once it exists.
+    const page = await store.getPolicyPage();
+    if (page) model = { ...model, signals: model.signals.map((s) => ({ ...s, ruleUrl: policyLink(page, s.rule) })) };
+    return { kind: 'change', vendorId: prop.vendorId, demo, personas: demo ? [...PERSONAS] : [], actingAs: viewer === accountId ? undefined : actingAs, model, policyUrl: page?.url };
   }
   const lines = await jira.getProperty<RunLine[]>(issueKey, RUN_PROP);
   if (lines) {
@@ -166,7 +174,7 @@ export async function issueView(store: Store, jira: JiraPort, issueKey: string, 
       const currency = l.currency ?? scheduled.find((p) => p.vendorId === l.vendorId)?.currency;
       rows.push(gateRow(rec ? toState(rec) : undefined, { ...l, currency }, { type: 'human', id: accountId }));
     }
-    return { kind: 'run', ok: rows.every((r) => r.decision === 'PAY'), rows };
+    return { kind: 'run', ok: rows.every((r) => r.decision === 'PAY'), rows: await withRuleLinks(store, rows), policyUrl: (await store.getPolicyPage())?.url };
   }
   return { kind: 'none' };
 }

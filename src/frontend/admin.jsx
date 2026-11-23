@@ -126,7 +126,7 @@ const PaymentFile = () => {
       { key: 'Amount', content: r.currency ? `${money(r.amount)} ${r.currency}` : money(r.amount) },
       { key: 'Account', content: r.account },
       { key: 'Gate', content: <Lozenge appearance={LOZENGE[r.decision] ?? 'default'}>{r.decision}</Lozenge> },
-      { key: 'Why', content: r.reason },
+      { key: 'Why', content: <Text>{r.reason}{r.ruleUrl ? <> <Link href={r.ruleUrl} openNewTab>(policy {String(r.rule).replace(/^.*(§\d+\.\d+)$/, '$1')})</Link></> : ''}</Text> },
     ],
   }));
   return (
@@ -235,6 +235,8 @@ const App = () => {
               {result && (
                 <SectionMessage appearance={result.ok ? 'success' : 'warning'} title={result.ok ? `Demo ready in project ${result.project}` : 'Not done'}>
                   <Text>{result.ok ? `Created: ${result.created.join(', ') || 'none'}. Reset: ${result.reapplied.join(', ') || 'none'}.` : result.message}</Text>
+                  {result.ok && result.policy?.ok && <Text>The policy is in Confluence: <Link href={result.policy.url} openNewTab>AP-POL-07 Supplier bank detail changes</Link>{result.policy.space ? ` (space ${result.policy.space})` : ''}. Every warning, hold and answer links to its section there.</Text>}
+                  {result.ok && result.policy && !result.policy.ok && <Text>Policy page in Confluence: not written. {result.policy.message} The gate works the same; its rule numbers just have no links.</Text>}
                 </SectionMessage>
               )}
             </Stack>

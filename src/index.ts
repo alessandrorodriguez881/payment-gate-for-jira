@@ -3,6 +3,8 @@
 import Resolver from '@forge/resolver';
 import { KvsStore } from './forge/kvs-store';
 import { ForgeJira } from './forge/jira';
+import { ForgeConfluence } from './forge/confluence';
+import { publishPolicyPage } from './forge/policy-page';
 import { canPayTool, explainHold, importSuppliers, listHeld, validateRun } from './forge/handlers';
 import { checkPaymentFile } from './forge/handlers';
 import { decodeUpload } from './core/payment-file';
@@ -12,6 +14,7 @@ import type { RunLine } from './core/gate';
 
 const store = new KvsStore();
 const jira = new ForgeJira();
+const confluence = new ForgeConfluence();
 const now = () => new Date().toISOString();
 const accountOf = (context: any, payload?: any): string =>
   context?.principal?.accountId ?? context?.accountId ?? payload?.context?.accountId ?? 'unknown-agent';
@@ -56,7 +59,7 @@ resolver.define('getView', async ({ payload, context }: any) =>
   issueView(store, jira, context?.extension?.issue?.key, accountOf(context), payload?.actingAs));
 resolver.define('recordStep', async ({ payload, context }: any) =>
   recordStepFor(store, jira, context?.extension?.issue?.key, payload?.step as Step, accountOf(context), now(), payload?.actingAs));
-resolver.define('setupDemo', async () => setupSite(store, jira, now()));
+resolver.define('setupDemo', async () => setupSite(store, jira, now(), confluence));
 resolver.define('listHeld', async () => ({ held: await listHeld(store), issues: await store.getDemoIssues() }));
 resolver.define('importSuppliers', async ({ payload, context }: any) =>
   importSuppliers(store, String(payload?.csv ?? '').slice(0, 200_000), accountOf(context), now()));
@@ -77,6 +80,14 @@ export async function devCheck(request: any) {
   const action = q('action') ?? 'status';
   let body: unknown;
   if (action === 'setup') body = await setupSite(store, jira, now());
+  else if (action === 'confluence') {
+    try {
+      const page = await store.getPolicyPage();
+      body = { spaces: await confluence.listSpaces(), page, anchorsInView: page ? (await confluence.getPageView(page.id)).match(/id="[^"]*pg-s[^"]*"/g) : undefined };
+    } catch (e) { body = { error: String(e) }; }
+  } else if (action === 'policy') {
+    body = await publishPolicyPage(store, confluence, now());
+  }
   else if (action === 'can-pay') {
     const vendorId = q('vendorId') ?? 'V-ACME';
     const rec = await store.getVendor(vendorId);

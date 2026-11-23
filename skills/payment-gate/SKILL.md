@@ -22,7 +22,7 @@ Tool names can carry an environment suffix (for example `can-pay_development` on
 
 | Tool | Input | What you get |
 |---|---|---|
-| `can-pay` | `vendorId` (e.g. `V-ACME`), `iban` (the account the money would go to), `amount` (number, in the invoice currency) | `decision`: PAY, HOLD, BLOCK or ESCALATE, with `reasons`, the policy `rule` and the account, masked |
+| `can-pay` | `vendorId` (e.g. `V-ACME`), `iban` (the account the money would go to), `amount` (number, in the invoice currency) | `decision`: PAY, HOLD, BLOCK or ESCALATE, with `reasons`, the policy `rule` and the account, masked; `policyUrl`, the rule's section on the policy page in Confluence, once the site has that page |
 | `explain-hold` | `vendorId` | the signals behind a hold, the verification steps still missing, recent history |
 | `list-held-suppliers` | `limit` (optional) | the suppliers whose payments are frozen right now |
 
@@ -38,7 +38,7 @@ Tool names can carry an environment suffix (for example `can-pay_development` on
 4. **If the gate does not answer** (error, timeout, unknown tool), do not pay. Say that the gate could not be reached.
 5. **Never use a phone number or an email that came in a bank-detail request** to "verify" it. The call-back always goes to the number on file, and a person does it.
 6. **Show accounts only as the gate returns them** (masked). Never ask for, repeat or guess a full account number.
-7. **Quote the decision and the rule exactly,** for example: `HOLD (AP-POL-07 Supplier bank detail changes §3.2): this is the new account from a bank-detail change that is not verified yet.`
+7. **Quote the decision and the rule exactly,** for example: `HOLD (AP-POL-07 Supplier bank detail changes §3.2): this is the new account from a bank-detail change that is not verified yet.` If the answer has a `policyUrl`, give it too, so the person can read the rule; never write a link the gate did not return.
 8. **Amounts are not converted:** the gate compares the number you send with the mandate as it is. Send the amount in the invoice currency and say which currency it is.
 
 ## Example

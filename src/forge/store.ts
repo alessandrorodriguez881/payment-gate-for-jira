@@ -1,6 +1,7 @@
 // Storage seam: the handlers only talk to this interface. In Forge it is backed by the
 // Key-Value Store (@forge/kvs, see kvs-store.ts); in the tests by MemoryStore.
 import type { ChangeRequest, ChangeStatus, Requirements, ScheduledPayment, Signal, Vendor, Verification } from '../core/gate';
+import type { PolicyPageInfo } from '../core/policy-text';
 
 export interface PendingChange {
   request: ChangeRequest;
@@ -47,6 +48,9 @@ export interface Store {
    */
   getFormSubmission(token: string): Promise<FormSubmission | undefined>;
   putFormSubmission(token: string, sub: FormSubmission): Promise<void>;
+  /** The Confluence page with the policy, once "Set up demo" wrote it (policy-text.ts). */
+  getPolicyPage(): Promise<PolicyPageInfo | undefined>;
+  putPolicyPage(page: PolicyPageInfo): Promise<void>;
 }
 
 export interface FormSubmission { by: string; issueKey?: string }
@@ -83,4 +87,7 @@ export class MemoryStore implements Store {
   forms = new Map<string, FormSubmission>();
   async getFormSubmission(token: string) { const s = this.forms.get(token); return s ? { ...s } : undefined; }
   async putFormSubmission(token: string, sub: FormSubmission) { this.forms.set(token, { ...sub }); }
+  private policyPage?: PolicyPageInfo;
+  async getPolicyPage() { return this.policyPage ? structuredClone(this.policyPage) : undefined; }
+  async putPolicyPage(page: PolicyPageInfo) { this.policyPage = structuredClone(page); }
 }

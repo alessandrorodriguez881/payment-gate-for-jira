@@ -1,7 +1,7 @@
 // Issue panel (UI Kit). It only renders what the resolver returns; every rule lives in the backend.
 import React, { useEffect, useState } from 'react';
 import ForgeReconciler, {
-  Box, Button, ButtonGroup, DynamicTable, Heading, Inline, Lozenge, SectionMessage, Select, Spinner, Stack, Strong, Text, xcss,
+  Box, Button, ButtonGroup, DynamicTable, Heading, Inline, Link, Lozenge, SectionMessage, Select, Spinner, Stack, Strong, Text, xcss,
 } from '@forge/react';
 import { invoke } from '@forge/bridge';
 
@@ -13,6 +13,11 @@ const tag = xcss({ flexShrink: 0 });
 const card = xcss({ padding: 'space.100', borderRadius: 'border.radius', backgroundColor: 'color.background.neutral.subtle' });
 
 const money = (n) => Number(n).toLocaleString('en-US');
+// "AP-POL-07 Supplier bank detail changes §3.2" → "§3.2"; linked to its section of the Confluence policy page when there is one.
+const Rule = ({ rule, url }) => {
+  const short = `policy ${String(rule).replace(/^.*(§\d+\.\d+)$/, '$1')}`;
+  return url ? <Link href={url} openNewTab>({short})</Link> : <Strong>({short})</Strong>;
+};
 
 function ChangeView({ view, onStep, busy, actingAs, setActingAs }) {
   const m = view.model;
@@ -43,7 +48,7 @@ function ChangeView({ view, onStep, busy, actingAs, setActingAs }) {
           {m.signals.map((s, i) => (
             <Inline key={i} space="space.100" alignBlock="start">
               <Box xcss={tag}><Lozenge appearance={SEVERITY[s.severity]}>{s.severity}</Lozenge></Box>
-              <Text>{s.text} <Strong>(policy {s.rule})</Strong></Text>
+              <Text>{s.text} <Rule rule={s.rule} url={s.ruleUrl} /></Text>
             </Inline>
           ))}
         </Stack>
@@ -88,7 +93,7 @@ function RunView({ view }) {
     key: `row-${i}`,
     cells: [
       { key: 's', content: r.supplier }, { key: 'a', content: r.currency ? `${money(r.amount)} ${r.currency}` : money(r.amount) }, { key: 'c', content: r.account },
-      { key: 'd', content: <Lozenge appearance={DECISION[r.decision]}>{r.decision}</Lozenge> }, { key: 'r', content: r.reason },
+      { key: 'd', content: <Lozenge appearance={DECISION[r.decision]}>{r.decision}</Lozenge> }, { key: 'r', content: <Text>{r.reason} <Rule rule={r.rule} url={r.ruleUrl} /></Text> },
     ],
   }));
   const blocked = view.rows.filter((r) => r.decision !== 'PAY').length;

@@ -2,6 +2,7 @@
 // Query API checked against @forge/kvs 2.1.2 types (17-nov); behaviour checked on the dev site.
 import { kvs, WhereConditions } from '@forge/kvs';
 import type { ScheduledPayment } from '../core/gate';
+import type { PolicyPageInfo } from '../core/policy-text';
 import { MandateBusy, type FormSubmission, type Store, type VendorRecord } from './store';
 
 const VENDOR = 'vendor:';
@@ -71,4 +72,6 @@ export class KvsStore implements Store {
     return KEY_OK.test(token) ? ((await kvs.get(`form:${token}`)) as FormSubmission | undefined) : undefined;
   }
   async putFormSubmission(token: string, sub: FormSubmission) { await kvs.set(`form:${token}`, sub); }
+  async getPolicyPage() { return (await kvs.get('policy:page')) as PolicyPageInfo | undefined; }
+  async putPolicyPage(page: PolicyPageInfo) { await kvs.set('policy:page', page); }
 }

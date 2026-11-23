@@ -146,3 +146,6 @@ permissions:
     - read:jira-work
     - write:jira-work
     - storage:app
+    - read:space:confluence
+    - read:page:confluence
+    - write:page:confluence
