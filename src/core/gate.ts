@@ -210,16 +210,14 @@ export type PayDecision = {
 
 /** The single question every payer (person or AI agent) must ask before paying. */
 export function canPay(
-  state: VendorState | undefined, iban: string, amount: number, caller: Caller, policy: Policy = DEFAULT_POLICY,
+  state: VendorState | undefined, ibanIn: string, amount: number, caller: Caller, policy: Policy = DEFAULT_POLICY,
 ): PayDecision {
+  // An AI agent may leave the account out (24-nov): answer, never crash, and never assume the account on file.
+  const iban = typeof ibanIn === 'string' ? ibanIn : '';
   const account = maskIban(iban);
   if (!state) return { decision: 'BLOCK', reasons: ['Unknown supplier: not in the supplier master.'], rule: `${policy.id} §1.1`, account };
-  // A missing, negative or non-numeric amount ("30000 EUR" read as NaN) must never come back as PAY.
-  if (typeof amount !== 'number' || !Number.isFinite(amount) || amount <= 0) {
-    return { decision: 'BLOCK', reasons: ['The amount must be a number greater than zero.'], rule: `${policy.id} §1.1`, account };
-  }
   const target = normalizeIban(iban);
-  if (state.rejectedIbans.map(normalizeIban).includes(target)) {
+  if (target && state.rejectedIbans.map(normalizeIban).includes(target)) {
     return { decision: 'BLOCK', reasons: ['This account belongs to a bank-detail change that was rejected as suspected fraud.'], rule: `${policy.id} §4.2`, account };
   }
   const p = state.pending;
@@ -234,6 +232,15 @@ export function canPay(
       ],
       rule: `${policy.id} §3.2`, account,
     };
+  }
+  // A held supplier answers HOLD above even without an amount or account ("Can we pay Acme today?").
+  // Otherwise no account, or a missing, negative or non-numeric amount ("30000 EUR" read as NaN), never comes back as PAY.
+  if (!target) {
+    const onFile = maskIban(p && p.status.state === 'VERIFIED' ? p.request.newIban : state.vendor.verifiedIban);
+    return { decision: 'BLOCK', reasons: [`No account was given: the gate only clears a payment to a named account, and it never assumes the one on file (the verified account ends in ${onFile.slice(-4)}).`], rule: `${policy.id} §1.2`, account };
+  }
+  if (typeof amount !== 'number' || !Number.isFinite(amount) || amount <= 0) {
+    return { decision: 'BLOCK', reasons: ['The amount must be a number greater than zero.'], rule: `${policy.id} §1.1`, account };
   }
   const payable = p && p.status.state === 'VERIFIED' ? normalizeIban(p.request.newIban) : normalizeIban(state.vendor.verifiedIban);
   if (target !== payable) {

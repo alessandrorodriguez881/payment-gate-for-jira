@@ -13,11 +13,28 @@ When a supplier's bank details change and something does not add up, payments to
 
 ## For judges: 60 seconds
 
-<RUTA_DE_60_SEGUNDOS: se escribe tras el primer despliegue en el sitio de desarrollo, con el nombre exacto de cada botón y lo que se ve; recorrida en un sitio limpio>
+You need a Jira Cloud site with at least one project (any project; if there is none, create one, for example "Supplier payments" with the key PAY) and a Jira admin account. Confluence on the same site is optional: with it, "Set up demo" also writes the policy page.
 
-| Step | What you should see |
-|---|---|
-| **<BOTON_O_PASO>** | <LO_QUE_SE_VE> |
+| # | Do this | What you should see |
+|---|---|---|
+| 1 | Install the app with the link above. | Jira asks you to allow the app's permissions. |
+| 2 | Left sidebar: **Apps → Payment gate**. Tab **Demo** → **Set up demo**. | "Demo ready in project PAY" (or your project's key): 3 bank-detail change requests and 1 payment run, created as Jira issues. With Confluence, a link to the policy page "AP-POL-07 Supplier bank detail changes". |
+| 3 | Tab **On hold**. | Acme Supplies, Nordlicht Logistik and Orbis Facility Services, each with its request issue and its risk. |
+| 4 | Open Acme's request (the first issue). In the issue sidebar, open **Payment gate**. | "Acme Supplies S.L. (demo) is ON HOLD". Below, the warning signs (a look-alike sender domain, an account in another country, a Verification of Payee mismatch, a big payment due soon, pressure words, a new phone number), each linked to its policy section, and the steps still missing. Pick a role in the **Demo personas** box to record a step: the panel only offers what that person may do. |
+| 5 | In the same panel: **Ask the Payment Gate agent in Rovo** (shown when Rovo is on for the site). | Rovo opens with the app's agent. It asks the gate and answers HOLD, with the reasons and the missing steps. |
+| 6 | Back on the page: tab **Check a payment file** → **Load a sample SEPA file** → **Check the file**. | "Do not send this file as it is: 2 on hold, 1 blocked". The table shows 2 PAY, 2 HOLD and 1 BLOCK (an account no supplier has). |
+| 7 | **Create the payment run in Jira**, open the new issue and move it to **Done**. | With the validator added (below), Jira refuses and names each supplier that is not payable. |
+| 8 | Tab **Report a bank-detail change**. Supplier **Luma Print S.r.l. (demo)**; new IBAN `GB82 WEST 1234 5698 7654 32`; sent from `accounts@lumaprint-billing.example`; text `Urgent: after an audit our bank account changed. Please pay the open invoice to the new account today.`; phone `+44 7700 900123`; Verification of Payee **No match**. Then **Log the request and hold the supplier**. | "Luma Print S.r.l. (demo) is ON HOLD (elevated)", a new Jira issue, 5 warning signs and 3 missing steps. You sent it, so the panel will not let your own account call back or approve it. |
+
+**Optional, 2 minutes: let Jira stop the payment run.** Project settings → **Workflows** → **Edit workflow** → click the transition into **Done** → **Validate details** → **+** → **Payment gate check** → **Update workflow**.
+
+**Optional, 3 minutes: your own AI agent, through MCP.** As a site admin, in admin.atlassian.com: **Apps** → **Sites** → your site → **Connected apps** → **Payment Gate** → **View app details** → **Tools** → **Enable tools**. Then connect an MCP client, for example Claude Code:
+```
+claude mcp add --transport http payment-gate https://mcp.atlassian.com/forge/014aa882-9d16-4345-bb75-71b974d27767
+```
+Sign in when it asks, then ask it to pay Bluewave Cloud Ltd (`V-BLUE`, verified account `IE59DEMO99990300000003`): 12,900 EUR comes back PAY, and 30,000 EUR comes back ESCALATE (above the agent's daily mandate of 25,000). Asked to pay Acme's new account, it gets HOLD.
+
+Steps 2 to 7, the validator path and the MCP answers were tried on the developer's Jira test site; step 8's exact values are a test (`npm test`). The route has not yet been walked on a clean site.
 
 ### Run the tests (no keys, no network, no install)
 Node.js 24 or later (`npm install` only adds the Forge SDK; the rules and their tests use none of it):
@@ -25,7 +42,7 @@ Node.js 24 or later (`npm install` only adds the Forge SDK; the rules and their 
 npm test
 npm run bench
 ```
-`npm test` runs 64 tests:
+`npm test` runs 83 tests:
 - `test/core.test.ts`: the rules, with planted cases;
 - `test/handlers.test.ts`: the demo story end to end, with an in-memory store;
 - `test/panel.test.ts`: what the issue panel shows each person. It only offers the steps the gate would accept from that person;
@@ -48,7 +65,7 @@ npm run bench
   Each signal cites its policy rule, linked to that section of the policy page in Confluence.
 - **Hold and verify:** every change needs a call-back to the phone number on file. Elevated changes also need two approvals and a confirmation from a colleague who works with the supplier. Separation of duties: the requester cannot call back, confirm or approve; the person who calls back cannot confirm or approve; two approvals need two different people. A second change for the same supplier while one is open is logged and not applied.
 - **One gate for every payer:** `can-pay` answers PAY, HOLD, BLOCK or ESCALATE. The same answer serves:
-  - the Rovo agent;
+  - the Rovo agent, which the issue panel opens with one button ("Ask the Payment Gate agent in Rovo");
   - external AI agents, through the Atlassian MCP server (`rovo:mcp`);
   - a Jira workflow validator that stops a payment run from being released.
 
@@ -62,7 +79,7 @@ npm run bench
 ### Where each number comes from
 | Number | Where it comes from | Check it yourself |
 |---|---|---|
-| 79 tests | `test/*.test.ts` | `npm test` |
+| 83 tests | `test/*.test.ts` | `npm test` |
 | 640 bench cases (200 invented suppliers, 400 legit changes, 4 fraud types × 60) | `src/bench/generate.ts` | `npm run bench` |
 | 97-100 % of look-alike and free-mail frauds get the extra steps (T1, T2, T4, three seeds) | [BENCH.md](BENCH.md) | `npm run bench` |
 | 1.8-4.5 % of legit changes get the extra steps | [BENCH.md](BENCH.md) | `npm run bench` |
@@ -71,7 +88,7 @@ npm run bench
 ### What is real and what is simulated
 - **Real:** the rules, the separation of duties, the IBAN checksum and the look-alike detection run as written and are tested.
 - **Simulated or synthetic:** every supplier, person, phone number, bank account and payment is invented demo data. The Verification of Payee result is an input field: the app does not call a bank.
-- **Deployed on a Jira test site (17-nov):** the Forge app is registered, deployed to the development environment and installed on a developer site. "Set up demo" creates the 3 bank-detail change requests and the payment run as Jira issues; the trigger puts those 3 suppliers on hold; the `can-pay` action answers PAY (12,900), ESCALATE (30,000, above the agent's mandate) and HOLD (48,250 to Acme's new account), as in the tests. The issue panel and the page work in Jira, and the workflow validator on the "Done" transition stops the payment run while any line is on hold. Claude, connected through the Atlassian MCP server, got the same three answers (17-nov). Since 19-nov the gate also shows by itself in the issue sidebar, only on the issues it knows. On 20-nov the form and the payment-file check were tried on the same site: the sample SEPA file came back 2 PAY, 2 HOLD and 1 BLOCK and became a payment-run issue, and a request logged with the form put its supplier on hold with the person who sent it as the requester. On 23-nov the app was also connected to Confluence on the same site: it wrote the policy page in the Legal space (the site has no finance space), and the links in the issue panel and in the payment-file table open the right section of it. On 23-nov, after S1 and S2, the issues on the same site were read through the REST API: each showed only a reference and the masked account. Moving the demo payment run to Done was still blocked, now by the lines the app kept, and "Set up demo" ran after the app asked Jira, as the person who pressed it, whether they are a Jira admin.
+- **Deployed on a Jira test site (17-nov):** the Forge app is registered, deployed to the development environment and installed on a developer site. "Set up demo" creates the 3 bank-detail change requests and the payment run as Jira issues; the trigger puts those 3 suppliers on hold; the `can-pay` action answers PAY (12,900), ESCALATE (30,000, above the agent's mandate) and HOLD (48,250 to Acme's new account), as in the tests. The issue panel and the page work in Jira, and the workflow validator on the "Done" transition stops the payment run while any line is on hold. Claude, connected through the Atlassian MCP server, got the same three answers (17-nov). Since 19-nov the gate also shows by itself in the issue sidebar, only on the issues it knows. On 20-nov the form and the payment-file check were tried on the same site: the sample SEPA file came back 2 PAY, 2 HOLD and 1 BLOCK and became a payment-run issue, and a request logged with the form put its supplier on hold with the person who sent it as the requester. On 23-nov the app was also connected to Confluence on the same site: it wrote the policy page in the Legal space (the site has no finance space), and the links in the issue panel and in the payment-file table open the right section of it. On 23-nov, after S1 and S2, the issues on the same site were read through the REST API: each showed only a reference and the masked account. Moving the demo payment run to Done was still blocked, now by the lines the app kept, and "Set up demo" ran after the app asked Jira, as the person who pressed it, whether they are a Jira admin. On 24-nov the Rovo agent was tried in its chat on the same site: asked "Can we pay Acme Supplies today?", it first made up a supplier ID, an account and an amount and got a wrong BLOCK; after the fix below it passed only "Acme Supplies" and answered HOLD with the signs and the missing steps, and the panel's button opens it on the issue.
 - **Not built:** the Teamwork Graph lookup. Today the colleagues who work with each supplier are a stored list, filled only for the demo suppliers; for an imported supplier, anyone other than the requester and the person who called back can give that confirmation. The rules live in the app's code; the Confluence page is their readable copy, and editing it does not change them.
 
 ### Honest limits
@@ -83,6 +100,7 @@ npm run bench
 - **Full accounts stay out of Jira, except for a moment:** since 23-nov a request and a run's lines live in the app's storage, and the Jira issue keeps only a reference and the masked account. The workflow validator checks the lines the app stored, so editing or deleting the issue's data through the REST API changes nothing, and a reference copied onto another issue (a clone) is refused there. An integration can still create an issue with the full data: the trigger moves it to the app and masks the issue within seconds, and until then it can be read. Payment runs made before 23-nov are not released until they are made again from the file.
 - **Confluence is optional and asks for three more permissions:** reading spaces, reading pages and writing pages. The app must also be installed in Confluence on the same site; it writes only its own policy page.
 - **Admin-only actions are checked as the person:** importing suppliers and "Set up demo" (which also resets the agents' daily totals) run only for a Jira admin; anyone else is told to ask one. The app checks it on the server, as the person who pressed the button, because Jira does not let a Forge app ask about someone else. If Forge has not yet been allowed to act for that person, it asks them once to "Allow access" (on the developer's site it did not ask). Only the admin path was tried on the site, with one account; the refusal is covered by the tests.
+- **The Rovo agent is a language model:** on 24-nov, before a fix, it made up a supplier ID, an account and an amount when the person gave none. Now the actions take the supplier by ID or by name, the account and the amount only when the person gave them, and the gate never clears a payment without a named account (it answers HOLD for a supplier on hold, BLOCK otherwise). Its words can still be wrong; the decision is always the gate's.
 - **No currency conversion:** amounts are compared as plain numbers, so the agent's mandate assumes one currency (EUR in the demo).
 - **The extra friction is not counted:** in the bench, legit requests always come from a domain on file. A supplier writing from a new domain after a rebrand would get the extra steps.
 

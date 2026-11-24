@@ -179,3 +179,22 @@ test('a missing, negative or non-numeric amount is never PAY (jury, 19-nov)', ()
   }
   assert.equal(canPay(state, v.verifiedIban, 12_900, agent).decision, 'PAY');
 });
+
+test('a payer that leaves the account or the amount out gets an answer, not an error (24-nov)', () => {
+  const st: VendorState = { vendor: vendor('V-BLUE'), rejectedIbans: [] };
+  const agent: Caller = { type: 'agent', id: 'rovo', mandateLimit: 25_000 };
+  for (const missing of [undefined, '', '   ']) {
+    const d = canPay(st, missing as unknown as string, 12_900, agent);
+    assert.equal(d.decision, 'BLOCK', 'never PAY without a named account');
+    assert.match(d.reasons[0], /No account was given/);
+    assert.match(d.reasons[0], /ends in 0003/, 'it says which verified account, masked');
+    assert.ok(!d.reasons[0].includes(vendor('V-BLUE').verifiedIban));
+  }
+  assert.equal(canPay(st, vendor('V-BLUE').verifiedIban, 12_900, agent).decision, 'PAY');
+  assert.equal(canPay(st, vendor('V-BLUE').verifiedIban, Number.NaN, agent).decision, 'BLOCK');
+  // "Can we pay Acme today?": a held supplier is HOLD whatever the account and amount.
+  const held = heldState('CR-1');
+  for (const [iban, amount] of [[undefined, Number.NaN], ['', 0], [vendor('V-ACME').verifiedIban, Number.NaN]] as const) {
+    assert.equal(canPay(held, iban as unknown as string, amount, agent).decision, 'HOLD');
+  }
+});

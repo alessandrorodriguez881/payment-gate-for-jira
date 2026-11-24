@@ -3,7 +3,7 @@ import React, { useEffect, useState } from 'react';
 import ForgeReconciler, {
   Box, Button, ButtonGroup, DynamicTable, Heading, Inline, Link, Lozenge, SectionMessage, Select, Spinner, Stack, Strong, Text, User, xcss,
 } from '@forge/react';
-import { invoke } from '@forge/bridge';
+import { invoke, rovo } from '@forge/bridge';
 
 const TONE = { danger: 'error', warning: 'warning', success: 'success', neutral: 'information' };
 const SEVERITY = { high: 'removed', medium: 'moved', low: 'default' };
@@ -111,6 +111,15 @@ function RunView({ view }) {
   );
 }
 
+// The Rovo agent explains the same decision in words (it calls the same can-pay action). Only where Rovo is on.
+const AskRovo = ({ prompt }) => {
+  const [on, setOn] = useState(false);
+  useEffect(() => { rovo.isEnabled().then((x) => setOn(x === true)).catch(() => setOn(false)); }, []);
+  if (!on) return null;
+  const ask = () => rovo.open({ type: 'forge', agentName: 'Payment Gate', agentKey: 'payment-gate-agent', prompt }).catch(() => setOn(false));
+  return <Box><Button appearance="subtle" onClick={ask}>Ask the Payment Gate agent in Rovo</Button></Box>;
+};
+
 const App = () => {
   const [view, setView] = useState(undefined);
   const [actingAs, setActingAs] = useState(undefined);
@@ -141,6 +150,8 @@ const App = () => {
       {message && <SectionMessage appearance="warning"><Text>{message}</Text></SectionMessage>}
       {view.kind === 'change' && <ChangeView view={view} onStep={onStep} busy={busy} actingAs={actingAs} setActingAs={setActingAs} />}
       {view.kind === 'run' && <RunView view={view} />}
+      {view.kind === 'change' && <AskRovo prompt={`Can we pay supplier ${view.vendorId} now? If not, what is still missing?`} />}
+      {view.kind === 'run' && <AskRovo prompt="Which suppliers are on hold right now, and what is still missing for each?" />}
       {view.kind === 'none' && (view.note
         ? <SectionMessage appearance="warning" title="Not checked on this issue"><Text>{view.note}</Text></SectionMessage>
         : <Text>This issue is not a bank-detail change or a payment run, so the payment gate has nothing to check here.</Text>)}

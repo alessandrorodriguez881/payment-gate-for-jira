@@ -67,20 +67,23 @@ modules:
         every payment.
       inputs:
         vendorId:
-          title: Supplier ID
+          title: Supplier ID or name
           type: string
           required: true
-          description: The supplier ID in the supplier master, for example V-ACME.
+          description: The supplier ID (for example V-ACME) or the supplier's name, as the
+            person gave it. Never make up an ID.
         iban:
           title: Destination IBAN
           type: string
-          required: true
-          description: The bank account the payment would go to.
+          required: false
+          description: The bank account the payment would go to, only if the person gave
+            it. Never make up or guess an account; leave it out.
         amount:
           title: Amount
           type: number
-          required: true
-          description: Payment amount in the invoice currency.
+          required: false
+          description: The payment amount in the invoice currency, only if the person gave
+            it. Never make one up; leave it out.
     - key: explain-hold
       name: Explain a supplier hold
       function: explain-hold-fn

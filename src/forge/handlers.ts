@@ -96,14 +96,19 @@ export async function recordStep(store: Store, vendorId: string, step: Step, by:
  * payment counts twice, which errs on the safe side.
  */
 export async function canPayTool(
-  store: Store, input: { vendorId: string; iban: string; amount: number }, agentId: string, now = new Date().toISOString(),
+  store: Store, input: { vendorId: string; iban?: string; amount?: number }, agentId: string, now = new Date().toISOString(),
 ): Promise<PayDecision & { text: string }> {
   const day = now.slice(0, 10);
+  const found = await findVendor(store, input.vendorId);
+  if (!found.rec && found.matches.length > 1) {
+    const d: PayDecision = { decision: 'BLOCK', reasons: [`Several suppliers match "${String(input.vendorId)}": ${found.matches.join(', ')}. Ask again with the supplier ID.`], rule: `${DEFAULT_POLICY.id} §1.1`, account: maskIban(String(input.iban ?? '')) };
+    return { ...d, text: `BLOCK. ${d.reasons[0]}` };
+  }
   // Read the day's total, decide and add, with no other mandate check in between.
   const decide = async (): Promise<PayDecision> => {
-    const rec = await store.getVendor(input.vendorId);
+    const rec = found.rec ? await store.getVendor(found.rec.vendor.id) : undefined;
     const caller: Caller = { type: 'agent', id: agentId, mandateLimit: await store.getMandate(agentId), usedToday: await store.getMandateUsed(agentId, day) };
-    const d = canPay(rec ? toState(rec) : undefined, input.iban, Number(input.amount), caller, DEFAULT_POLICY);
+    const d = canPay(rec ? toState(rec) : undefined, input.iban ?? '', Number(input.amount), caller, DEFAULT_POLICY);
     if (d.decision === 'PAY') await store.addMandateUsed(agentId, day, Number(input.amount));
     return d;
   };
@@ -114,7 +119,7 @@ export async function canPayTool(
     if (!(e instanceof MandateBusy)) throw e;
     d = { decision: 'ESCALATE', reasons: ['The gate is busy with another payment for an agent right now: a person must release this one, or ask again in a minute.'], rule: `${DEFAULT_POLICY.id} §5.1`, account: maskIban(String(input.iban ?? '')) };
   }
-  const rec = await store.getVendor(input.vendorId);
+  const rec = found.rec;
   const policyUrl = policyLink(await store.getPolicyPage(), d.rule);
   const text = `${d.decision} for ${rec?.vendor.name ?? input.vendorId} (${d.account}). ${d.reasons.join(' ')} Policy: ${d.rule}${policyUrl ? ` (${policyUrl})` : ''}.`;
   return { ...d, ...(policyUrl ? { policyUrl } : {}), text };
@@ -122,8 +127,8 @@ export async function canPayTool(
 
 /** Rovo action and rovo:mcp tool "explain-hold": the facts Rovo explains in words. */
 export async function explainHold(store: Store, vendorId: string) {
-  const rec = await store.getVendor(vendorId);
-  if (!rec) return { found: false as const };
+  const { rec, matches } = await findVendor(store, vendorId);
+  if (!rec) return { found: false as const, ...(matches.length > 1 ? { message: `Several suppliers match: ${matches.join(', ')}. Ask again with the supplier ID.` } : {}) };
   const p = rec.pending;
   const page = await store.getPolicyPage();
   return {
@@ -244,4 +249,22 @@ export async function importSuppliers(store: Store, csv: string, by: string, now
     created: plan.created.map((v) => v.id), renamed: plan.renamed.map((r) => r.id),
     needsVerifiedChange: plan.needsVerifiedChange, rejected: plan.rejected, unchanged: plan.unchanged,
   };
+}
+
+/**
+ * Agents pass the supplier as the person named it: its ID ("V-ACME"), its name ("Acme Supplies") or
+ * an ID made up from the name ("V-ACME-SUPPLIES", seen from Rovo on 24-nov). The exact ID wins; else a
+ * single supplier whose name contains the words. Several matches are never guessed between.
+ */
+const squash = (s: string) => s.toLowerCase().replace(/\(demo\)/g, '').replace(/[^a-z0-9]/g, '');
+export async function findVendor(store: Store, query: unknown): Promise<{ rec?: VendorRecord; matches: string[] }> {
+  const q = String(query ?? '').trim();
+  if (!q) return { matches: [] };
+  const exact = (await store.getVendor(q)) ?? (await store.getVendor(q.toUpperCase()));
+  if (exact) return { rec: exact, matches: [`${exact.vendor.name} [${exact.vendor.id}]`] };
+  const words = squash(q.replace(/^v-/i, ''));
+  if (words.length < 3) return { matches: [] };
+  const hits = (await store.listVendors()).filter((r) => squash(r.vendor.name).includes(words));
+  const matches = hits.map((r) => `${r.vendor.name} [${r.vendor.id}]`);
+  return hits.length === 1 ? { rec: hits[0], matches } : { matches };
 }

@@ -126,3 +126,39 @@ test('a second bank-detail change does not wipe the open one: logged, not applie
   assert.equal(repeat.ok, true);
   assert.equal((await s.getVendor('V-ACME'))!.pending?.verification.callback?.by, 'treasury-1');
 });
+
+async function demoStore() {
+  const s = new MemoryStore();
+  await setupDemo(s, NOW);
+  const r = await onChangeRequest(s, 'AP-101', cr('CR-1'), 'ap-clerk', NOW);
+  assert.equal(r.ok, true);
+  return s;
+}
+
+test('agents name the supplier as people do: ID, name or a made-up ID; account and amount may be left out (Rovo, 24-nov)', async () => {
+  const store = await demoStore();
+  // What Rovo sent on the dev site for "Can we pay Acme Supplies today?": a made-up ID, IBAN and amount.
+  const asSent = await canPayTool(store, { vendorId: 'V-ACME-SUPPLIES', iban: 'ES1234567890123456789012', amount: 1000 }, 'rovo', NOW);
+  assert.equal(asSent.decision, 'HOLD', 'Acme is on hold, whatever account is asked');
+  assert.match(asSent.text, /Acme Supplies/);
+  for (const vendorId of ['Acme Supplies', 'acme', 'V-ACME', 'v-acme', 'Acme Supplies S.L.']) {
+    assert.equal((await canPayTool(store, { vendorId }, 'rovo', NOW)).decision, 'HOLD', vendorId);
+  }
+  const blue = await canPayTool(store, { vendorId: 'Bluewave' }, 'rovo', NOW);
+  assert.equal(blue.decision, 'BLOCK', 'a payable supplier without an account is never PAY');
+  assert.match(blue.reasons[0], /No account was given.*ends in 0003/);
+  assert.equal((await canPayTool(store, { vendorId: 'xyz' }, 'rovo', NOW)).decision, 'BLOCK');
+  assert.equal((await canPayTool(store, { vendorId: '' }, 'rovo', NOW)).decision, 'BLOCK');
+  assert.equal((await explainHold(store, 'Acme Supplies')).found, true);
+  assert.equal((await explainHold(store, 'nobody')).found, false);
+});
+
+test('a name that fits several suppliers is never guessed between', async () => {
+  const store = await demoStore();
+  const a = (await store.getVendor('V-ACME'))!;
+  await store.putVendor({ ...a, vendor: { ...a.vendor, id: 'V-ACME2', name: 'Acme Supplies Portugal Lda' }, pending: undefined, history: [] });
+  const r = await canPayTool(store, { vendorId: 'Acme Supplies', iban: a.vendor.verifiedIban, amount: 10 }, 'rovo', NOW);
+  assert.equal(r.decision, 'BLOCK');
+  assert.match(r.reasons[0], /Several suppliers match.*V-ACME\].*V-ACME2\]/);
+  assert.equal((await canPayTool(store, { vendorId: 'V-ACME2', iban: a.vendor.verifiedIban, amount: 10 }, 'rovo', NOW)).decision, 'PAY');
+});

@@ -310,3 +310,23 @@ test('on a supplier imported from the ERP, the form\'s requester cannot verify t
   assert.equal(s.ok && s.status.state, 'ON_HOLD');
   assert.ok(s.ok && s.status.state === 'ON_HOLD' && s.status.violations.some((x) => /cannot be the requester/.test(x)));
 });
+
+test('the judges\' route in the README, step 8: these exact values put Luma on hold with 5 signs and 3 missing steps', async () => {
+  const { store, jira } = await demoSite();
+  const form = {
+    vendorId: 'V-LUMA', newIban: 'GB82 WEST 1234 5698 7654 32', senderEmail: 'accounts@lumaprint-billing.example',
+    message: 'Urgent: after an audit our bank account changed. Please pay the open invoice to the new account today.',
+    phoneInRequest: '+44 7700 900123', vopResult: 'no_match',
+  };
+  const r = await reportChange(store, jira, form as never, 'judge', NOW);
+  assert.ok(r.ok);
+  if (!r.ok) return;
+  assert.equal(r.supplier, 'Luma Print S.r.l. (demo)');
+  assert.equal(r.risk, 'elevated');
+  assert.equal(r.state, 'ON_HOLD');
+  assert.equal(r.signals.length, 5);
+  assert.equal(r.missing.length, 3);
+  // Step 6 before it: the sample SEPA file is 2 PAY, 2 HOLD, 1 BLOCK.
+  const { store: s2 } = await demoSite();
+  assert.deepEqual((await checkPaymentFile(s2, samplePaymentFile('pain.001'), 'judge')).summary, { PAY: 2, HOLD: 2, BLOCK: 1, ESCALATE: 0 });
+});
