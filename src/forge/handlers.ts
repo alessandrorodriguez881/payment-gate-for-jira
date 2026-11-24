@@ -8,7 +8,7 @@ import {
 import { maskIban, normalizeIban } from '../core/iban';
 import { CHANGE_REQUESTS, PAYMENTS, VENDORS } from '../core/demo-data';
 import { planImport } from '../core/supplier-import';
-import { matchSuppliers, parsePaymentFile } from '../core/payment-file';
+import { matchSuppliers, parseAmount, parsePaymentFile } from '../core/payment-file';
 import { policyLink } from '../core/policy-text';
 import { MandateBusy, type PendingChange, type Store, type VendorRecord } from './store';
 
@@ -100,16 +100,21 @@ export async function canPayTool(
 ): Promise<PayDecision & { text: string }> {
   const day = now.slice(0, 10);
   const found = await findVendor(store, input.vendorId);
-  if (!found.rec && found.matches.length > 1) {
-    const d: PayDecision = { decision: 'BLOCK', reasons: [`Several suppliers match "${String(input.vendorId)}": ${found.matches.join(', ')}. Ask again with the supplier ID.`], rule: `${DEFAULT_POLICY.id} §1.1`, account: maskIban(String(input.iban ?? '')) };
-    return { ...d, text: `BLOCK. ${d.reasons[0]}` };
+  if (!found.rec) {
+    const asked = clip(input.vendorId);
+    const reason = found.matches.length > 1
+      ? `Several suppliers match "${asked}": ${found.matches.slice(0, 5).join(', ')}. Ask again with the supplier ID.`
+      : `No supplier in the supplier master clearly matches "${asked}". Ask again with the supplier ID (for example V-ACME) or its full name.`;
+    const d: PayDecision = { decision: 'BLOCK', reasons: [reason], rule: `${DEFAULT_POLICY.id} §1.1`, account: maskIban(typeof input.iban === 'string' ? input.iban : '') };
+    return { ...d, text: `BLOCK. ${reason}` };
   }
+  const amount = agentAmount(input.amount);
   // Read the day's total, decide and add, with no other mandate check in between.
   const decide = async (): Promise<PayDecision> => {
     const rec = found.rec ? await store.getVendor(found.rec.vendor.id) : undefined;
     const caller: Caller = { type: 'agent', id: agentId, mandateLimit: await store.getMandate(agentId), usedToday: await store.getMandateUsed(agentId, day) };
-    const d = canPay(rec ? toState(rec) : undefined, input.iban ?? '', Number(input.amount), caller, DEFAULT_POLICY);
-    if (d.decision === 'PAY') await store.addMandateUsed(agentId, day, Number(input.amount));
+    const d = canPay(rec ? toState(rec) : undefined, accountText(input.iban), amount, caller, DEFAULT_POLICY);
+    if (d.decision === 'PAY') await store.addMandateUsed(agentId, day, amount);
     return d;
   };
   let d: PayDecision;
@@ -121,14 +126,21 @@ export async function canPayTool(
   }
   const rec = found.rec;
   const policyUrl = policyLink(await store.getPolicyPage(), d.rule);
-  const text = `${d.decision} for ${rec?.vendor.name ?? input.vendorId} (${d.account}). ${d.reasons.join(' ')} Policy: ${d.rule}${policyUrl ? ` (${policyUrl})` : ''}.`;
+  const text = `${d.decision} for ${rec?.vendor.name ?? clip(input.vendorId)} (${d.account}). ${d.reasons.join(' ')} Policy: ${d.rule}${policyUrl ? ` (${policyUrl})` : ''}.`;
   return { ...d, ...(policyUrl ? { policyUrl } : {}), text };
 }
 
 /** Rovo action and rovo:mcp tool "explain-hold": the facts Rovo explains in words. */
 export async function explainHold(store: Store, vendorId: string) {
   const { rec, matches } = await findVendor(store, vendorId);
-  if (!rec) return { found: false as const, ...(matches.length > 1 ? { message: `Several suppliers match: ${matches.join(', ')}. Ask again with the supplier ID.` } : {}) };
+  if (!rec) {
+    return {
+      found: false as const,
+      message: matches.length > 1
+        ? `Several suppliers match: ${matches.slice(0, 5).join(', ')}. Ask again with the supplier ID.`
+        : `No supplier in the supplier master clearly matches "${clip(vendorId)}". Ask again with the supplier ID or its full name.`,
+    };
+  }
   const p = rec.pending;
   const page = await store.getPolicyPage();
   return {
@@ -252,19 +264,41 @@ export async function importSuppliers(store: Store, csv: string, by: string, now
 }
 
 /**
- * Agents pass the supplier as the person named it: its ID ("V-ACME"), its name ("Acme Supplies") or
- * an ID made up from the name ("V-ACME-SUPPLIES", seen from Rovo on 24-nov). The exact ID wins; else a
- * single supplier whose name contains the words. Several matches are never guessed between.
+ * Agents pass the supplier as the person named it: its ID ("V-ACME", "v_acme"), its name ("Acme
+ * Supplies Ltd") or an ID made up from the name ("V-ACME-SUPPLIES", seen from Rovo on 24-nov).
+ * 1. The exact ID wins.
+ * 2. Else an exact full name, then any supplier whose ID matches when punctuation and case are ignored,
+ *    or whose name has every word asked as a whole word. Legal forms ("Ltd", "GmbH", "S.r.l.") and
+ *    one-letter words are not words here, so "ltd" or "sup" match nobody (fresh-eyes review, 24-nov).
+ * 3. Several candidates are never guessed between.
  */
-const squash = (s: string) => s.toLowerCase().replace(/\(demo\)/g, '').replace(/[^a-z0-9]/g, '');
+const LEGAL = new Set(['ltd', 'limited', 'gmbh', 'sl', 'slu', 'sa', 'srl', 'spa', 'sas', 'sarl', 'bv', 'nv', 'ag', 'kg', 'oy', 'ab', 'as',
+  'lda', 'ltda', 'sro', 'aps', 'asa', 'oyj', 'inc', 'llc', 'plc', 'co', 'corp', 'company', 'demo', 'the', 'and', 'of', 'de', 'la', 'le']);
+const fold = (s: string) => s.normalize('NFKD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+const words = (s: string) => fold(s).replace(/\b([a-z])\.(?=[a-z]\.)/g, '$1').split(/[^a-z0-9]+/).filter((w) => w.length > 1 && !LEGAL.has(w));
+const idKey = (s: string) => fold(s).replace(/[^a-z0-9]/g, '');
 export async function findVendor(store: Store, query: unknown): Promise<{ rec?: VendorRecord; matches: string[] }> {
-  const q = String(query ?? '').trim();
-  if (!q) return { matches: [] };
-  const exact = (await store.getVendor(q)) ?? (await store.getVendor(q.toUpperCase()));
-  if (exact) return { rec: exact, matches: [`${exact.vendor.name} [${exact.vendor.id}]`] };
-  const words = squash(q.replace(/^v-/i, ''));
-  if (words.length < 3) return { matches: [] };
-  const hits = (await store.listVendors()).filter((r) => squash(r.vendor.name).includes(words));
-  const matches = hits.map((r) => `${r.vendor.name} [${r.vendor.id}]`);
-  return hits.length === 1 ? { rec: hits[0], matches } : { matches };
+  const q = typeof query === 'string' ? query.trim() : typeof query === 'number' ? String(query) : '';
+  if (!q || q.length > 200) return { matches: [] };
+  const exact = q.length <= 64 ? await store.getVendor(q) : undefined;
+  if (exact) return { rec: exact, matches: [label(exact)] };
+  const all = await store.listVendors();
+  const asked = words(q);
+  const same = (a: string[], b: string[]) => a.length > 0 && a.length === b.length && a.every((w, i) => w === b[i]);
+  const exactName = all.filter((r) => same(words(r.vendor.name), asked));
+  const byId = all.filter((r) => idKey(r.vendor.id) === idKey(q));
+  const pick = (hits: VendorRecord[]) => {
+    const unique = [...new Map(hits.map((r) => [r.vendor.id, r])).values()];
+    return unique.length === 1 ? { rec: unique[0], matches: [label(unique[0])] } : { matches: unique.map(label) };
+  };
+  if (exactName.length && byId.every((r) => exactName.includes(r))) return pick(exactName);
+  // A made-up ID ("V-ACME-SUPPLIES"): its first word is the "V" of the ID scheme, which words() drops.
+  const byWords = asked.length ? all.filter((r) => { const name = new Set(words(r.vendor.name)); return asked.every((w) => name.has(w)); }) : [];
+  return pick([...byId, ...exactName, ...byWords]);
 }
+const label = (r: VendorRecord) => `${r.vendor.name} [${r.vendor.id}]`;
+const clip = (x: unknown) => { const s = typeof x === 'string' ? x.trim() : typeof x === 'number' ? String(x) : ''; return s.length > 60 ? `${s.slice(0, 60)}…` : s; };
+/** An account sent as text or as a number; anything else counts as no account. */
+const accountText = (x: unknown) => (typeof x === 'string' ? x : typeof x === 'number' && Number.isFinite(x) ? String(x) : '');
+/** Amounts from agents: a finite number, or text read like a payment file's amount ("12,900.50"); never true, "0x10" or [5]. */
+const agentAmount = (x: unknown) => (typeof x === 'number' ? x : typeof x === 'string' ? (parseAmount(x) ?? Number.NaN) : Number.NaN);

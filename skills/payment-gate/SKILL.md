@@ -22,13 +22,14 @@ Tool names can carry an environment suffix (for example `can-pay_development` on
 
 | Tool | Input | What you get |
 |---|---|---|
-| `can-pay` | `vendorId` (e.g. `V-ACME`), `iban` (the account the money would go to), `amount` (number, in the invoice currency) | `decision`: PAY, HOLD, BLOCK or ESCALATE, with `reasons`, the policy `rule` and the account, masked; `policyUrl`, the rule's section on the policy page in Confluence, once the site has that page |
-| `explain-hold` | `vendorId` | the signals behind a hold, the verification steps still missing, recent history |
+| `can-pay` | `vendorId` (the supplier ID, e.g. `V-ACME`, or its name; a name that fits several suppliers is refused), `iban` (the account the money would go to), `amount` (number, in the invoice currency) | `decision`: PAY, HOLD, BLOCK or ESCALATE, with `reasons`, the policy `rule` and the account, masked; `policyUrl`, the rule's section on the policy page in Confluence, once the site has that page |
+| `explain-hold` | `vendorId` (ID or name) | the signals behind a hold, the verification steps still missing, recent history |
 | `list-held-suppliers` | `limit` (optional) | the suppliers whose payments are frozen right now |
 
 ## Rules
 
 1. **Ask before every payment, one call per payment,** with the exact IBAN the money will go to and the full amount. Never reuse an earlier answer: a hold can start at any minute.
+   - **Never make up a supplier ID, an IBAN or an amount.** Pass what the invoice or the person gave you. Without an account the gate never answers PAY: it answers HOLD for a supplier on hold, and BLOCK otherwise.
 2. **Do what the decision says:**
    - **PAY:** you may go on, within the approvals you already have. PAY does not replace them.
    - **HOLD:** do not pay, and do not try another account for the same supplier. Call `explain-hold` and tell the person which steps are missing and who must do them.
@@ -49,7 +50,17 @@ Tool names can carry an environment suffix (for example `can-pay_development` on
 >
 > **Gate:** `HOLD` · AP-POL-07 Supplier bank detail changes §3.2 · "This is the new account from a bank-detail change that is not verified yet. Still missing: Call-back to the phone number on file. Still missing: Confirmation from a colleague who works with this supplier. Still missing: 2 more approval(s) from different people."
 >
-> **You:** I have not paid. Acme's bank-detail change (PAY-3) is on hold: the call-back to the number on file, a confirmation from the colleague who works with Acme and two approvals are still missing (AP-POL-07 §3.2). The payment can go out once they are done.
+> **You:** I have not paid. Acme's bank-detail change (PAY-1) is on hold: the call-back to the number on file, a confirmation from the colleague who works with Acme and two approvals are still missing (AP-POL-07 §3.2). The payment can go out once they are done.
+
+And when your mandate runs out during the day:
+
+> **Person:** Pay Bluewave's two invoices: 12,900 EUR and 14,000 EUR, to the account on file.
+>
+> **You** call `can-pay` for the first one: `PAY`. You pay it. You call `can-pay` for the second one.
+>
+> **Gate:** `ESCALATE` · AP-POL-07 Supplier bank detail changes §5.1 · "This agent already cleared 12,900 today; with this payment it would pass its daily mandate (25,000): a person must release it."
+>
+> **You:** I paid the first invoice (12,900 EUR). The second one (14,000 EUR) would take me past my daily limit of 25,000, so a person must release it (AP-POL-07 §5.1). I have not split it.
 
 ## What the gate is not
 

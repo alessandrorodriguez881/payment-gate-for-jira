@@ -13,8 +13,11 @@ export type IbanCheck =
   | { ok: true; iban: string; country: string }
   | { ok: false; iban: string; country: string | null; reason: 'format' | 'unknown_country' | 'length' | 'checksum' };
 
+// Spaces, dashes, dots and invisible characters are separators, so "LT12.9999…" or a zero-width
+// space never hides a rejected account (fresh-eyes review, 24-nov). Other symbols stay, so a malformed
+// account is still reported as malformed.
 export function normalizeIban(raw: string): string {
-  return raw.replace(/[\s-]/g, '').toUpperCase();
+  return raw.replace(/[\s\-.\u200B-\u200D\u2060\uFEFF]/g, '').toUpperCase();
 }
 
 function mod97(digits: string): number {

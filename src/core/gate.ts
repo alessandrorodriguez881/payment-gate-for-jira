@@ -213,7 +213,7 @@ export function canPay(
   state: VendorState | undefined, ibanIn: string, amount: number, caller: Caller, policy: Policy = DEFAULT_POLICY,
 ): PayDecision {
   // An AI agent may leave the account out (24-nov): answer, never crash, and never assume the account on file.
-  const iban = typeof ibanIn === 'string' ? ibanIn : '';
+  const iban = typeof ibanIn === 'string' ? ibanIn : typeof ibanIn === 'number' ? String(ibanIn) : '';
   const account = maskIban(iban);
   if (!state) return { decision: 'BLOCK', reasons: ['Unknown supplier: not in the supplier master.'], rule: `${policy.id} §1.1`, account };
   const target = normalizeIban(iban);
@@ -235,9 +235,9 @@ export function canPay(
   }
   // A held supplier answers HOLD above even without an amount or account ("Can we pay Acme today?").
   // Otherwise no account, or a missing, negative or non-numeric amount ("30000 EUR" read as NaN), never comes back as PAY.
+  // It does not say which account is on file either: anyone who can ask would learn part of it.
   if (!target) {
-    const onFile = maskIban(p && p.status.state === 'VERIFIED' ? p.request.newIban : state.vendor.verifiedIban);
-    return { decision: 'BLOCK', reasons: [`No account was given: the gate only clears a payment to a named account, and it never assumes the one on file (the verified account ends in ${onFile.slice(-4)}).`], rule: `${policy.id} §1.2`, account };
+    return { decision: 'BLOCK', reasons: ['No account was given: the gate only clears a payment to a named account, and it never assumes the one on file.'], rule: `${policy.id} §1.2`, account };
   }
   if (typeof amount !== 'number' || !Number.isFinite(amount) || amount <= 0) {
     return { decision: 'BLOCK', reasons: ['The amount must be a number greater than zero.'], rule: `${policy.id} §1.1`, account };

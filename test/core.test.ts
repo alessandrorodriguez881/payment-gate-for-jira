@@ -187,8 +187,7 @@ test('a payer that leaves the account or the amount out gets an answer, not an e
     const d = canPay(st, missing as unknown as string, 12_900, agent);
     assert.equal(d.decision, 'BLOCK', 'never PAY without a named account');
     assert.match(d.reasons[0], /No account was given/);
-    assert.match(d.reasons[0], /ends in 0003/, 'it says which verified account, masked');
-    assert.ok(!d.reasons[0].includes(vendor('V-BLUE').verifiedIban));
+    assert.ok(!/0003|ends in/.test(d.reasons[0]), 'it does not give away any part of the account on file');
   }
   assert.equal(canPay(st, vendor('V-BLUE').verifiedIban, 12_900, agent).decision, 'PAY');
   assert.equal(canPay(st, vendor('V-BLUE').verifiedIban, Number.NaN, agent).decision, 'BLOCK');
@@ -197,4 +196,21 @@ test('a payer that leaves the account or the amount out gets an answer, not an e
   for (const [iban, amount] of [[undefined, Number.NaN], ['', 0], [vendor('V-ACME').verifiedIban, Number.NaN]] as const) {
     assert.equal(canPay(held, iban as unknown as string, amount, agent).decision, 'HOLD');
   }
+});
+
+test('separators never hide a rejected account; an account sent as a number is still an account (24-nov)', () => {
+  const st = heldState('CR-1');
+  const fraud = caseOf('CR-1').req.newIban;
+  st.rejectedIbans = [fraud];
+  const agent: Caller = { type: 'agent', id: 'rovo', mandateLimit: 25_000 };
+  const spaced = fraud.replace(/(.{4})/g, '$1 ');
+  for (const v of [fraud, fraud.toLowerCase(), spaced, fraud.replace(/(.{4})/g, '$1.'), fraud.slice(0, 6) + '\u200B' + fraud.slice(6)]) {
+    const d = canPay(st, v, Number.NaN, agent);
+    assert.equal(d.decision, 'BLOCK', JSON.stringify(v));
+    assert.match(d.rule, /§4\.2/);
+  }
+  const blue: VendorState = { vendor: vendor('V-BLUE'), rejectedIbans: [] };
+  const n = canPay(blue, 12345678 as unknown as string, 100, agent);
+  assert.equal(n.decision, 'BLOCK');
+  assert.match(n.reasons[0], /not the verified account/, 'a number is an account that does not match, not "no account"');
 });

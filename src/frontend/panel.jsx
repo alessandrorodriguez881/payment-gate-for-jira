@@ -114,7 +114,7 @@ function RunView({ view }) {
 // The Rovo agent explains the same decision in words (it calls the same can-pay action). Only where Rovo is on.
 const AskRovo = ({ prompt }) => {
   const [on, setOn] = useState(false);
-  useEffect(() => { rovo.isEnabled().then((x) => setOn(x === true)).catch(() => setOn(false)); }, []);
+  useEffect(() => { Promise.resolve().then(() => rovo.isEnabled()).then((x) => setOn(x === true)).catch(() => setOn(false)); }, []);
   if (!on) return null;
   const ask = () => rovo.open({ type: 'forge', agentName: 'Payment Gate', agentKey: 'payment-gate-agent', prompt }).catch(() => setOn(false));
   return <Box><Button appearance="subtle" onClick={ask}>Ask the Payment Gate agent in Rovo</Button></Box>;

@@ -42,7 +42,7 @@ Node.js 24 or later (`npm install` only adds the Forge SDK; the rules and their 
 npm test
 npm run bench
 ```
-`npm test` runs 83 tests:
+`npm test` runs 88 tests:
 - `test/core.test.ts`: the rules, with planted cases;
 - `test/handlers.test.ts`: the demo story end to end, with an in-memory store;
 - `test/panel.test.ts`: what the issue panel shows each person. It only offers the steps the gate would accept from that person;
@@ -51,6 +51,7 @@ npm run bench
 - `test/import.test.ts`: the supplier import from an ERP CSV. A re-import can never swap a supplier's bank account, call-back phone or email domains;
 - `test/inputs.test.ts`: the "Report a bank-detail change" form (the person who sends it is the requester, even though the app creates the issue) and the payment file (CSV or SEPA pain.001) checked line by line and turned into a payment run;
 - `test/fresh-eyes.test.ts`: the ways a fresh-eyes review (21-nov) found to fool the gate, each now refused: a decoy account hidden in a SEPA file, an import that would make a held or rejected fraud account payable, an elevated change on an imported supplier that could never be finished, and buttons on a second request that would always fail.
+- `test/skill.test.ts`: the answers quoted in the skill for other AI agents are the gate's own words, so the skill never teaches an answer the gate does not give.
 
 `npm run bench` prints the bench table for three seeds. GitHub Actions runs the tests on every push (the badge at the top).
 
@@ -79,7 +80,7 @@ npm run bench
 ### Where each number comes from
 | Number | Where it comes from | Check it yourself |
 |---|---|---|
-| 83 tests | `test/*.test.ts` | `npm test` |
+| 88 tests | `test/*.test.ts` | `npm test` |
 | 640 bench cases (200 invented suppliers, 400 legit changes, 4 fraud types × 60) | `src/bench/generate.ts` | `npm run bench` |
 | 97-100 % of look-alike and free-mail frauds get the extra steps (T1, T2, T4, three seeds) | [BENCH.md](BENCH.md) | `npm run bench` |
 | 1.8-4.5 % of legit changes get the extra steps | [BENCH.md](BENCH.md) | `npm run bench` |
@@ -100,7 +101,7 @@ npm run bench
 - **Full accounts stay out of Jira, except for a moment:** since 23-nov a request and a run's lines live in the app's storage, and the Jira issue keeps only a reference and the masked account. The workflow validator checks the lines the app stored, so editing or deleting the issue's data through the REST API changes nothing, and a reference copied onto another issue (a clone) is refused there. An integration can still create an issue with the full data: the trigger moves it to the app and masks the issue within seconds, and until then it can be read. Payment runs made before 23-nov are not released until they are made again from the file.
 - **Confluence is optional and asks for three more permissions:** reading spaces, reading pages and writing pages. The app must also be installed in Confluence on the same site; it writes only its own policy page.
 - **Admin-only actions are checked as the person:** importing suppliers and "Set up demo" (which also resets the agents' daily totals) run only for a Jira admin; anyone else is told to ask one. The app checks it on the server, as the person who pressed the button, because Jira does not let a Forge app ask about someone else. If Forge has not yet been allowed to act for that person, it asks them once to "Allow access" (on the developer's site it did not ask). Only the admin path was tried on the site, with one account; the refusal is covered by the tests.
-- **The Rovo agent is a language model:** on 24-nov, before a fix, it made up a supplier ID, an account and an amount when the person gave none. Now the actions take the supplier by ID or by name, the account and the amount only when the person gave them, and the gate never clears a payment without a named account (it answers HOLD for a supplier on hold, BLOCK otherwise). Its words can still be wrong; the decision is always the gate's.
+- **The Rovo agent is a language model:** on 24-nov, before a fix, it made up a supplier ID, an account and an amount when the person gave none. Now the actions take the supplier by ID or by name (whole words only: a fragment such as "ltd" matches nobody, and several matches are never guessed between), the account and the amount only when the person gave them, and the gate never clears a payment without a named account (it answers HOLD for a supplier on hold, BLOCK otherwise). Its words can still be wrong; the decision is always the gate's.
 - **No currency conversion:** amounts are compared as plain numbers, so the agent's mandate assumes one currency (EUR in the demo).
 - **The extra friction is not counted:** in the bench, legit requests always come from a domain on file. A supplier writing from a new domain after a rebrand would get the extra steps.
 

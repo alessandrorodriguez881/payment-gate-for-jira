@@ -92,10 +92,11 @@ modules:
         behind a supplier hold.
       inputs:
         vendorId:
-          title: Supplier ID
+          title: Supplier ID or name
           type: string
           required: true
-          description: The supplier ID, for example V-ACME.
+          description: The supplier ID (for example V-ACME) or the supplier's name, as the
+            person gave it. Never make up an ID.
     - key: list-held-suppliers
       name: List suppliers on hold
       function: list-held-fn

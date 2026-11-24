@@ -146,7 +146,7 @@ test('agents name the supplier as people do: ID, name or a made-up ID; account a
   }
   const blue = await canPayTool(store, { vendorId: 'Bluewave' }, 'rovo', NOW);
   assert.equal(blue.decision, 'BLOCK', 'a payable supplier without an account is never PAY');
-  assert.match(blue.reasons[0], /No account was given.*ends in 0003/);
+  assert.match(blue.reasons[0], /No account was given/);
   assert.equal((await canPayTool(store, { vendorId: 'xyz' }, 'rovo', NOW)).decision, 'BLOCK');
   assert.equal((await canPayTool(store, { vendorId: '' }, 'rovo', NOW)).decision, 'BLOCK');
   assert.equal((await explainHold(store, 'Acme Supplies')).found, true);
@@ -157,8 +157,54 @@ test('a name that fits several suppliers is never guessed between', async () => 
   const store = await demoStore();
   const a = (await store.getVendor('V-ACME'))!;
   await store.putVendor({ ...a, vendor: { ...a.vendor, id: 'V-ACME2', name: 'Acme Supplies Portugal Lda' }, pending: undefined, history: [] });
-  const r = await canPayTool(store, { vendorId: 'Acme Supplies', iban: a.vendor.verifiedIban, amount: 10 }, 'rovo', NOW);
+  const r = await canPayTool(store, { vendorId: 'Acme', iban: a.vendor.verifiedIban, amount: 10 }, 'rovo', NOW);
   assert.equal(r.decision, 'BLOCK');
   assert.match(r.reasons[0], /Several suppliers match.*V-ACME\].*V-ACME2\]/);
+  // The exact full name (legal form aside) is not ambiguous: it is Acme, which is on hold.
+  assert.equal((await canPayTool(store, { vendorId: 'Acme Supplies', iban: a.vendor.verifiedIban, amount: 10 }, 'rovo', NOW)).decision, 'HOLD');
   assert.equal((await canPayTool(store, { vendorId: 'V-ACME2', iban: a.vendor.verifiedIban, amount: 10 }, 'rovo', NOW)).decision, 'PAY');
+});
+
+test('fresh-eyes review (24-nov): short or generic words match nobody, close names find the right supplier, an ID-like code never wins silently', async () => {
+  const store = await demoStore();
+  for (const q of ['ltd', 'gmbh', 'sup', 'ice', 'nor', 'log', 'demo', 'S.r.l.']) {
+    const d = await canPayTool(store, { vendorId: q }, 'rovo', NOW);
+    assert.equal(d.decision, 'BLOCK', q);
+    assert.match(d.reasons[0], /No supplier in the supplier master clearly matches/, q);
+    const why = await explainHold(store, q);
+    assert.equal(why.found, false, q);
+  }
+  // Acme is on hold: asked in any of these ways, the answer is HOLD.
+  for (const q of ['Acme Supplies Ltd', 'V_ACME', 'VACME', 'V\u2010ACME', 'acme supplies s.l.', 'Acmé Supplies']) {
+    assert.equal((await canPayTool(store, { vendorId: q }, 'rovo', NOW)).decision, 'HOLD', q);
+  }
+  assert.equal((await canPayTool(store, { vendorId: 'Nordlicht GmbH', iban: nord.verifiedIban, amount: 10 }, 'rovo', NOW)).decision, 'PAY');
+  // An imported supplier whose short ID is another supplier's name: "Luma" is ambiguous, never a silent pick.
+  const luma = (await store.getVendor('V-LUMA'))!;
+  await store.putVendor({ ...luma, vendor: { ...luma.vendor, id: 'LUMA', name: 'Nord Holding' }, pending: undefined, history: [] });
+  const amb = await canPayTool(store, { vendorId: 'Luma' }, 'rovo', NOW);
+  assert.equal(amb.decision, 'BLOCK');
+  assert.match(amb.reasons[0], /Several suppliers match/);
+  assert.equal((await explainHold(store, 'Luma')).found, false);
+  // The exact ID still wins, and an exact full name beats a longer name that contains it.
+  assert.equal((await canPayTool(store, { vendorId: 'LUMA', iban: luma.vendor.verifiedIban, amount: 10 }, 'rovo', NOW)).decision, 'PAY');
+  const blue = (await store.getVendor('V-BLUE'))!;
+  await store.putVendor({ ...blue, vendor: { ...blue.vendor, id: 'V-BLUE-IE', name: 'Bluewave Cloud Ltd Ireland Branch' }, pending: undefined, history: [] });
+  assert.equal((await canPayTool(store, { vendorId: 'Bluewave Cloud Ltd (demo)', iban: blue.vendor.verifiedIban, amount: 10 }, 'rovo', NOW)).decision, 'PAY');
+  // Nothing huge is echoed back.
+  const long = await canPayTool(store, { vendorId: 'x'.repeat(200_000) }, 'rovo', NOW);
+  assert.ok(long.text.length < 400);
+});
+
+test('fresh-eyes review (24-nov): the daily mandate counts across name and ID lookups, and odd amounts are never PAY', async () => {
+  const store = await demoStore();
+  const blue = VENDORS.find((v) => v.id === 'V-BLUE')!;
+  assert.equal((await canPayTool(store, { vendorId: 'Bluewave', iban: blue.verifiedIban, amount: 20_000 }, 'agent-x', NOW)).decision, 'PAY');
+  assert.equal((await canPayTool(store, { vendorId: 'V-BLUE', iban: blue.verifiedIban, amount: 10_000 }, 'agent-x', NOW)).decision, 'ESCALATE');
+  for (const amount of [true, '0x10', [5], '1e3', '1.250', null, {}] as unknown[]) {
+    const d = await canPayTool(store, { vendorId: 'V-BLUE', iban: blue.verifiedIban, amount: amount as number }, 'agent-y', NOW);
+    assert.equal(d.decision, 'BLOCK', JSON.stringify(amount));
+  }
+  assert.equal((await canPayTool(store, { vendorId: 'V-BLUE', iban: blue.verifiedIban, amount: '12,900.50' as unknown as number }, 'agent-y', NOW)).decision, 'PAY');
+  assert.equal(await store.getMandateUsed('agent-y', NOW.slice(0, 10)), 12_900.5, 'only the cleared payment was counted');
 });
