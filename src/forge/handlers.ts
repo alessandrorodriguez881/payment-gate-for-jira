@@ -126,7 +126,7 @@ export async function canPayTool(
   }
   const rec = found.rec;
   const policyUrl = policyLink(await store.getPolicyPage(), d.rule);
-  const text = `${d.decision} for ${rec?.vendor.name ?? clip(input.vendorId)} (${d.account}). ${d.reasons.join(' ')} Policy: ${d.rule}${policyUrl ? ` (${policyUrl})` : ''}.`;
+  const text = `${d.decision} for ${rec?.vendor.name ?? clip(input.vendorId)}${d.account ? ` (${d.account})` : ''}. ${d.reasons.join(' ')} Policy: ${d.rule}${policyUrl ? ` (${policyUrl})` : ''}.`;
   return { ...d, ...(policyUrl ? { policyUrl } : {}), text };
 }
 

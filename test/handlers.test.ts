@@ -147,6 +147,7 @@ test('agents name the supplier as people do: ID, name or a made-up ID; account a
   const blue = await canPayTool(store, { vendorId: 'Bluewave' }, 'rovo', NOW);
   assert.equal(blue.decision, 'BLOCK', 'a payable supplier without an account is never PAY');
   assert.match(blue.reasons[0], /No account was given/);
+  assert.ok(!blue.text.includes('()'), 'no empty brackets when no account was given');
   assert.equal((await canPayTool(store, { vendorId: 'xyz' }, 'rovo', NOW)).decision, 'BLOCK');
   assert.equal((await canPayTool(store, { vendorId: '' }, 'rovo', NOW)).decision, 'BLOCK');
   assert.equal((await explainHold(store, 'Acme Supplies')).found, true);
