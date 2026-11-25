@@ -5,7 +5,8 @@ import assert from 'node:assert/strict';
 import { makeIban } from '../src/core/iban.ts';
 import { parseCsv, planImport } from '../src/core/supplier-import.ts';
 import { MemoryStore } from '../src/forge/store.ts';
-import { canPayTool, importSuppliers, setupDemo } from '../src/forge/handlers.ts';
+import { canPayTool, importSuppliers, onChangeRequest, setupDemo } from '../src/forge/handlers.ts';
+import { sampleSupplierCsv } from '../src/forge/site.ts';
 import { VENDORS } from '../src/core/demo-data.ts';
 
 const NOW = '2026-12-07T09:00:00Z';
@@ -73,4 +74,25 @@ test('a re-import with the same data changes nothing; a new name is the only fie
   assert.deepEqual(r.renamed, ['V-ACME']);
   assert.deepEqual(r.needsVerifiedChange, []);
   assert.equal((await store.getVendor('V-ACME'))!.vendor.name, 'Acme Supplies Group S.L. (demo)');
+});
+
+test('the Import tab\'s example creates a new supplier that a judge can try the whole gate on', async () => {
+  const s = new MemoryStore();
+  await setupDemo(s, NOW);
+  const r = await importSuppliers(s, sampleSupplierCsv(), 'judge', NOW);
+  assert.deepEqual(r.created, ['V-KITE']);
+  assert.deepEqual(r.rejected, []);
+  const kite = (await s.getVendor('V-KITE'))!;
+  assert.equal(kite.vendor.country, 'NL');
+  assert.deepEqual(kite.vendor.domains, ['kitefreight.example']);
+  const pay = await canPayTool(s, { vendorId: 'Kite Freight', iban: kite.vendor.verifiedIban, amount: 4_000 }, 'judge-agent', NOW);
+  assert.equal(pay.decision, 'PAY', 'found by name, its verified account, inside the mandate');
+  const change = await onChangeRequest(s, 'PAY-99', {
+    id: 'CR-KITE', vendorId: 'V-KITE', newIban: makeIban('GB', 'WEST' + '12345698765432'),
+    senderEmail: 'accounts@kitefreight-billing.example', receivedAt: NOW,
+    message: 'Urgent: our bank changed after an audit, pay today.', phoneInRequest: '+44 7700 900123', vopResult: 'no_match',
+  }, 'judge', NOW);
+  assert.ok(change.ok);
+  const held = await canPayTool(s, { vendorId: 'V-KITE', iban: kite.vendor.verifiedIban, amount: 4_000 }, 'judge-agent', NOW);
+  assert.equal(held.decision, 'HOLD', 'a change for the judge\'s own supplier holds it like the demo ones');
 });

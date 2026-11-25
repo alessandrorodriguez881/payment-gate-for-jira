@@ -26,6 +26,8 @@ You need a Jira Cloud site with at least one project (any project; if there is n
 | 7 | **Create the payment run in Jira**, open the new issue and move it to **Done**. | With the validator added (below), Jira refuses and names each supplier that is not payable. |
 | 8 | Tab **Report a bank-detail change**. Supplier **Luma Print S.r.l. (demo)**; new IBAN `GB82 WEST 1234 5698 7654 32`; sent from `accounts@lumaprint-billing.example`; text `Urgent: after an audit our bank account changed. Please pay the open invoice to the new account today.`; phone `+44 7700 900123`; Verification of Payee **No match**. Then **Log the request and hold the supplier**. | "Luma Print S.r.l. (demo) is ON HOLD (elevated)", a new Jira issue, 5 warning signs and 3 missing steps. You sent it, so the panel will not let your own account call back or approve it. |
 
+**Optional, 1 minute: your own supplier, not the demo's.** Tab **Import suppliers** → **Load an example** (Kite Freight, an invented Dutch supplier; change any field you like) → **Import suppliers**. Then report a bank-detail change for it, or put its IBAN in a payment file: the gate treats it like any other supplier.
+
 **Optional, 2 minutes: let Jira stop the payment run.** Project settings → **Workflows** → **Edit workflow** → click the transition into **Done** → **Validate details** → **+** → **Payment gate check** → **Update workflow**.
 
 **Optional, 3 minutes: your own AI agent, through MCP.** As a site admin, in admin.atlassian.com: **Apps** → **Sites** → your site → **Connected apps** → **Payment Gate** → **View app details** → **Tools** → **Enable tools**. Then connect an MCP client, for example Claude Code:
@@ -42,13 +44,13 @@ Node.js 24 or later (`npm install` only adds the Forge SDK; the rules and their 
 npm test
 npm run bench
 ```
-`npm test` runs 88 tests:
+`npm test` runs 89 tests:
 - `test/core.test.ts`: the rules, with planted cases;
 - `test/handlers.test.ts`: the demo story end to end, with an in-memory store;
 - `test/panel.test.ts`: what the issue panel shows each person. It only offers the steps the gate would accept from that person;
 - `test/bench.test.ts`: a noise bench of 640 seeded cases, with thresholds written before the first run;
 - `test/site.test.ts`: "Set up demo", the trigger, the issue panel and the demo personas against a fake Jira. A step is recorded only if the panel offered it to that person;
-- `test/import.test.ts`: the supplier import from an ERP CSV. A re-import can never swap a supplier's bank account, call-back phone or email domains;
+- `test/import.test.ts`: the supplier import from an ERP CSV. A re-import can never swap a supplier's bank account, call-back phone or email domains. The import tab's example creates a supplier that the whole gate works on;
 - `test/inputs.test.ts`: the "Report a bank-detail change" form (the person who sends it is the requester, even though the app creates the issue) and the payment file (CSV or SEPA pain.001) checked line by line and turned into a payment run;
 - `test/fresh-eyes.test.ts`: the ways a fresh-eyes review (21-nov) found to fool the gate, each now refused: a decoy account hidden in a SEPA file, an import that would make a held or rejected fraud account payable, an elevated change on an imported supplier that could never be finished, and buttons on a second request that would always fail.
 - `test/skill.test.ts`: the answers quoted in the skill for other AI agents are the gate's own words, so the skill never teaches an answer the gate does not give.
@@ -80,7 +82,7 @@ npm run bench
 ### Where each number comes from
 | Number | Where it comes from | Check it yourself |
 |---|---|---|
-| 88 tests | `test/*.test.ts` | `npm test` |
+| 89 tests | `test/*.test.ts` | `npm test` |
 | 640 bench cases (200 invented suppliers, 400 legit changes, 4 fraud types × 60) | `src/bench/generate.ts` | `npm run bench` |
 | 97-100 % of look-alike and free-mail frauds get the extra steps (T1, T2, T4, three seeds) | [BENCH.md](BENCH.md) | `npm run bench` |
 | 1.8-4.5 % of legit changes get the extra steps | [BENCH.md](BENCH.md) | `npm run bench` |

@@ -9,7 +9,7 @@ import { publishPolicyPage } from './forge/policy-page';
 import { canPayTool, explainHold, importSuppliers, listHeld } from './forge/handlers';
 import { checkPaymentFile } from './forge/handlers';
 import { decodeUpload } from './core/payment-file';
-import { adminOnly, adminStatus, appIssue, issueView, onIssueCreatedFor, recordStepFor, reportChange, runFromFile, samplePaymentFile, setupSite, supplierChoices, takeIn, validateIssue } from './forge/site';
+import { adminOnly, adminStatus, appIssue, issueView, onIssueCreatedFor, recordStepFor, reportChange, runFromFile, samplePaymentFile, sampleSupplierCsv, setupSite, supplierChoices, takeIn, validateIssue } from './forge/site';
 import type { Step } from './forge/handlers';
 
 const store = new KvsStore();
@@ -70,6 +70,7 @@ resolver.define('reportChange', async ({ payload, context }: any) => reportChang
 resolver.define('checkPaymentFile', async ({ payload, context }: any) => checkPaymentFile(store, fileText(payload), accountOf(context)));
 resolver.define('runFromFile', async ({ payload, context }: any) => runFromFile(store, jira, fileText(payload), accountOf(context), now()));
 resolver.define('samplePaymentFile', async ({ payload }: any) => samplePaymentFile(payload?.format === 'csv' ? 'csv' : 'pain.001'));
+resolver.define('sampleSupplierCsv', async () => sampleSupplierCsv());
 export const resolverHandler = resolver.getDefinitions();
 
 
