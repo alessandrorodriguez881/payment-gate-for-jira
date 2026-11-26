@@ -174,7 +174,8 @@ const ImportSuppliers = ({ onDone, admin }) => {
   const [busy, setBusy] = useState(false);
   const [imported, setImported] = useState(undefined);
   const example = async () => {
-    setCsv(await invoke('sampleSupplierCsv'));
+    try { setCsv(await invoke('sampleSupplierCsv')); }
+    catch (e) { setImported({ error: String(e) }); return; }
     setCsvKey((k) => k + 1);
     setImported(undefined);
   };
@@ -187,8 +188,9 @@ const ImportSuppliers = ({ onDone, admin }) => {
   return (
     <Stack space="space.150">
       <Text>Columns: supplier id, name, country, email, iban, phone (SAP and Spanish header names work too). New suppliers are created. For a supplier you already have, only the name can change: a different bank account, phone or email domain is never applied from a file. It must go through a verified bank-detail change.</Text>
-      <Box><Button onClick={example}>Load an example</Button></Box>
-      <TextArea key={`csv-${csvKey}`} label="CSV" placeholder="id;name;country;email;iban;phone" defaultValue={csv} onChange={(e) => setCsv(e.target.value)} />
+      <Box><Button isDisabled={busy} onClick={example}>Load an example</Button></Box>
+      <Label labelFor="imp-csv">CSV</Label>
+      <TextArea id="imp-csv" key={`csv-${csvKey}`} placeholder="id;name;country;email;iban;phone" defaultValue={csv} onChange={(e) => setCsv(e.target.value)} />
       {admin === false && <AdminOnly what="import suppliers" />}
       <Box><Button isDisabled={busy || !csv.trim() || admin === false} onClick={runImport}>Import suppliers</Button></Box>
       {imported && (imported.error || imported.ok === false
@@ -196,7 +198,7 @@ const ImportSuppliers = ({ onDone, admin }) => {
         : <SectionMessage appearance={imported.needsVerifiedChange.length || imported.rejected.length ? 'warning' : 'success'} title={`Created ${imported.created.length}, renamed ${imported.renamed.length}, unchanged ${imported.unchanged}`}>
             {imported.needsVerifiedChange.map((n) => <Text key={n.id}>{n.id}: the file has a different {n.fields.join(', ')}. Not applied: report it as a bank-detail change instead.</Text>)}
             {imported.rejected.map((r) => <Text key={r.line}>Line {r.line}: {r.reason}</Text>)}
-            {imported.created.length > 0 && <Text>Now try the gate on it: report a bank-detail change for it, or put its IBAN in a payment file.</Text>}
+            {imported.created.length > 0 && <Text>Now try the gate on it. In a payment file (tab Check a payment file), its IBAN gets PAY. If you report a bank-detail change for it, it goes on hold at once and, as for a real supplier, other people must verify it: with one account it stays on hold, because the Demo personas only act on the five demo suppliers.</Text>}
           </SectionMessage>)}
     </Stack>
   );

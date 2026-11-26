@@ -76,7 +76,7 @@ test('a re-import with the same data changes nothing; a new name is the only fie
   assert.equal((await store.getVendor('V-ACME'))!.vendor.name, 'Acme Supplies Group S.L. (demo)');
 });
 
-test('the Import tab\'s example creates a new supplier that a judge can try the whole gate on', async () => {
+test('the Import tab\'s example creates a new supplier that the gate checks like any real one', async () => {
   const s = new MemoryStore();
   await setupDemo(s, NOW);
   const r = await importSuppliers(s, sampleSupplierCsv(), 'judge', NOW);

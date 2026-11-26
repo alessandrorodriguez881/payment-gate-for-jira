@@ -382,7 +382,6 @@ export async function runFromFile(store: Store, jira: JiraPort, text: string, ac
   return { ok: true as const, issueKey, summary: s };
 }
 
-/** A sample payment file built from the demo data, so a judge can try the check in one click. */
 // One more invented supplier for the "Import suppliers" tab, so a judge can try the gate on a supplier
 // they created themselves, not only on the demo's five (25-nov). Same conventions as the demo: a test
 // bank code (DEMO) and a 000 phone number.
@@ -393,6 +392,7 @@ export function sampleSupplierCsv(): string {
   ].join('\n');
 }
 
+/** A sample payment file built from the demo data, so a judge can try the check in one click. */
 export function samplePaymentFile(format: 'csv' | 'pain.001'): string {
   const v = (id: string) => VENDORS.find((x) => x.id === id)!;
   const name = (id: string) => v(id).name.replace(' (demo)', '');
