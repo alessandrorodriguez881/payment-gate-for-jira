@@ -1,7 +1,7 @@
 // Issue panel (UI Kit). It only renders what the resolver returns; every rule lives in the backend.
 import React, { useEffect, useState } from 'react';
 import ForgeReconciler, {
-  Box, Button, ButtonGroup, DynamicTable, Heading, Inline, Link, Lozenge, SectionMessage, Select, Spinner, Stack, Strong, Text, User, xcss,
+  Box, Button, DynamicTable, Heading, Inline, Link, Lozenge, SectionMessage, Select, Spinner, Stack, Strong, Text, User, xcss,
 } from '@forge/react';
 import { invoke, rovo } from '@forge/bridge';
 
@@ -71,13 +71,15 @@ function ChangeView({ view, onStep, busy, actingAs, setActingAs }) {
       )}
 
       {m.actions.length > 0 && (
-        <ButtonGroup label="Verification actions">
+        // One button per line: in a row (ButtonGroup) they could not wrap, and in the narrow issue
+        // sidebar the row made the whole panel wider than the sidebar, cutting every line (28-nov).
+        <Stack space="space.100" alignInline="start">
           {m.actions.map((a, i) => (
             <Button key={i} isDisabled={busy} appearance={/NOT|did not/.test(a.label) ? 'danger' : 'primary'} onClick={() => onStep(a.step)}>
               {a.label}
             </Button>
           ))}
-        </ButtonGroup>
+        </Stack>
       )}
 
       {m.history.length > 0 && (

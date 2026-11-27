@@ -50,6 +50,10 @@ export async function publishPolicyPage(store: Store, confluence: ConfluencePort
     await store.putPolicyPage(info);
     return { ok: true, url: page.url, created, space, linkedSections: Object.keys(anchors).length };
   } catch (e) {
+    // Installed in Jira only (the usual case for a judge): Confluence answers 403 "not installed".
+    if (/not installed/i.test(String(e instanceof Error ? e.message : e))) {
+      return { ok: false, message: 'The app is not installed in Confluence on this site (that part is optional). To get the policy page, install the app in Confluence too and press "Set up demo" again.' };
+    }
     return { ok: false, message: `Confluence policy page not written: ${short(e)}` };
   }
 }

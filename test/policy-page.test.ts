@@ -173,3 +173,16 @@ test('with the page, every answer links to its rule: agent, issue panel, payment
   assert.equal(run.result, false);
   assert.match(String(run.errorMessage), new RegExp(`Policy: ${page.url.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`));
 });
+
+test('installed in Jira only: Confluence says "not installed" and the demo says so in plain words, no raw error', async () => {
+  class JiraOnly extends FakeConfluence {
+    async listSpaces(): Promise<SpaceRef[]> { throw new Error('Confluence space list failed (403): {"code":403,"message":"The app is not installed on this instance"}'); }
+  }
+  const { setup } = await demoSite(new JiraOnly());
+  assert.ok(setup.ok);
+  if (!setup.ok) return;
+  assert.equal(setup.policy?.ok, false);
+  const msg = setup.policy && !setup.policy.ok ? setup.policy.message : '';
+  assert.match(msg, /not installed in Confluence/);
+  assert.ok(!/403|\{/.test(msg), msg);
+});
