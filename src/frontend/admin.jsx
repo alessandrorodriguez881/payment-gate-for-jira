@@ -235,7 +235,7 @@ const App = () => {
 
   return (
     <Stack space="space.200">
-      <Text>Every supplier payment, prepared by a person or by an AI agent, asks the same gate first. A bank-detail change puts the supplier on hold until the right, separate people verify it.</Text>
+      <Text>A bank-detail change puts the supplier on hold, with its warning signs, until the right, separate people verify it. Check every line of a payment file here before it goes to the bank. People and AI agents ask the same gate before they pay.</Text>
       <Tabs id="payment-gate-tabs">
         <TabList>
           <Tab>On hold</Tab>
