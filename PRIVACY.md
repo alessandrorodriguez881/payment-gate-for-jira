@@ -1,0 +1,54 @@
+# Payment Gate: privacy policy
+
+Last updated: 1 December 2026
+
+Payment Gate is a Forge app for Jira, published by <PUBLISHER_NAME> ("we"). It puts a supplier's payments on hold while a change of bank details is verified, and it blocks a payment run in Jira when one of its lines is not payable.
+
+## In short
+
+- The app runs only on Atlassian's Forge platform ("Runs on Atlassian"). It sends no data to any server outside Atlassian. It uses no cookies, no analytics and no tracking.
+- What the app stores stays in your site's app storage, which Atlassian hosts. We, the developer, cannot read it.
+- We do not sell or share data with anyone.
+
+## What the app reads and stores
+
+On your Atlassian site, the app:
+
+- **reads and writes Jira issues** in the projects where it is used. It creates issues when someone presses "Set up demo". It also replaces full bank account numbers in an issue with masked ones, so the full number stays only in the app's storage.
+- **keeps in its app storage** (Forge storage, hosted by Atlassian):
+  - for each supplier: the name, the email domains and phone number on file, the verified bank account and any pending change;
+  - the verification steps recorded on a change, with the Atlassian account ID of the person who recorded each step and the time;
+  - the scheduled payments and payment runs it checks;
+  - the daily limit set for each agent.
+- **writes one policy page in Confluence**, if the app is also installed in Confluence, when someone presses "Set up demo". It reads that page to link the rules.
+
+The data that "Set up demo" creates is invented: the companies, people, phone numbers and bank accounts are not real.
+
+## Rovo and MCP
+
+- **Rovo:** if your site uses Rovo, the Payment Gate agent answers questions in Rovo by calling the app's own actions. Rovo is an Atlassian service, provided under your agreement with Atlassian.
+- **MCP:** if a site admin turns on the app's tools for MCP clients (they are off by default), an AI client chosen by your organization can call the same actions through Atlassian's MCP server. It receives their answers, for example a supplier's name, the gate's decision and the reasons. What that client does with the answers is governed by your agreement with its provider.
+
+## Who can see the data
+
+- **People on your site** who can see the Jira issues and the app's panels.
+- **Not us.** The version of the app that customers install has no way for the developer to read your app storage.
+- **App logs:** the app writes short technical log lines: an issue key, the gate's result, or a short error message that can include a supplier's name. Atlassian's Forge platform may show these lines to the developer under Atlassian's own rules for app logs. We use them only to fix faults.
+
+## Where the data is kept, and for how long
+
+- **Where:** in Atlassian's cloud, as part of your site's Forge app storage, under Atlassian's security and data residency rules for Forge.
+- **How long:** until you delete it or uninstall the app. After the app is uninstalled, Atlassian deletes its storage for your site under its Forge rules.
+
+## Your choices
+
+- Site admins can uninstall the app at any time.
+- Personal data in the app belongs to your organization, which decides what to keep. That includes Atlassian account IDs and supplier contact details. For requests about it, contact your site admin. For questions about the app, contact us.
+
+## Contact
+
+<SUPPORT_CONTACT>
+
+## Changes
+
+If this policy changes, we update this page and its date.
