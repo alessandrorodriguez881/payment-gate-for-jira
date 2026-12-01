@@ -14,7 +14,7 @@ Payment Gate is a Forge app for Jira, published by <PUBLISHER_NAME> ("we"). It p
 
 On your Atlassian site, the app:
 
-- **reads and writes Jira issues** in the projects where it is used. It creates issues when someone presses "Set up demo". It also replaces full bank account numbers in an issue with masked ones, so the full number stays only in the app's storage.
+- **reads and writes Jira issues** in the projects where it is used. It creates issues when someone reports a bank-detail change in the app, turns a checked payment file into a payment run, or presses "Set up demo". The data it keeps on an issue (issue properties) carries masked bank accounts only: when a full account number arrives there, the app moves it to its storage and leaves the masked one.
 - **keeps in its app storage** (Forge storage, hosted by Atlassian):
   - for each supplier: the name, the email domains and phone number on file, the verified bank account and any pending change;
   - the verification steps recorded on a change, with the Atlassian account ID of the person who recorded each step and the time;
