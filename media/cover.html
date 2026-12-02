@@ -1,0 +1,36 @@
+<!doctype html>
+<!-- Devpost cover, 1500 x 1000 (3:2). Rendered with Edge headless (media/render.py). -->
+<html><head><meta charset="utf-8"><style>
+html, body { margin: 0; padding: 0; width: 1500px; height: 1000px; overflow: hidden; }
+body {
+  background: linear-gradient(135deg, #0747A6 0%, #0C66E4 62%, #1D7AFC 100%);
+  font-family: "Segoe UI", system-ui, sans-serif; color: #FFFFFF;
+}
+.wrap { box-sizing: border-box; height: 1000px; padding: 0 110px; display: flex; align-items: center; gap: 80px; }
+.mark { flex: 0 0 auto; }
+h1 { font-size: 88px; line-height: 1.05; margin: 0 0 26px; font-weight: 700; letter-spacing: -1px; }
+p { font-size: 42px; line-height: 1.3; margin: 0 0 44px; color: rgba(255, 255, 255, 0.94); }
+.pills { display: flex; gap: 16px; margin-bottom: 30px; }
+.pill { font-size: 28px; font-weight: 700; padding: 8px 20px; border-radius: 7px; letter-spacing: 0.5px; }
+.pay { background: #DCFFF1; color: #216E4E; }
+.hold { background: #FFF7D6; color: #7F5F01; }
+.block { background: #FFECEB; color: #AE2E24; }
+.esc { background: #E9F2FF; color: #0055CC; }
+.who { font-size: 30px; line-height: 1.35; color: rgba(255, 255, 255, 0.9); }
+</style></head><body>
+<div class="wrap">
+  <svg class="mark" width="300" height="375" viewBox="28 18 88 110" xmlns="http://www.w3.org/2000/svg">
+    <path d="M72 22 L112 37 V68 C112 96 94 115 72 124 C50 115 32 96 32 68 V37 Z" fill="#FFFFFF"/>
+    <rect x="56" y="53" width="11" height="40" rx="3" fill="#0C66E4"/>
+    <rect x="77" y="53" width="11" height="40" rx="3" fill="#0C66E4"/>
+  </svg>
+  <div>
+    <h1>Payment Gate<br>for Jira</h1>
+    <p>Changed bank details?<br>The payment file waits.</p>
+    <div class="pills">
+      <span class="pill pay">PAY</span><span class="pill hold">HOLD</span><span class="pill block">BLOCK</span><span class="pill esc">ESCALATE</span>
+    </div>
+    <div class="who">People, Rovo and AI agents ask the same gate before they pay.</div>
+  </div>
+</div>
+</body></html>

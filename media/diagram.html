@@ -1,0 +1,66 @@
+<!doctype html>
+<!-- "One gate, four payers", 1500 x 1000 (3:2), for the Devpost gallery and the README. Rendered with Edge headless (media/render.py). -->
+<html><head><meta charset="utf-8"><style>
+html, body { margin: 0; padding: 0; width: 1500px; height: 1000px; overflow: hidden; background: #FFFFFF; }
+body { font-family: "Segoe UI", system-ui, sans-serif; color: #172B4D; position: relative; }
+h1 { position: absolute; left: 0; right: 0; top: 34px; margin: 0; text-align: center; font-size: 50px; font-weight: 700; letter-spacing: -0.5px; }
+.sub { position: absolute; left: 0; right: 0; top: 106px; text-align: center; font-size: 25px; color: #44546F; }
+svg.arrows { position: absolute; left: 0; top: 0; }
+.card { position: absolute; box-sizing: border-box; width: 440px; height: 140px; padding: 20px 26px; border-radius: 12px; background: #F7F8F9; border: 1px solid #DCDFE4; }
+.card b { display: block; font-size: 30px; line-height: 1.2; margin-bottom: 8px; }
+.txt { font-size: 21px; line-height: 1.3; color: #44546F; }
+.left { left: 60px; }
+.right { left: 1000px; }
+.r1 { top: 180px; } .r2 { top: 360px; } .r3 { top: 540px; } .r4 { top: 720px; }
+.pill { display: inline-block; font-size: 26px; font-weight: 700; padding: 4px 16px; border-radius: 6px; letter-spacing: 0.4px; margin-bottom: 10px; }
+.pay { background: #DCFFF1; color: #216E4E; }
+.hold { background: #FFF7D6; color: #7F5F01; }
+.block { background: #FFECEB; color: #AE2E24; }
+.esc { background: #E9F2FF; color: #0055CC; }
+.gate { position: absolute; left: 590px; top: 200px; width: 320px; height: 640px; box-sizing: border-box; border-radius: 18px; background: #E9F2FF; border: 2px solid #0C66E4; text-align: center; padding: 30px 24px; }
+.gate h2 { margin: 14px 0 4px; font-size: 34px; }
+.gate code { font-family: Consolas, monospace; font-size: 24px; color: #0055CC; }
+.gate ul { text-align: left; margin: 26px 0 0; padding-left: 26px; font-size: 21px; line-height: 1.4; }
+.gate li { margin-bottom: 12px; }
+.foot { position: absolute; left: 0; right: 0; top: 900px; text-align: center; font-size: 22px; color: #626F86; }
+</style></head><body>
+<h1>One gate, four payers</h1>
+<div class="sub">Every payer asks the same gate and gets the same answer, for the same reason.</div>
+<svg class="arrows" width="1500" height="1000" xmlns="http://www.w3.org/2000/svg">
+  <defs>
+    <marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+      <path d="M0,0 L10,5 L0,10 z" fill="#0C66E4"/>
+    </marker>
+  </defs>
+  <g stroke="#0C66E4" stroke-width="3" marker-end="url(#a)">
+    <line x1="502" y1="250" x2="584" y2="250"/><line x1="502" y1="430" x2="584" y2="430"/>
+    <line x1="502" y1="610" x2="584" y2="610"/><line x1="502" y1="790" x2="584" y2="790"/>
+    <line x1="912" y1="250" x2="994" y2="250"/><line x1="912" y1="430" x2="994" y2="430"/>
+    <line x1="912" y1="610" x2="994" y2="610"/><line x1="912" y1="790" x2="994" y2="790"/>
+  </g>
+</svg>
+<div class="card left r1"><b>A person in Jira</b><div class="txt">the issue panel and the payment-file check</div></div>
+<div class="card left r2"><b>The Rovo agent</b><div class="txt">asks the gate before it answers</div></div>
+<div class="card left r3"><b>Outside AI agents</b><div class="txt">Claude, Cursor and others, through Atlassian's MCP server</div></div>
+<div class="card left r4"><b>The Jira workflow</b><div class="txt">a validator on the payment-run issue</div></div>
+<div class="gate">
+  <svg width="104" height="130" viewBox="28 18 88 110" xmlns="http://www.w3.org/2000/svg">
+    <path d="M72 22 L112 37 V68 C112 96 94 115 72 124 C50 115 32 96 32 68 V37 Z" fill="#0C66E4"/>
+    <rect x="56" y="53" width="11" height="40" rx="3" fill="#FFFFFF"/>
+    <rect x="77" y="53" width="11" height="40" rx="3" fill="#FFFFFF"/>
+  </svg>
+  <h2>Payment Gate</h2>
+  <code>can-pay</code>
+  <ul>
+    <li>warning signs on each bank-detail change</li>
+    <li>a call-back to the phone on file</li>
+    <li>separation of duties</li>
+    <li>a daily mandate for AI agents</li>
+  </ul>
+</div>
+<div class="card right r1"><span class="pill pay">PAY</span><div class="txt">a verified account, within the agent's daily mandate</div></div>
+<div class="card right r2"><span class="pill hold">HOLD</span><div class="txt">a bank-detail change is still waiting for its checks</div></div>
+<div class="card right r3"><span class="pill block">BLOCK</span><div class="txt">an account that no supplier has on file</div></div>
+<div class="card right r4"><span class="pill esc">ESCALATE</span><div class="txt">an AI agent above its daily mandate: a person decides</div></div>
+<div class="foot">Runs on Atlassian: no data leaves Atlassian's cloud.</div>
+</body></html>

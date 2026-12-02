@@ -7,15 +7,19 @@ People, the Rovo agent and outside AI agents ask the same gate before they pay: 
 
 **Why in Jira, not in the ERP:** the change request already arrives as a ticket, the people who must verify it (accounts payable, treasury, the colleague who knows the supplier, the approvers) already work there, and the evidence (who called back, on which number, who approved) belongs to that ticket. The ERP keeps paying; the gate tells every payer that asks whether it may, and stops the payment-run issue in Jira.
 
+![One gate, four payers: a person in Jira, the Rovo agent, outside AI agents over MCP and the Jira workflow ask the same gate](media/diagram.png)
+
 **Demo video (<DURACION_DEL_VIDEO>):** <URL_DEL_VIDEO>
 
 **Install it on your Jira Cloud site:** <ENLACE_DE_INSTALACION> (Forge installation link)
 
-[![tests](https://github.com/<USUARIO_DE_GITHUB>/<NOMBRE_DEL_REPO>/actions/workflows/tests.yml/badge.svg)](https://github.com/<USUARIO_DE_GITHUB>/<NOMBRE_DEL_REPO>/actions/workflows/tests.yml)
+**Privacy:** the app runs only on Atlassian's Forge platform and sends no data outside Atlassian ([privacy policy](PRIVACY.md)).
+
+[![tests](https://github.com/alessandrorodriguez881/payment-gate-for-jira/actions/workflows/tests.yml/badge.svg)](https://github.com/alessandrorodriguez881/payment-gate-for-jira/actions/workflows/tests.yml)
 
 ## For judges: 60 seconds
 
-You need a Jira Cloud site with at least one project (any project; if there is none, create one, for example "Supplier payments" with the key PAY) and a Jira admin account. Confluence on the same site is optional: with it, "Set up demo" also writes the policy page.
+You need a Jira Cloud site where you are a Jira admin, with a **company-managed** space (project). If there is none, create one and pick **Company-managed** when Jira asks for the type, for example "Supplier payments" with the key PAY: the app's workflow validator (optional step below) fits only company-managed workflows. Confluence on the same site is optional: with it, "Set up demo" also writes the policy page.
 
 | # | Do this | What you should see |
 |---|---|---|
@@ -23,7 +27,7 @@ You need a Jira Cloud site with at least one project (any project; if there is n
 | 2 | Left sidebar: **Apps → Payment gate**. Tab **Demo** → **Set up demo**. | "Demo ready in project PAY" (or your project's key): 3 bank-detail change requests and 1 payment run, created as Jira issues. With Confluence, a link to the policy page "AP-POL-07 Supplier bank detail changes". |
 | 3 | Tab **On hold**. | Acme Supplies, Nordlicht Logistik and Orbis Facility Services, each with its request issue and its risk. |
 | 4 | Open Acme's request (the first issue). In the issue sidebar, open **Payment gate** (or click the apps button under the issue title and pick **Payment gate**). | "Acme Supplies S.L. (demo) is ON HOLD". Below, the warning signs (a look-alike sender domain, an account in another country, a Verification of Payee mismatch, a big payment due soon, pressure words, a new phone number), each linked to its policy section, and the steps still missing. Pick a role in the **Demo personas** box to record a step: the panel only offers what that person may do. |
-| 5 | In the same panel: **Ask the Payment Gate agent in Rovo** (shown when Rovo is on for the site). | Rovo opens with the app's agent. It asks the gate and answers HOLD, with the reasons and the missing steps. |
+| 5 | In the same panel: **Ask the Payment Gate agent in Rovo** (shown when Rovo is ready on the site. On a brand-new site it may not be ready on the first day: then go on to step 6). | Rovo opens with the app's agent. It asks the gate and answers HOLD, with the reasons and the missing steps. |
 | 6 | Back on the page: tab **Check a payment file** → **Load a sample SEPA file** → **Check the file**. | "Do not send this file as it is: 2 on hold, 1 blocked". The table shows 2 PAY, 2 HOLD and 1 BLOCK (an account no supplier has). |
 | 7 | **Create the payment run in Jira**, open the new issue and move it to **Done**. | With the validator added (below), Jira refuses and names each supplier that is not payable. |
 | 8 | Tab **Report a bank-detail change**. Supplier **Luma Print S.r.l. (demo)**; new IBAN `GB82 WEST 1234 5698 7654 32`; sent from `accounts@lumaprint-billing.example`; text `Urgent: after an audit our bank account changed. Please pay the open invoice to the new account today.`; phone `+44 7700 900123`; Verification of Payee **No match**. Then **Log the request and hold the supplier**. | "Luma Print S.r.l. (demo) is ON HOLD (elevated)", a new Jira issue, 5 warning signs and 3 missing steps. You sent it, so the panel will not let your own account call back or approve it. |
@@ -46,7 +50,7 @@ Node.js 24 or later (`npm install` only adds the Forge SDK; the rules and their 
 npm test
 npm run bench
 ```
-`npm test` runs 95 tests:
+`npm test` runs 106 tests:
 - `test/core.test.ts`: the rules, with planted cases;
 - `test/handlers.test.ts`: the demo story end to end, with an in-memory store;
 - `test/panel.test.ts`: what the issue panel shows each person. It only offers the steps the gate would accept from that person;
@@ -56,7 +60,11 @@ npm run bench
 - `test/import-example.test.ts`: that example (Kite Freight) in detail: valid test data, a second import changes nothing, found by name, PAY in a payment file without changing the sample files' answers, and a change for it stays on hold, because the Demo personas only act on the demo's own suppliers;
 - `test/inputs.test.ts`: the "Report a bank-detail change" form (the person who sends it is the requester, even though the app creates the issue) and the payment file (CSV or SEPA pain.001) checked line by line and turned into a payment run;
 - `test/fresh-eyes.test.ts`: the ways a fresh-eyes review (21-nov) found to fool the gate, each now refused: a decoy account hidden in a SEPA file, an import that would make a held or rejected fraud account payable, an elevated change on an imported supplier that could never be finished, and buttons on a second request that would always fail.
-- `test/skill.test.ts`: the answers quoted in the skill for other AI agents are the gate's own words, so the skill never teaches an answer the gate does not give.
+- `test/skill.test.ts`: the answers quoted in the skill for other AI agents are the gate's own words, so the skill never teaches an answer the gate does not give;
+- `test/policy-page.test.ts`: the Confluence policy page has a section for every rule the gate can cite, with the same numbers as the code; a page the app lost track of is found again, not duplicated; without Confluence the gate shows the rule numbers without links;
+- `test/judge-manifest.test.ts`: the build that judges install has no development-only web trigger, and every other line stays as it was;
+- `test/marketplace-copy.test.ts`: the copy for the Marketplace listing gets its own app id and the same build, so the judges' installation link keeps working;
+- `test/listing.test.ts`: the Marketplace listing texts fit Atlassian's limits.
 
 `npm run bench` prints the bench table for three seeds. GitHub Actions runs the tests on every push (the badge at the top).
 
@@ -85,7 +93,7 @@ npm run bench
 ### Where each number comes from
 | Number | Where it comes from | Check it yourself |
 |---|---|---|
-| 95 tests | `test/*.test.ts` | `npm test` |
+| 106 tests | `test/*.test.ts` | `npm test` |
 | 640 bench cases (200 invented suppliers, 400 legit changes, 4 fraud types × 60) | `src/bench/generate.ts` | `npm run bench` |
 | 97-100 % of look-alike and free-mail frauds get the extra steps (T1, T2, T4, three seeds) | [BENCH.md](BENCH.md) | `npm run bench` |
 | 1.8-4.5 % of legit changes get the extra steps | [BENCH.md](BENCH.md) | `npm run bench` |
@@ -112,4 +120,4 @@ npm run bench
 
 ### Use of AI
 - **In the product:** rules make every decision. The Rovo agent only explains the decisions and cites the policy rule number (for example AP-POL-07 §2.1), and it never decides a payment. The app does not call Forge LLMs.
-- **In development:** built by Alessandro Lair with Claude Code (Anthropic) as a coding assistant. The idea, the decisions and the checks are his.
+- **In development:** built by Alessandro Lair with Claude Code (Anthropic). Claude Code wrote most of the code, the tests and the texts; Alessandro chose the problem and the idea, and made the main decisions: the scope, the name and what goes public.
