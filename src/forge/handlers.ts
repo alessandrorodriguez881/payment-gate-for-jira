@@ -92,11 +92,12 @@ export async function recordStep(store: Store, vendorId: string, step: Step, by:
 
 /**
  * Rovo action and rovo:mcp tool "can-pay". Callers through these paths are AI agents.
- * Every PAY counts against the agent's daily mandate (UTC day): asking twice for the same
- * payment counts twice, which errs on the safe side.
+ * Every PAY counts against the agent's daily mandate (UTC day). With an invoice number, asking again
+ * about the same invoice (same supplier, account and amount) is not counted twice, and the same number
+ * with other details is ESCALATE. Without one, every PAY counts, which errs on the safe side.
  */
 export async function canPayTool(
-  store: Store, input: { vendorId: string; iban?: string; amount?: number }, agentId: string, now = new Date().toISOString(),
+  store: Store, input: { vendorId: string; iban?: string; amount?: number; invoice?: string }, agentId: string, now = new Date().toISOString(),
 ): Promise<PayDecision & { text: string }> {
   const day = now.slice(0, 10);
   const found = await findVendor(store, input.vendorId);
@@ -109,12 +110,29 @@ export async function canPayTool(
     return { ...d, text: `BLOCK. ${reason}` };
   }
   const amount = agentAmount(input.amount);
+  const account = accountText(input.iban);
+  const invoice = invoiceRef(input.invoice);
   // Read the day's total, decide and add, with no other mandate check in between.
   const decide = async (): Promise<PayDecision> => {
     const rec = found.rec ? await store.getVendor(found.rec.vendor.id) : undefined;
-    const caller: Caller = { type: 'agent', id: agentId, mandateLimit: await store.getMandate(agentId), usedToday: await store.getMandateUsed(agentId, day) };
-    const d = canPay(rec ? toState(rec) : undefined, accountText(input.iban), amount, caller, DEFAULT_POLICY);
-    if (d.decision === 'PAY') await store.addMandateUsed(agentId, day, amount);
+    const limit = await store.getMandate(agentId);
+    const used = await store.getMandateUsed(agentId, day);
+    const asAgent = (usedToday: number): Caller => ({ type: 'agent', id: agentId, mandateLimit: limit, usedToday });
+    const prior = rec && invoice && account && Number.isFinite(amount) ? await store.getClearedInvoice(agentId, day, invoice) : undefined;
+    if (rec && prior) {
+      if (prior.vendorId !== rec.vendor.id || prior.account !== normalizeIban(account) || prior.amount !== amount) {
+        return { decision: 'ESCALATE', reasons: [`Invoice ${invoice} was already cleared today for another supplier, account or amount: a person must check it.`], rule: `${DEFAULT_POLICY.id} §5.1`, account: maskIban(account) };
+      }
+      // The same payment asked again: decide without its own amount in the day's total, and count nothing.
+      const again = canPay(toState(rec), account, amount, asAgent(used - prior.amount), DEFAULT_POLICY);
+      return again.decision === 'PAY'
+        ? { ...again, reasons: [...again.reasons, `Invoice ${invoice} was already cleared today, so it is not counted twice. If it was paid, do not pay it again.`] }
+        : again;
+    }
+    const d = canPay(rec ? toState(rec) : undefined, account, amount, asAgent(used), DEFAULT_POLICY);
+    if (d.decision === 'PAY') {
+      await store.addMandateUsed(agentId, day, amount, rec && invoice ? { ref: invoice, vendorId: rec.vendor.id, account: normalizeIban(account), amount } : undefined);
+    }
     return d;
   };
   let d: PayDecision;
@@ -302,3 +320,5 @@ const clip = (x: unknown) => { const s = typeof x === 'string' ? x.trim() : type
 const accountText = (x: unknown) => (typeof x === 'string' ? x : typeof x === 'number' && Number.isFinite(x) ? String(x) : '');
 /** Amounts from agents: a finite number, or text read like a payment file's amount ("12,900.50"); never true, "0x10" or [5]. */
 const agentAmount = (x: unknown) => (typeof x === 'number' ? x : typeof x === 'string' ? (parseAmount(x) ?? Number.NaN) : Number.NaN);
+/** An invoice number as an agent sent it: trimmed, one space between words, upper case, at most 64 characters. */
+const invoiceRef = (x: unknown) => (typeof x === 'string' || (typeof x === 'number' && Number.isFinite(x)) ? String(x).trim().replace(/\s+/g, ' ').toUpperCase().slice(0, 64) : '');

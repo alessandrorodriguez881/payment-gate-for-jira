@@ -50,7 +50,7 @@ Node.js 24 or later (`npm install` only adds the Forge SDK; the rules and their 
 npm test
 npm run bench
 ```
-`npm test` runs 106 tests:
+`npm test` runs 111 tests:
 - `test/core.test.ts`: the rules, with planted cases;
 - `test/handlers.test.ts`: the demo story end to end, with an in-memory store;
 - `test/panel.test.ts`: what the issue panel shows each person. It only offers the steps the gate would accept from that person;
@@ -64,7 +64,8 @@ npm run bench
 - `test/policy-page.test.ts`: the Confluence policy page has a section for every rule the gate can cite, with the same numbers as the code; a page the app lost track of is found again, not duplicated; without Confluence the gate shows the rule numbers without links;
 - `test/judge-manifest.test.ts`: the build that judges install has no development-only web trigger, and every other line stays as it was;
 - `test/marketplace-copy.test.ts`: the copy for the Marketplace listing gets its own app id and the same build, so the judges' installation link keeps working;
-- `test/listing.test.ts`: the Marketplace listing texts fit Atlassian's limits.
+- `test/listing.test.ts`: the Marketplace listing texts fit Atlassian's limits;
+- `test/invoice.test.ts`: can-pay by invoice: the same invoice asked again is counted once, the same number with other details is ESCALATE, a mandate lowered since the first answer still applies, and without a number every PAY counts.
 
 `npm run bench` prints the bench table for three seeds. GitHub Actions runs the tests on every push (the badge at the top).
 
@@ -83,7 +84,7 @@ npm run bench
   - external AI agents, through the Atlassian MCP server (`rovo:mcp`);
   - a Jira workflow validator that stops a payment run from being released.
 
-  AI agents also have a daily spending mandate (25,000 in the demo). A payment that would take the agent's day above it comes back ESCALATE, so a person must release it; splitting a payment does not get round it. The total is counted per Jira account the agent signs in with.
+  AI agents also have a daily spending mandate (25,000 in the demo). A payment that would take the agent's day above it comes back ESCALATE, so a person must release it; splitting a payment does not get round it. The total is counted per Jira account the agent signs in with. With an invoice number, asking again about the same invoice does not count it twice (the same number with another amount, account or supplier comes back ESCALATE); without one, every PAY counts.
 - **Report a bank-detail change (a form on the app's page):** pick the supplier, type the new IBAN, the sender's email and the text of the request. The app creates the Jira issue and puts the supplier on hold at once, with the signals and the steps still missing. The person who sent the form is the requester, so they cannot also call back or approve (on the invented demo suppliers, the demo personas let one account play every role to show the whole flow).
 - **Check a payment file before it goes to the bank:** paste or choose the file your ERP would send (CSV, or the SEPA credit transfer file `pain.001`). Every line gets PAY, HOLD or BLOCK; lines without a supplier id are matched by their IBAN, and an account that no supplier has is blocked. One click turns the checked file into a payment-run issue, which the workflow validator stops at "Done" while any line is not PAY. Two sample files are one click away.
 - **Supplier import from your ERP (CSV):** new suppliers come in from the file; for an existing supplier only the name can change. A different bank account, phone or domain in the file is reported, never applied: it needs a verified bank-detail change.
@@ -93,7 +94,7 @@ npm run bench
 ### Where each number comes from
 | Number | Where it comes from | Check it yourself |
 |---|---|---|
-| 106 tests | `test/*.test.ts` | `npm test` |
+| 111 tests | `test/*.test.ts` | `npm test` |
 | 640 bench cases (200 invented suppliers, 400 legit changes, 4 fraud types × 60) | `src/bench/generate.ts` | `npm run bench` |
 | 97-100 % of look-alike and free-mail frauds get the extra steps (T1, T2, T4, three seeds) | [BENCH.md](BENCH.md) | `npm run bench` |
 | 1.8-4.5 % of legit changes get the extra steps | [BENCH.md](BENCH.md) | `npm run bench` |

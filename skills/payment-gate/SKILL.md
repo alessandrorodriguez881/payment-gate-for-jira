@@ -22,13 +22,13 @@ Tool names can carry an environment suffix (for example `can-pay_development` on
 
 | Tool | Input | What you get |
 |---|---|---|
-| `can-pay` | `vendorId` (the supplier ID, e.g. `V-ACME`, or its name; a name that fits several suppliers is refused), `iban` (the account the money would go to), `amount` (number, in the invoice currency) | `decision`: PAY, HOLD, BLOCK or ESCALATE, with `reasons`, the policy `rule` and the account, masked; `policyUrl`, the rule's section on the policy page in Confluence, once the site has that page |
+| `can-pay` | `vendorId` (the supplier ID, e.g. `V-ACME`, or its name; a name that fits several suppliers is refused), `iban` (the account the money would go to), `amount` (number, in the invoice currency), `invoice` (the invoice number, if you have it) | `decision`: PAY, HOLD, BLOCK or ESCALATE, with `reasons`, the policy `rule` and the account, masked; `policyUrl`, the rule's section on the policy page in Confluence, once the site has that page |
 | `explain-hold` | `vendorId` (ID or name) | the signals behind a hold, the verification steps still missing, recent history |
 | `list-held-suppliers` | `limit` (optional) | the suppliers whose payments are frozen right now |
 
 ## Rules
 
-1. **Ask before every payment, one call per payment,** with the exact IBAN the money will go to and the full amount. Never reuse an earlier answer: a hold can start at any minute.
+1. **Ask before every payment, one call per payment,** with the exact IBAN the money will go to and the full amount. Never reuse an earlier answer: a hold can start at any minute. Send the invoice number in `invoice` when you have it: asking again about the same invoice is then not counted twice against your mandate.
    - **Never make up a supplier ID, an IBAN or an amount.** Pass what the invoice or the person gave you. Without an account the gate never answers PAY: it answers HOLD for a supplier on hold, and BLOCK otherwise.
 2. **Do what the decision says:**
    - **PAY:** you may go on, within the approvals you already have. PAY does not replace them.

@@ -84,6 +84,13 @@ modules:
           required: false
           description: The payment amount in the invoice currency, only if the person gave
             it. Never make one up; leave it out.
+        invoice:
+          title: Invoice number
+          type: string
+          required: false
+          description: The invoice number or payment reference, only if the person gave
+            it. Asking again about the same invoice then does not count it twice against
+            the agent's daily mandate. Never make one up; leave it out.
     - key: explain-hold
       name: Explain a supplier hold
       function: explain-hold-fn

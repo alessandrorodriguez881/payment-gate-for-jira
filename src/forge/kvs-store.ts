@@ -3,7 +3,7 @@
 import { kvs, WhereConditions } from '@forge/kvs';
 import type { ScheduledPayment } from '../core/gate';
 import type { PolicyPageInfo } from '../core/policy-text';
-import { MandateBusy, type IssueRecord, type Store, type VendorRecord } from './store';
+import { MandateBusy, invoiceKey, type ClearedInvoice, type DayUse, type IssueRecord, type Store, type VendorRecord } from './store';
 
 const VENDOR = 'vendor:';
 // Forge KVS keys must match ^(?!\s+$)[a-zA-Z0-9:._\s-#]+$ (seen on the dev site, 17-nov): no '*'.
@@ -39,14 +39,23 @@ export class KvsStore implements Store {
   // One key for the day's totals: agent ids go inside the value, so they never hit the key rules.
   // Read and add happen inside withMandateLock (handlers.ts), so parallel calls cannot both pass.
   async getMandateUsed(agentId: string, day: string) {
-    const u = (await kvs.get('mandate:used')) as { day: string; byAgent: Record<string, number> } | undefined;
+    const u = (await kvs.get('mandate:used')) as DayUse | undefined;
     return u && u.day === day ? u.byAgent[agentId] ?? 0 : 0;
   }
-  async addMandateUsed(agentId: string, day: string, amount: number) {
-    const u = (await kvs.get('mandate:used')) as { day: string; byAgent: Record<string, number> } | undefined;
-    const today = u && u.day === day ? u : { day, byAgent: {} as Record<string, number> };
+  // The day's invoices live in the same value as the totals, so a new day starts with none.
+  async addMandateUsed(agentId: string, day: string, amount: number, invoice?: { ref: string } & ClearedInvoice) {
+    const u = (await kvs.get('mandate:used')) as DayUse | undefined;
+    const today: DayUse = u && u.day === day ? u : { day, byAgent: {} };
     today.byAgent[agentId] = (today.byAgent[agentId] ?? 0) + amount;
+    if (invoice) {
+      const { ref, ...cleared } = invoice;
+      (today.invoices ??= {})[invoiceKey(agentId, ref)] = cleared;
+    }
     await kvs.set('mandate:used', today);
+  }
+  async getClearedInvoice(agentId: string, day: string, ref: string) {
+    const u = (await kvs.get('mandate:used')) as DayUse | undefined;
+    return u && u.day === day ? u.invoices?.[invoiceKey(agentId, ref)] : undefined;
   }
   async resetMandateUsed() { await kvs.set('mandate:used', { day: '', byAgent: {} }); }
   // A lock key written with FAIL_IF_EXISTS: only one caller can create it. It expires by itself after

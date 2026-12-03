@@ -30,7 +30,7 @@ export async function onIssueCreated(event: any) {
 
 /** Rovo actions, also exposed to external agents (Claude, Cursor…) through rovo:mcp. */
 export async function canPayAction(payload: any, context: any) {
-  return canPayTool(store, { vendorId: payload?.vendorId, iban: payload?.iban, amount: Number(payload?.amount) }, accountOf(context, payload));
+  return canPayTool(store, { vendorId: payload?.vendorId, iban: payload?.iban, amount: Number(payload?.amount), invoice: payload?.invoice }, accountOf(context, payload));
 }
 export async function explainHoldAction(payload: any) {
   return explainHold(store, payload?.vendorId);
@@ -103,7 +103,7 @@ export async function devCheck(request: any) {
   else if (action === 'can-pay') {
     const vendorId = q('vendorId') ?? 'V-ACME';
     const rec = await store.getVendor(vendorId);
-    body = await canPayTool(store, { vendorId, iban: q('iban') ?? rec?.vendor.verifiedIban ?? '', amount: Number(q('amount') ?? 100) }, 'dev-check-agent');
+    body = await canPayTool(store, { vendorId, iban: q('iban') ?? rec?.vendor.verifiedIban ?? '', amount: Number(q('amount') ?? 100), invoice: q('invoice') ?? undefined }, 'dev-check-agent');
   } else {
     const issues = await store.getDemoIssues();
     const views: Record<string, unknown> = {};

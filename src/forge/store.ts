@@ -30,7 +30,13 @@ export interface Store {
   putMandate(agentId: string, limit: number): Promise<void>;
   /** What the gate already answered PAY to for this agent on this UTC day (YYYY-MM-DD). */
   getMandateUsed(agentId: string, day: string): Promise<number>;
-  addMandateUsed(agentId: string, day: string, amount: number): Promise<void>;
+  /**
+   * Adds a cleared payment to the agent's day. With an invoice number it also keeps that payment, so
+   * asking again about the same invoice is not counted twice (final review, 2-dec).
+   */
+  addMandateUsed(agentId: string, day: string, amount: number, invoice?: { ref: string } & ClearedInvoice): Promise<void>;
+  /** The payment this agent already cleared today under this invoice number, if any. */
+  getClearedInvoice(agentId: string, day: string, ref: string): Promise<ClearedInvoice | undefined>;
   /** "Set up demo" starts every agent's day from zero again. */
   resetMandateUsed(): Promise<void>;
   /**
@@ -64,12 +70,19 @@ export type IssueRecord =
 
 export class MandateBusy extends Error {}
 
+/** A payment the gate already cleared for an agent today, kept under its invoice number. */
+export type ClearedInvoice = { vendorId: string; account: string; amount: number };
+/** One entry per agent and invoice; JSON keeps any agent id and invoice text apart. */
+export const invoiceKey = (agentId: string, ref: string) => JSON.stringify([agentId, ref]);
+/** The agents' day: totals and invoices together, so a new day starts with neither. */
+export type DayUse = { day: string; byAgent: Record<string, number>; invoices?: Record<string, ClearedInvoice> };
+
 export class MemoryStore implements Store {
   vendors = new Map<string, VendorRecord>();
   payments: ScheduledPayment[] = [];
   mandates = new Map<string, number>();
   demoIssues: Record<string, string> = {};
-  used: { day: string; byAgent: Record<string, number> } = { day: '', byAgent: {} };
+  used: DayUse = { day: '', byAgent: {} };
   async getVendor(id: string) { const r = this.vendors.get(id); return r ? structuredClone(r) : undefined; }
   async putVendor(rec: VendorRecord) { this.vendors.set(rec.vendor.id, structuredClone(rec)); }
   async listVendors() { return [...this.vendors.values()].map((r) => structuredClone(r)); }
@@ -78,9 +91,17 @@ export class MemoryStore implements Store {
   async getMandate(agentId: string) { return this.mandates.get(agentId) ?? this.mandates.get('*') ?? 0; }
   async putMandate(agentId: string, limit: number) { this.mandates.set(agentId, limit); }
   async getMandateUsed(agentId: string, day: string) { return this.used.day === day ? this.used.byAgent[agentId] ?? 0 : 0; }
-  async addMandateUsed(agentId: string, day: string, amount: number) {
+  async addMandateUsed(agentId: string, day: string, amount: number, invoice?: { ref: string } & ClearedInvoice) {
     if (this.used.day !== day) this.used = { day, byAgent: {} };
     this.used.byAgent[agentId] = (this.used.byAgent[agentId] ?? 0) + amount;
+    if (invoice) {
+      const { ref, ...cleared } = invoice;
+      (this.used.invoices ??= {})[invoiceKey(agentId, ref)] = cleared;
+    }
+  }
+  async getClearedInvoice(agentId: string, day: string, ref: string) {
+    const c = this.used.day === day ? this.used.invoices?.[invoiceKey(agentId, ref)] : undefined;
+    return c ? { ...c } : undefined;
   }
   async resetMandateUsed() { this.used = { day: '', byAgent: {} }; }
   private queue: Promise<unknown> = Promise.resolve();
