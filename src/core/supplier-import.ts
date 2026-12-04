@@ -21,11 +21,16 @@ const ALIASES: Record<keyof Omit<Vendor, 'contactChangedAt'>, string[]> = {
 
 const key = (h: string) => h.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[\s_\-.]/g, '');
 
+/** The separator of a CSV file: whichever of ; tab , splits its first line (the header) into the most cells. */
+export function csvSeparator(text: string): string {
+  const firstLine = text.split(/\r?\n/, 1)[0] ?? '';
+  return [';', '\t', ','].map((s) => [s, firstLine.split(s).length] as const).sort((a, b) => b[1] - a[1])[0][0];
+}
+
 /** RFC 4180-style parser: quoted fields, doubled quotes, CRLF; the separator (, ; or tab) is detected from the header. */
 export function parseCsv(text: string): string[][] {
   const clean = text.replace(/^﻿/, '');
-  const firstLine = clean.split(/\r?\n/, 1)[0] ?? '';
-  const sep = [';', '\t', ','].map((s) => [s, firstLine.split(s).length] as const).sort((a, b) => b[1] - a[1])[0][0];
+  const sep = csvSeparator(clean);
   const rows: string[][] = [];
   let row: string[] = [];
   let field = '';

@@ -7,7 +7,7 @@
 // the new account of an open change, or a rejected account). An IBAN no supplier has stays unmatched,
 // and the gate blocks it. Amounts that could be read two ways ("1.250", "1,250") are rejected.
 import { normalizeIban } from './iban';
-import { parseCsv } from './supplier-import';
+import { csvSeparator, parseCsv } from './supplier-import';
 import type { RunLine, VendorState } from './gate';
 
 export interface FileLine extends RunLine { line: number; name?: string }
@@ -59,16 +59,19 @@ export function parseAmount(raw: string): number | undefined {
   return n > 0 && Number.isFinite(n) ? n : undefined;
 }
 
+// A bank's XML parser ignores comments and processing instructions, and reads CDATA as text. Do the
+// same before looking for tags, so a decoy account hidden in one of them is never the one checked
+// (fresh-eyes review, 21-nov).
+const stripXml = (x: string) => x
+  .replace(/<!--[\s\S]*?-->/g, '')
+  .replace(/<\?[\s\S]*?\?>/g, '')
+  .replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, (_m, s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;'));
+/** One credit transfer transaction (CdtTrfTxInf) of a pain.001 file, with or without a namespace prefix. */
+const TX = /<(?:\w+:)?CdtTrfTxInf[\s>][\s\S]*?<\/(?:\w+:)?CdtTrfTxInf>/g;
+
 /** pain.001 XML: one line per CdtTrfTxInf (credit transfer transaction). */
 function parsePain001(xml: string): PaymentFile {
   const out: PaymentFile = { format: 'pain.001', lines: [], rejected: [] };
-  // A bank's XML parser ignores comments and processing instructions, and reads CDATA as text. Do the
-  // same before looking for tags, so a decoy account hidden in one of them is never the one checked
-  // (fresh-eyes review, 21-nov).
-  const strip = (x: string) => x
-    .replace(/<!--[\s\S]*?-->/g, '')
-    .replace(/<\?[\s\S]*?\?>/g, '')
-    .replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, (_m, s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;'));
   const count = (block: string, t: string) => (block.match(new RegExp(`<(?:\\w+:)?${t}[\\s>]`, 'g')) ?? []).length;
   const tag = (block: string, path: string[]): { text: string; attrs: string } | undefined => {
     let cur = block;
@@ -82,7 +85,7 @@ function parsePain001(xml: string): PaymentFile {
     return { text: cur.trim(), attrs };
   };
   const unescape = (s: string) => s.replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&apos;/g, "'").replace(/&amp;/g, '&');
-  const blocks = strip(xml).match(/<(?:\w+:)?CdtTrfTxInf[\s>][\s\S]*?<\/(?:\w+:)?CdtTrfTxInf>/g) ?? [];
+  const blocks = stripXml(xml).match(TX) ?? [];
   if (blocks.length === 0) out.rejected.push({ line: 1, reason: 'No credit transfer (CdtTrfTxInf) found in this pain.001 file.' });
   blocks.slice(0, MAX_LINES).forEach((b, i) => {
     const line = i + 1;
@@ -137,6 +140,57 @@ function parseCsvFile(text: string): PaymentFile {
 export function parsePaymentFile(text: string): PaymentFile {
   const t = text.replace(/^﻿/, '').trim();
   return t.startsWith('<') ? parsePain001(t) : parseCsvFile(t);
+}
+
+/**
+ * The file for the bank with only the lines the gate cleared (final review, 2-dec): the person sends
+ * this one, and the other lines wait until someone clears them. `keep` holds the line numbers that
+ * parsePaymentFile gave the PAY lines. A CSV keeps its header, separator and line breaks. A pain.001
+ * keeps everything except the other transactions (and comments, which the check ignores too); its
+ * counts and control sums (NbOfTxs, CtrlSum, where the file has them) are recomputed, and a payment
+ * block left with no transaction is removed. Undefined when no line is kept.
+ */
+export function cleanPaymentFile(text: string, keep: Iterable<number>): string | undefined {
+  const t = text.replace(/^\uFEFF/, '').trim();
+  const lines = new Set(keep);
+  const eol = t.includes('\r\n') ? '\r\n' : '\n';
+  return t.startsWith('<') ? cleanPain001(t, lines, eol) : cleanCsv(t, lines, eol);
+}
+
+function cleanCsv(t: string, keep: Set<number>, eol: string): string | undefined {
+  const rows = parseCsv(t);
+  // Line numbers as parseCsvFile gives them: the header is line 1, the first payment line 2.
+  const kept = rows.slice(1, MAX_LINES + 1).filter((_r, i) => keep.has(i + 2));
+  if (!kept.length) return undefined;
+  const sep = csvSeparator(t);
+  const cell = (f: string) => (f.includes(sep) || /["\r\n]/.test(f) ? `"${f.replace(/"/g, '""')}"` : f);
+  return [rows[0], ...kept].map((r) => r.map(cell).join(sep)).join(eol) + eol;
+}
+
+function cleanPain001(t: string, keep: Set<number>, eol: string): string | undefined {
+  const decl = t.match(/^<\?xml[\s\S]*?\?>/)?.[0];
+  const cents = (tx: string) => Math.round(Number(tx.match(/<(?:\w+:)?InstdAmt[^>]*>([^<]*)</)?.[1].trim() ?? 0) * 100);
+  // A block's own NbOfTxs and CtrlSum (only if it has them), set to what its transactions add up to.
+  const totals = (block: string, txs: string[]) => {
+    const cut = block.search(/<(?:\w+:)?CdtTrfTxInf[\s>]/);
+    const sum = txs.reduce((s, tx) => s + cents(tx), 0);
+    return (cut < 0 ? block : block.slice(0, cut))
+      .replace(/(<(?:\w+:)?NbOfTxs>)[^<]*(<\/(?:\w+:)?NbOfTxs>)/, (_m, a: string, b: string) => `${a}${txs.length}${b}`)
+      .replace(/(<(?:\w+:)?CtrlSum>)[^<]*(<\/(?:\w+:)?CtrlSum>)/, (_m, a: string, b: string) => `${a}${(sum / 100).toFixed(2)}${b}`)
+      + (cut < 0 ? '' : block.slice(cut));
+  };
+  // Numbered exactly as the check numbered them: the same stripped text, the same pattern, in order.
+  let n = 0;
+  const body = stripXml(t).replace(new RegExp(`[ \\t]*${TX.source}[ \\t]*(?:\\r?\\n)?`, 'g'), (tx) => (keep.has(++n) ? tx : ''));
+  const kept = body.match(TX) ?? [];
+  if (!kept.length) return undefined;
+  const out = body
+    .replace(/[ \t]*<(?:\w+:)?PmtInf[\s>][\s\S]*?<\/(?:\w+:)?PmtInf>[ \t]*(?:\r?\n)?/g, (p) => {
+      const txs = p.match(TX) ?? [];
+      return txs.length ? totals(p, txs) : '';
+    })
+    .replace(/<(?:\w+:)?GrpHdr[\s>][\s\S]*?<\/(?:\w+:)?GrpHdr>/, (h) => totals(h, kept));
+  return (decl ? decl + eol : '') + out.trim() + eol;
 }
 
 /**

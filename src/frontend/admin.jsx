@@ -149,6 +149,17 @@ const PaymentFile = () => {
             {check.rejected.map((r) => <Text key={`x${r.line}`}>Line {r.line}: {r.reason}</Text>)}
           </SectionMessage>
           {rows.length > 0 && <DynamicTable head={head} rows={rows} />}
+          {check.clean && (
+            <SectionMessage appearance="success" title={`The file for the bank: only the ${check.clean.payments} payment(s) that can be paid`}>
+              <Text>The same file without the lines that must wait{check.format === 'pain.001' ? ', with its totals (NbOfTxs, CtrlSum) updated' : ''}. Select it all in the box below (Ctrl+A), copy it into a new {check.format === 'csv' ? '.csv' : '.xml'} file and send that file to the bank instead of the original. The other lines go once a person clears them.</Text>
+            </SectionMessage>
+          )}
+          {check.clean && (
+            <Stack space="space.050">
+              <Label labelFor="clean-file">File for the bank (PAY lines only)</Label>
+              <TextArea id="clean-file" isReadOnly isMonospaced value={check.clean.text} minimumRows={6} maxHeight="16rem" />
+            </Stack>
+          )}
           {rows.length > 0 && !check.rejected.length && (
             <Box><Button isDisabled={busy || run?.ok} onClick={doRun}>Create the payment run in Jira</Button></Box>
           )}

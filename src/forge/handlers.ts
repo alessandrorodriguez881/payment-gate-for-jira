@@ -8,7 +8,7 @@ import {
 import { maskIban, normalizeIban } from '../core/iban';
 import { CHANGE_REQUESTS, PAYMENTS, VENDORS } from '../core/demo-data';
 import { planImport } from '../core/supplier-import';
-import { matchSuppliers, parseAmount, parsePaymentFile } from '../core/payment-file';
+import { cleanPaymentFile, matchSuppliers, parseAmount, parsePaymentFile } from '../core/payment-file';
 import { policyLink } from '../core/policy-text';
 import { MandateBusy, type PendingChange, type Store, type VendorRecord } from './store';
 
@@ -220,7 +220,8 @@ export function gateRow(state: VendorState | undefined, l: RunLine & { line?: nu
 
 /**
  * "Check a payment file": the file the ERP would send to the bank (CSV or SEPA pain.001), checked
- * line by line by the same gate, as the person who checks it. Nothing is written.
+ * line by line by the same gate, as the person who checks it. Nothing is written. When some line
+ * must wait, `clean` is the same file with only the PAY lines, to send to the bank instead.
  */
 export async function checkPaymentFile(store: Store, text: string, by: string) {
   const file = parsePaymentFile(text);
@@ -228,10 +229,14 @@ export async function checkPaymentFile(store: Store, text: string, by: string) {
   const lines = matchSuppliers(file.lines, states);
   const rows = await withRuleLinks(store, lines.map((l) => gateRow(states.find((s) => s.vendor.id === l.vendorId), l, { type: 'human', id: by })));
   const count = (d: string) => rows.filter((r) => r.decision === d).length;
+  const ok = rows.length > 0 && file.rejected.length === 0 && rows.every((r) => r.decision === 'PAY');
+  const paid = rows.flatMap((r) => (r.decision === 'PAY' && r.line ? [r.line] : []));
+  const clean = ok ? undefined : cleanPaymentFile(text, paid);
   return {
     format: file.format, rows, rejected: file.rejected, lines: lines.map(({ vendorId, iban, amount, currency }) => ({ vendorId, iban, amount, currency })),
-    ok: rows.length > 0 && file.rejected.length === 0 && rows.every((r) => r.decision === 'PAY'),
+    ok,
     summary: { PAY: count('PAY'), HOLD: count('HOLD'), BLOCK: count('BLOCK'), ESCALATE: count('ESCALATE') },
+    clean: clean ? { text: clean, payments: paid.length } : undefined,
   };
 }
 

@@ -28,7 +28,7 @@ You need a Jira Cloud site where you are a Jira admin, with a **company-managed*
 | 3 | Tab **On hold**. | Acme Supplies, Nordlicht Logistik and Orbis Facility Services, each with its request issue and its risk. |
 | 4 | Open Acme's request (the first issue). In the issue sidebar, open **Payment gate** (or click the apps button under the issue title and pick **Payment gate**). | "Acme Supplies S.L. (demo) is ON HOLD". Below, the warning signs (a look-alike sender domain, an account in another country, a Verification of Payee mismatch, a big payment due soon, pressure words, a new phone number), each linked to its policy section, and the steps still missing. Pick a role in the **Demo personas** box to record a step: the panel only offers what that person may do. |
 | 5 | In the same panel: **Ask the Payment Gate agent in Rovo** (shown when Rovo is on for the site; on our brand-new test site Rovo did not show up, so if the button is missing, go on to step 6). | Rovo opens with the app's agent. It asks the gate and answers HOLD, with the reasons and the missing steps. |
-| 6 | Back on the page: tab **Check a payment file** → **Load a sample SEPA file** → **Check the file**. | "Do not send this file as it is: 2 on hold, 1 blocked". The table shows 2 PAY, 2 HOLD and 1 BLOCK (an account no supplier has). |
+| 6 | Back on the page: tab **Check a payment file** → **Load a sample SEPA file** → **Check the file**. | "Do not send this file as it is: 2 on hold, 1 blocked". The table shows 2 PAY, 2 HOLD and 1 BLOCK (an account no supplier has). Below it, the file for the bank: the same SEPA file with only the 2 PAY payments and its count updated. |
 | 7 | **Create the payment run in Jira**, open the new issue and move it to **Done**. | With the validator added (below), Jira refuses and names each supplier that is not payable. |
 | 8 | Tab **Report a bank-detail change**. Supplier **Luma Print S.r.l. (demo)**; new IBAN `GB82 WEST 1234 5698 7654 32`; sent from `accounts@lumaprint-billing.example`; text `Urgent: after an audit our bank account changed. Please pay the open invoice to the new account today.`; phone `+44 7700 900123`; Verification of Payee **No match**. Then **Log the request and hold the supplier**. | "Luma Print S.r.l. (demo) is ON HOLD (elevated)", a new Jira issue, 5 warning signs and 3 missing steps. You sent it, so the panel will not let your own account call back or approve it. |
 
@@ -50,7 +50,7 @@ Node.js 24 or later (`npm install` only adds the Forge SDK; the rules and their 
 npm test
 npm run bench
 ```
-`npm test` runs 111 tests:
+`npm test` runs 117 tests:
 - `test/core.test.ts`: the rules, with planted cases;
 - `test/handlers.test.ts`: the demo story end to end, with an in-memory store;
 - `test/panel.test.ts`: what the issue panel shows each person. It only offers the steps the gate would accept from that person;
@@ -65,7 +65,8 @@ npm run bench
 - `test/judge-manifest.test.ts`: the build that judges install has no development-only web trigger, and every other line stays as it was;
 - `test/marketplace-copy.test.ts`: the copy for the Marketplace listing gets its own app id and the same build, so the judges' installation link keeps working;
 - `test/listing.test.ts`: the Marketplace listing texts fit Atlassian's limits;
-- `test/invoice.test.ts`: can-pay by invoice: the same invoice asked again is counted once, the same number with other details is ESCALATE, a mandate lowered since the first answer still applies, and without a number every PAY counts.
+- `test/invoice.test.ts`: can-pay by invoice: the same invoice asked again is counted once, the same number with other details is ESCALATE, a mandate lowered since the first answer still applies, and without a number every PAY counts;
+- `test/clean-file.test.ts`: the file for the bank: only the PAY lines; a CSV keeps its header, separator, quotes and line breaks; a SEPA file keeps its structure, with the counts and control sums of every block recomputed, a block left empty removed and a decoy in a comment ignored. Checked again, every line of the clean file is PAY.
 
 `npm run bench` prints the bench table for three seeds. GitHub Actions runs the tests on every push (the badge at the top).
 
@@ -86,7 +87,7 @@ npm run bench
 
   AI agents also have a daily spending mandate (25,000 in the demo). A payment that would take the agent's day above it comes back ESCALATE, so a person must release it; splitting a payment does not get round it. The total is counted per Jira account the agent signs in with. With an invoice number, asking again about the same invoice does not count it twice (the same number with another amount, account or supplier comes back ESCALATE); without one, every PAY counts.
 - **Report a bank-detail change (a form on the app's page):** pick the supplier, type the new IBAN, the sender's email and the text of the request. The app creates the Jira issue and puts the supplier on hold at once, with the signals and the steps still missing. The person who sent the form is the requester, so they cannot also call back or approve (on the invented demo suppliers, the demo personas let one account play every role to show the whole flow).
-- **Check a payment file before it goes to the bank:** paste or choose the file your ERP would send (CSV, or the SEPA credit transfer file `pain.001`). Every line gets PAY, HOLD or BLOCK; lines without a supplier id are matched by their IBAN, and an account that no supplier has is blocked. One click turns the checked file into a payment-run issue, which the workflow validator stops at "Done" while any line is not PAY. Two sample files are one click away.
+- **Check a payment file before it goes to the bank:** paste or choose the file your ERP would send (CSV, or the SEPA credit transfer file `pain.001`). Every line gets PAY, HOLD or BLOCK; lines without a supplier id are matched by their IBAN, and an account that no supplier has is blocked. When some line must wait, the app gives the file for the bank: the same file with only the PAY lines (a SEPA file with its counts and control sums updated), so what is safe goes today and the rest waits. One click turns the checked file into a payment-run issue, which the workflow validator stops at "Done" while any line is not PAY. Two sample files are one click away.
 - **Supplier import from your ERP (CSV):** new suppliers come in from the file; for an existing supplier only the name can change. A different bank account, phone or domain in the file is reported, never applied: it needs a verified bank-detail change.
 - **The policy as a Confluence page:** "Set up demo" writes the policy (AP-POL-07) to a Confluence page, one section per rule the gate cites, with the same numbers the code uses. Every warning sign in the issue panel, every line of a payment file or run, the validator's message and the answers to AI agents (`policyUrl`) link to their section. The page says at the top that editing it does not change the gate. If the site has no Confluence, or the app cannot write there, the gate works the same and shows the rule numbers without links.
 - **A skill for other AI agents:** [`skills/payment-gate/SKILL.md`](skills/payment-gate/SKILL.md) tells any agent (Claude, Cursor and others) how to connect to the gate through the Atlassian MCP server, to ask before every supplier payment and what to do with each answer.
@@ -94,7 +95,7 @@ npm run bench
 ### Where each number comes from
 | Number | Where it comes from | Check it yourself |
 |---|---|---|
-| 111 tests | `test/*.test.ts` | `npm test` |
+| 117 tests | `test/*.test.ts` | `npm test` |
 | 640 bench cases (200 invented suppliers, 400 legit changes, 4 fraud types × 60) | `src/bench/generate.ts` | `npm run bench` |
 | 97-100 % of look-alike and free-mail frauds get the extra steps (T1, T2, T4, three seeds) | [BENCH.md](BENCH.md) | `npm run bench` |
 | 1.8-4.5 % of legit changes get the extra steps | [BENCH.md](BENCH.md) | `npm run bench` |
