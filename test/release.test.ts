@@ -1,0 +1,212 @@
+// The signed file for the bank (4-dec): two different people approve the file for the bank, the gate
+// checks every line again at the second approval, and the app signs it with its Ed25519 key.
+// "Verify before upload" says whether a file is exactly the signed one and, if not, which line changed.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { MemoryStore } from '../src/forge/store.ts';
+import type { JiraPort, ProjectRef } from '../src/forge/jira.ts';
+import { onIssueCreatedFor, sampleSupplierCsv, samplePaymentFile, setupSite } from '../src/forge/site.ts';
+import { importSuppliers, onChangeRequest } from '../src/forge/handlers.ts';
+import { approveFile, approveRelease, releasesPage, releaseView, verifyFile } from '../src/forge/releases.ts';
+import { fileHash, fingerprintOf, newSigningKey, signText, verifyText } from '../src/core/release.ts';
+import { makeIban } from '../src/core/iban.ts';
+import { CHANGE_REQUESTS } from '../src/core/demo-data.ts';
+
+const NOW = '2026-12-07T09:00:00Z';
+const LATER = '2026-12-07T09:20:00Z';
+
+class FakeJira implements JiraPort {
+  issues = new Map<string, { props: Record<string, unknown> }>();
+  async findProject(): Promise<ProjectRef> { return { id: '10000', key: 'PAY', name: 'Supplier payments', issueTypeId: '10001' }; }
+  async createIssue(input: { project: ProjectRef; properties: { key: string; value: unknown }[] }) {
+    const key = `PAY-${this.issues.size + 1}`;
+    this.issues.set(key, { props: Object.fromEntries(input.properties.map((p) => [p.key, structuredClone(p.value)])) });
+    return key;
+  }
+  async issueExists(k: string) { return this.issues.has(k); }
+  async getProperty<T>(k: string, prop: string) { return this.issues.get(k)?.props[prop] as T | undefined; }
+  async setProperty(k: string, prop: string, value: unknown) { this.issues.get(k)!.props[prop] = structuredClone(value); }
+  async isAdmin(_accountId: string) { return true; }
+}
+
+// The judge's demo: Acme, Orbis and Nordlicht have a change open; Bluewave and Luma can be paid.
+async function demo() {
+  const store = new MemoryStore();
+  const jira = new FakeJira();
+  const r = await setupSite(store, jira, NOW);
+  assert.ok(r.ok);
+  for (const k of r.created) await onIssueCreatedFor(store, jira, k, 'app-user', NOW);
+  return { store, jira };
+}
+
+// The sample SEPA file, approved by alice and signed with the CFO demo persona.
+async function signedSample(store: MemoryStore) {
+  const first = await approveFile(store, samplePaymentFile('pain.001'), 'alice', NOW);
+  assert.ok(first.ok);
+  const second = await approveRelease(store, first.release.id, 'alice', LATER, 'demo-cfo');
+  assert.ok(second.ok, 'message' in second ? second.message : '');
+  return second.release;
+}
+
+const blueHold = () => ({ ...CHANGE_REQUESTS.find((c) => c.req.id === 'CR-4')!.req, id: 'CR-NEW' });
+
+test('Ed25519: the signature checks with the public key; one changed character or another key fails', () => {
+  const k = newSigningKey();
+  const sig = signText('Release R-1: 2 payments', k.privatePem);
+  assert.equal(verifyText('Release R-1: 2 payments', sig, k.publicPem), true);
+  assert.equal(verifyText('Release R-1: 3 payments', sig, k.publicPem), false);
+  assert.equal(verifyText('Release R-1: 2 payments', sig, newSigningKey().publicPem), false);
+  assert.equal(verifyText('Release R-1: 2 payments', 'not a signature', k.publicPem), false);
+  assert.match(k.fingerprint, /^[0-9A-F]{4}( [0-9A-F]{4}){3}$/);
+  assert.equal(fingerprintOf(k.publicPem), k.fingerprint);
+});
+
+test('line endings and a byte-order mark do not change the file fingerprint; any other character does', () => {
+  assert.equal(fileHash('a;b\r\nc;d'), fileHash('﻿a;b\nc;d\n'));
+  assert.notEqual(fileHash('a;b\nc;d'), fileHash('a;b\nc;e'));
+});
+
+test('four eyes: the person who approved cannot sign too; a second person (here a demo persona) signs, and the file verifies', async () => {
+  const { store } = await demo();
+  const first = await approveFile(store, samplePaymentFile('pain.001'), 'alice', NOW);
+  assert.ok(first.ok);
+  const r = first.release;
+  assert.equal(r.state, 'WAITING');
+  assert.equal(r.demo, true);
+  assert.deepEqual(r.payments.map((p) => p.supplier), ['Bluewave Cloud Ltd (demo)', 'Luma Print S.r.l. (demo)']);
+
+  const same = await approveRelease(store, r.id, 'alice', LATER);
+  assert.equal(same.ok, false);
+  assert.ok('fourEyes' in same && same.fourEyes);
+  assert.equal((await store.getRelease(r.id))!.state, 'WAITING');
+
+  const signed = await approveRelease(store, r.id, 'alice', LATER, 'demo-cfo');
+  assert.ok(signed.ok);
+  const rec = (await store.getRelease(r.id))!;
+  assert.equal(rec.state, 'SIGNED');
+  assert.deepEqual(rec.approvals.map((a) => a.by), ['alice', 'demo-cfo']);
+  assert.ok(rec.statement!.includes(`SHA-256 ${rec.sha256}`));
+  assert.ok(rec.statement!.includes('Bluewave Cloud Ltd (demo)'));
+  assert.equal(verifyText(rec.statement!, rec.signature!, rec.publicPem!), true);
+  assert.match(signed.release.signatureFile!, /BEGIN PUBLIC KEY/);
+  assert.doesNotMatch(signed.release.signatureFile!, /PRIVATE/);
+
+  assert.equal((await verifyFile(store, signed.release.file!, 'carol')).verdict, 'SIGNED');
+  // The same file saved by a Windows editor (CRLF, BOM) is still the signed file.
+  assert.equal((await verifyFile(store, `﻿${signed.release.file!.replace(/\n/g, '\r\n')}\r\n`, 'carol')).verdict, 'SIGNED');
+});
+
+test('verify: the fraudster account slipped into line 1 is named, with what the gate says about it', async () => {
+  const { store } = await demo();
+  const r = await signedSample(store);
+  assert.ok(r.tampered);
+  const v = await verifyFile(store, r.tampered!, 'carol');
+  assert.equal(v.verdict, 'CHANGED');
+  assert.ok('changes' in v);
+  assert.equal(v.release!.id, r.id);
+  assert.equal(v.changes!.length, 1);
+  assert.match(v.changes![0], /^Line 1 \(Bluewave Cloud Ltd \(demo\)\): the account is not the approved one: LT•• •••• 0666 instead of IE/);
+  assert.ok(v.lines!.some((l) => /HOLD/.test(l)));
+});
+
+test('verify: a changed amount, a missing payment and a change outside the payments are each named', async () => {
+  const { store } = await demo();
+  const r = await signedSample(store);
+  const amount = await verifyFile(store, r.file!.replace('12900.00', '19200.00'), 'carol');
+  assert.equal(amount.verdict, 'CHANGED');
+  assert.ok('changes' in amount && amount.changes!.some((c) => c.includes('the amount is 19,200.00 instead of 12,900.00')));
+
+  const tx = r.file!.match(/[ \t]*<CdtTrfTxInf>[\s\S]*?<\/CdtTrfTxInf>\n/g)!;
+  const missing = await verifyFile(store, r.file!.replace(tx[1], ''), 'carol');
+  assert.equal(missing.verdict, 'CHANGED');
+  assert.ok('changes' in missing && missing.changes!.some((c) => /Line 2 of the signed file \(Luma Print/.test(c)));
+
+  const other = await verifyFile(store, r.file!.replace('DEMO-RUN', 'DEMO-RUX'), 'carol');
+  assert.equal(other.verdict, 'CHANGED');
+  assert.ok('changes' in other && /other text in the file changed/.test(other.changes![0]));
+
+  const unknown = await verifyFile(store, 'name;iban;amount;currency\nSomeone;DE89370400440532013000;10.00;EUR', 'carol');
+  assert.equal(unknown.verdict, 'UNKNOWN');
+});
+
+test('a supplier that goes on hold between the two approvals stops the file: not signed', async () => {
+  const { store } = await demo();
+  const first = await approveFile(store, samplePaymentFile('pain.001'), 'alice', NOW);
+  assert.ok(first.ok);
+  // A new bank-detail change for Bluewave comes in before the second person approves.
+  await onChangeRequest(store, 'PAY-99', blueHold(), 'demo-ap-clerk', NOW);
+  const second = await approveRelease(store, first.release.id, 'bob', LATER);
+  assert.equal(second.ok, false);
+  assert.ok('stopped' in second && second.stopped);
+  const rec = (await store.getRelease(first.release.id))!;
+  assert.equal(rec.state, 'STOPPED');
+  assert.equal(rec.signature, undefined);
+  assert.match(rec.stopped![0], /Line 1 \(Bluewave Cloud Ltd \(demo\)\): HOLD/);
+  assert.equal((await verifyFile(store, first.release.file!, 'carol')).verdict, 'STOPPED');
+});
+
+test('signed, then the supplier goes on hold: verify says not to upload it now', async () => {
+  const { store } = await demo();
+  const r = await signedSample(store);
+  await onChangeRequest(store, 'PAY-99', blueHold(), 'demo-ap-clerk', LATER);
+  const v = await verifyFile(store, r.file!, 'carol');
+  assert.equal(v.verdict, 'NOW_HELD');
+  assert.ok('lines' in v && v.lines!.some((l) => /Bluewave.*HOLD/.test(l)));
+});
+
+test('the same file twice is one release: once signed, sending it again would pay twice', async () => {
+  const { store } = await demo();
+  const r = await signedSample(store);
+  const again = await approveFile(store, samplePaymentFile('pain.001'), 'dave', LATER);
+  assert.ok(again.ok);
+  assert.equal(again.already, true);
+  assert.equal(again.release.id, r.id);
+  assert.equal(again.release.state, 'SIGNED');
+  assert.equal((await store.listReleases()).length, 1);
+});
+
+test('a real supplier: demo personas cannot approve; a second real person signs; others do not see the file', async () => {
+  const store = new MemoryStore();
+  const imported = await importSuppliers(store, sampleSupplierCsv(), 'admin', NOW);
+  assert.deepEqual(imported.created, ['V-KITE']);
+  const kite = makeIban('NL', 'DEMO' + '0000000606');
+  const first = await approveFile(store, `name;iban;amount;currency\nKite Freight B.V.;${kite};1200.00;EUR`, 'alice', NOW);
+  assert.ok(first.ok);
+  assert.equal(first.release.demo, false);
+  const persona = await approveRelease(store, first.release.id, 'alice', LATER, 'demo-cfo');
+  assert.equal(persona.ok, false);
+  assert.match(persona.message!, /Demo personas only approve files that pay the five demo suppliers/);
+  const bob = await approveRelease(store, first.release.id, 'bob', LATER);
+  assert.ok(bob.ok);
+  const rec = (await store.getRelease(first.release.id))!;
+  assert.equal(releaseView(rec, 'carol').file, undefined);
+  assert.equal(releaseView(rec, 'carol').signatureFile, undefined);
+  assert.equal(releaseView(rec, 'carol').tampered, undefined);
+  assert.ok(releaseView(rec, 'alice').file);
+  assert.ok(releaseView(rec, 'bob').signatureFile);
+});
+
+test('nothing to approve when no line can be paid', async () => {
+  const { store } = await demo();
+  const fraud = CHANGE_REQUESTS.find((c) => c.req.id === 'CR-1')!.req.newIban;
+  const r = await approveFile(store, `name;iban;amount;currency\nAcme;${fraud};48250.00;EUR`, 'alice', NOW);
+  assert.equal(r.ok, false);
+  assert.match(r.message!, /nothing to approve/);
+});
+
+test('one key per site; the page gets the public key only; "Set up demo" again clears the demo files', async () => {
+  const { store, jira } = await demo();
+  await signedSample(store);
+  const csv = await approveFile(store, samplePaymentFile('csv'), 'alice', NOW);
+  assert.ok(csv.ok);
+  assert.ok((await approveRelease(store, csv.release.id, 'alice', LATER, 'demo-treasury')).ok);
+  const fps = new Set((await store.listReleases()).map((r) => r.fingerprint));
+  assert.equal(fps.size, 1);
+  const page = await releasesPage(store, 'carol');
+  assert.equal(page.key!.fingerprint, [...fps][0]);
+  assert.equal(page.releases.length, 2);
+  assert.doesNotMatch(JSON.stringify(page), /PRIVATE KEY/);
+  assert.ok(await setupSite(store, jira, LATER));
+  assert.equal((await store.listReleases()).length, 0);
+  assert.equal((await store.getSigningKey())!.fingerprint, [...fps][0], 'the site keeps its key');
+});

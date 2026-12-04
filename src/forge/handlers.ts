@@ -248,6 +248,8 @@ export async function setupDemo(store: Store, now: string) {
   await store.putPayments(PAYMENTS);
   await store.putMandate('*', 25_000);
   await store.resetMandateUsed();
+  // The demo's signed files go too, so the same sample file can be approved and signed again.
+  for (const r of await store.listReleases()) if (r.demo) await store.deleteRelease(r.id);
   return { suppliers: VENDORS.length, payments: PAYMENTS.length, sampleRequests: CHANGE_REQUESTS.map((c) => c.req.id) };
 }
 

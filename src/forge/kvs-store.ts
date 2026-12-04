@@ -3,9 +3,11 @@
 import { kvs, WhereConditions } from '@forge/kvs';
 import type { ScheduledPayment } from '../core/gate';
 import type { PolicyPageInfo } from '../core/policy-text';
+import type { Release, SigningKey } from '../core/release';
 import { MandateBusy, invoiceKey, type ClearedInvoice, type DayUse, type IssueRecord, type Store, type VendorRecord } from './store';
 
 const VENDOR = 'vendor:';
+const RELEASE = 'release:';
 // Forge KVS keys must match ^(?!\s+$)[a-zA-Z0-9:._\s-#]+$ (seen on the dev site, 17-nov): no '*'.
 const KEY_OK = /^[a-zA-Z0-9:._#-]+$/;
 const mandateKey = (agentId: string) => (agentId === '*' ? 'mandate:default' : `mandate:agent:${agentId}`);
@@ -84,4 +86,23 @@ export class KvsStore implements Store {
   async putIssueRef(issueKey: string, ref: string) { await kvs.set(`issue:${issueKey}`, ref); }
   async getPolicyPage() { return (await kvs.get('policy:page')) as PolicyPageInfo | undefined; }
   async putPolicyPage(page: PolicyPageInfo) { await kvs.set('policy:page', page); }
+  // Release ids are made by the app (R-YYYYMMDD- and 6 hex digits); anything else is unknown, not a crash.
+  async getRelease(id: string) { return KEY_OK.test(id) ? ((await kvs.get(`${RELEASE}${id}`)) as Release | undefined) : undefined; }
+  async putRelease(r: Release) { await kvs.set(`${RELEASE}${r.id}`, r); }
+  async listReleases() {
+    const out: Release[] = [];
+    let cursor: string | undefined;
+    do {
+      let q = kvs.query().where('key', WhereConditions.beginsWith(RELEASE)).limit(100);
+      if (cursor) q = q.cursor(cursor);
+      const page = await q.getMany();
+      out.push(...page.results.map((r: { value: unknown }) => r.value as Release));
+      cursor = page.nextCursor;
+    } while (cursor);
+    return out;
+  }
+  async deleteRelease(id: string) { if (KEY_OK.test(id)) await kvs.delete(`${RELEASE}${id}`); }
+  // Secret storage: encrypted, not returned by queries, and only this server code reads it.
+  async getSigningKey() { return (await kvs.getSecret('signing:key')) as SigningKey | undefined; }
+  async putSigningKey(k: SigningKey) { await kvs.setSecret('signing:key', k); }
 }

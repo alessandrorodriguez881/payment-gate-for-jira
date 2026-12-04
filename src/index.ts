@@ -8,6 +8,7 @@ import { ForgeConfluence } from './forge/confluence';
 import { publishPolicyPage } from './forge/policy-page';
 import { canPayTool, explainHold, importSuppliers, listHeld } from './forge/handlers';
 import { checkPaymentFile } from './forge/handlers';
+import { approveFile, approveRelease, releasesPage, verifyFile } from './forge/releases';
 import { decodeUpload } from './core/payment-file';
 import { adminOnly, adminStatus, appIssue, issueView, onIssueCreatedFor, recordStepFor, reportChange, runFromFile, samplePaymentFile, sampleSupplierCsv, setupSite, supplierChoices, takeIn, validateIssue } from './forge/site';
 import type { Step } from './forge/handlers';
@@ -71,6 +72,12 @@ resolver.define('checkPaymentFile', async ({ payload, context }: any) => checkPa
 resolver.define('runFromFile', async ({ payload, context }: any) => runFromFile(store, jira, fileText(payload), accountOf(context), now()));
 resolver.define('samplePaymentFile', async ({ payload }: any) => samplePaymentFile(payload?.format === 'csv' ? 'csv' : 'pain.001'));
 resolver.define('sampleSupplierCsv', async () => sampleSupplierCsv());
+// "Sign for the bank" (4-dec): two different people approve the file for the bank, the app signs it.
+resolver.define('approveFile', async ({ payload, context }: any) => approveFile(store, fileText(payload), accountOf(context), now()));
+resolver.define('approveRelease', async ({ payload, context }: any) =>
+  approveRelease(store, String(payload?.id ?? ''), accountOf(context), now(), payload?.actingAs ? String(payload.actingAs) : undefined));
+resolver.define('listReleases', async ({ context }: any) => releasesPage(store, accountOf(context)));
+resolver.define('verifyFile', async ({ payload, context }: any) => verifyFile(store, fileText(payload), accountOf(context)));
 export const resolverHandler = resolver.getDefinitions();
 
 

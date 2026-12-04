@@ -1,9 +1,10 @@
 // Global page "Payment gate": what is on hold, a form to report a bank-detail change, a payment file
-// checked before it goes to the bank, the supplier import from the ERP, and the judge's "Set up demo".
+// checked before it goes to the bank and signed by two people (4-dec), the supplier import from the ERP,
+// and the judge's "Set up demo".
 import React, { useEffect, useState } from 'react';
 import ForgeReconciler, {
   Box, Button, DynamicTable, FilePicker, Heading, Inline, Label, Link, Lozenge, SectionMessage, Select, Spinner, Stack,
-  Tab, TabList, TabPanel, Tabs, Text, TextArea, Textfield,
+  Tab, TabList, TabPanel, Tabs, Text, TextArea, Textfield, User,
 } from '@forge/react';
 import { invoke } from '@forge/bridge';
 
@@ -88,33 +89,39 @@ const ReportChange = ({ onDone, version }) => {
   );
 };
 
-const PaymentFile = () => {
+const PaymentFile = ({ onApproved }) => {
   const [text, setText] = useState('');
   const [textKey, setTextKey] = useState(0); // remounts the uncontrolled text box with a sample
   const [fileName, setFileName] = useState(undefined);
   const [busy, setBusy] = useState(false);
   const [check, setCheck] = useState(undefined);
   const [run, setRun] = useState(undefined);
+  const [approval, setApproval] = useState(undefined);
 
   const sample = async (format) => {
     setText(await invoke('samplePaymentFile', { format }));
     setTextKey((k) => k + 1);
-    setFileName(undefined); setCheck(undefined); setRun(undefined);
+    setFileName(undefined); setCheck(undefined); setRun(undefined); setApproval(undefined);
   };
   const onFile = (files) => {
     const f = files?.[0];
     if (!f) return;
-    setText(f.data); setFileName(f.name); setCheck(undefined); setRun(undefined);
+    setText(f.data); setFileName(f.name); setCheck(undefined); setRun(undefined); setApproval(undefined);
   };
-  const onEdit = (value) => { setText(value); setCheck(undefined); setRun(undefined); };
-  const pasteInstead = () => { setText(''); setTextKey((k) => k + 1); setFileName(undefined); setCheck(undefined); setRun(undefined); };
+  const onEdit = (value) => { setText(value); setCheck(undefined); setRun(undefined); setApproval(undefined); };
+  const pasteInstead = () => { setText(''); setTextKey((k) => k + 1); setFileName(undefined); setCheck(undefined); setRun(undefined); setApproval(undefined); };
   const doCheck = async () => {
-    setBusy(true); setRun(undefined);
+    setBusy(true); setRun(undefined); setApproval(undefined);
     try { setCheck(await invoke('checkPaymentFile', { text })); } catch (e) { setCheck({ error: String(e) }); } finally { setBusy(false); }
   };
   const doRun = async () => {
     setBusy(true);
     try { setRun(await invoke('runFromFile', { text })); } catch (e) { setRun({ ok: false, message: String(e) }); } finally { setBusy(false); }
+  };
+  const doApprove = async () => {
+    setBusy(true);
+    try { const r = await invoke('approveFile', { text }); setApproval(r); if (r.ok) onApproved(); }
+    catch (e) { setApproval({ ok: false, message: String(e) }); } finally { setBusy(false); }
   };
 
   const head = { cells: ['Line', 'Supplier', 'Amount', 'Account', 'Gate', 'Why'].map((c) => ({ key: c, content: c })) };
@@ -160,6 +167,21 @@ const PaymentFile = () => {
               <TextArea id="clean-file" isReadOnly isMonospaced value={check.clean.text} minimumRows={6} maxHeight="16rem" />
             </Stack>
           )}
+          {(check.ok || check.clean) && (
+            <SectionMessage appearance="information" title="Before it goes to the bank: two people sign it">
+              <Text>On its way to the bank portal a file can still be changed: malware on a PC, an insider, a wrong copy. Approve the file for the bank here (1 of 2). A second person approves it in the tab "Sign for the bank": the gate checks every line again and the app signs the file. Just before the upload, "Verify before upload" (same tab) says whether it is exactly the signed file.</Text>
+            </SectionMessage>
+          )}
+          {(check.ok || check.clean) && <Box><Button appearance="primary" isDisabled={busy || approval?.ok} onClick={doApprove}>Approve the file for the bank (1 of 2)</Button></Box>}
+          {approval && (approval.ok
+            ? (
+              <SectionMessage appearance={approval.already ? 'warning' : 'success'} title={approval.already ? `${approval.release.state === 'SIGNED' ? 'Already signed' : 'Already waiting'}: ${approval.release.id}` : `Approved (1 of 2): ${approval.release.id}`}>
+                <Text>{approval.already
+                  ? (approval.release.state === 'SIGNED' ? 'This exact file was already signed. Sending it to the bank again would pay the same suppliers twice.' : 'This exact file is already waiting for its second approval in the tab "Sign for the bank".')
+                  : 'Now a second, different person approves it in the tab "Sign for the bank".'}</Text>
+              </SectionMessage>
+            )
+            : <SectionMessage appearance="error" title="Not approved"><Text>{approval.message}</Text></SectionMessage>)}
           {rows.length > 0 && !check.rejected.length && (
             <Box><Button isDisabled={busy || run?.ok} onClick={doRun}>Create the payment run in Jira</Button></Box>
           )}
@@ -168,6 +190,122 @@ const PaymentFile = () => {
       {run && (run.ok
         ? <SectionMessage appearance="information" title={`Payment run ${run.issueKey} created`}><Text>Open <Link href={`/browse/${run.issueKey}`}>{run.issueKey}</Link>: Jira will not let it move to Done while any line is not PAY.</Text></SectionMessage>
         : <SectionMessage appearance="error" title="Not created"><Text>{run.message}</Text></SectionMessage>)}
+    </Stack>
+  );
+};
+
+const RELEASE = { WAITING: ['inprogress', 'Waiting for a second person'], SIGNED: ['success', 'Signed'], STOPPED: ['removed', 'Stopped'] };
+const when = (iso) => (iso ? `${iso.slice(0, 16).replace('T', ' ')} UTC` : '');
+
+const Approval = ({ a, n }) => (a.persona
+  ? <Text>{n}. {a.persona}, demo persona, {when(a.at)}</Text>
+  : <Text>{n}. <User accountId={a.by} />{a.you ? ' (you)' : ''}, {when(a.at)}</Text>);
+
+// "Verify before upload": the answer for the file someone is about to send to the bank.
+const Verdict = ({ v }) => {
+  const r = v.release;
+  const signed = r ? `${r.id}, signed ${when(r.signedAt)} with the key ${r.fingerprint ?? ''}` : '';
+  const list = (items, k) => (items ?? []).map((l, i) => <Text key={`${k}${i}`}>• {l}</Text>);
+  if (v.verdict === 'SIGNED') {
+    return <SectionMessage appearance="success" title="This is the signed file: upload it"><Text>Release {signed}. Two different people approved it, and every line still passes the gate.</Text></SectionMessage>;
+  }
+  if (v.verdict === 'NOW_HELD') {
+    return <SectionMessage appearance="error" title="Signed, but do not upload it now"><Text>Release {signed}. Since then the gate stopped:</Text>{list(v.lines, 'h')}</SectionMessage>;
+  }
+  if (v.verdict === 'CHANGED') {
+    return (
+      <SectionMessage appearance="error" title="This is not the signed file: do not upload it">
+        <Text>Compared with release {signed}:</Text>
+        {list(v.changes, 'c')}
+        {v.lines.length > 0 && <Text>The gate on this file:</Text>}
+        {list(v.lines, 'l')}
+      </SectionMessage>
+    );
+  }
+  if (v.verdict === 'WAITING') return <SectionMessage appearance="warning" title="Not signed yet"><Text>Release {r.id} still needs its second approval, above. Do not upload it before.</Text></SectionMessage>;
+  if (v.verdict === 'STOPPED') return <SectionMessage appearance="error" title="This file was stopped at its second approval">{list(r.stopped, 's')}</SectionMessage>;
+  if (v.verdict === 'BAD_SIGNATURE') return <SectionMessage appearance="error" title="The signature does not match: do not upload it"><Text>The record of release {r.id} does not match its signature. Tell your security team.</Text></SectionMessage>;
+  if (v.verdict === 'UNKNOWN') {
+    return <SectionMessage appearance="error" title="No signed file looks like this one"><Text>Check it in "Check a payment file" and have two people approve it first.</Text>{list(v.lines, 'u')}</SectionMessage>;
+  }
+  return <SectionMessage appearance="error"><Text>{v.message}</Text></SectionMessage>;
+};
+
+// "Sign for the bank": the second approval (by another person), the signed file and its signature,
+// and "Verify before upload".
+const SignForBank = ({ version }) => {
+  const [page, setPage] = useState(undefined);
+  const [busy, setBusy] = useState(false);
+  const [asWho, setAsWho] = useState({});
+  const [result, setResult] = useState(undefined);
+  const [vText, setVText] = useState('');
+  const [vKey, setVKey] = useState(0); // remounts the uncontrolled box with a file from a button
+  const [verdict, setVerdict] = useState(undefined);
+  const load = () => invoke('listReleases').then(setPage).catch((e) => setPage({ error: String(e) }));
+  useEffect(() => { load(); }, [version]);
+  const approve = async (id) => {
+    setBusy(true); setResult(undefined);
+    try { setResult(await invoke('approveRelease', { id, actingAs: asWho[id]?.value || undefined })); await load(); }
+    catch (e) { setResult({ ok: false, message: String(e) }); } finally { setBusy(false); }
+  };
+  const verify = async (t) => {
+    setBusy(true); setVerdict(undefined);
+    try { setVerdict(await invoke('verifyFile', { text: t })); } catch (e) { setVerdict({ verdict: 'ERROR', message: String(e) }); } finally { setBusy(false); }
+  };
+  const tryText = (t) => { setVText(t); setVKey((k) => k + 1); verify(t); };
+
+  if (page === undefined) return <Spinner label="Loading" />;
+  if (page.error) return <SectionMessage appearance="error" title="Could not load the files for the bank"><Text>{page.error}</Text></SectionMessage>;
+  const options = [{ label: 'You (your real account)', value: '' }, ...page.personas.map((p) => ({ label: p.label, value: p.id }))];
+  return (
+    <Stack space="space.200">
+      <Text>A file approved in "Check a payment file" waits here for a second, different person. At the second approval the gate checks every line again, and only then the app signs the file with its own key. Keep the signature with the file: anyone with the public key at the bottom can check it.</Text>
+      <Box><Button isDisabled={busy} onClick={load}>Refresh</Button></Box>
+      {result && !result.ok && <SectionMessage appearance="error" title={result.stopped ? 'Stopped: not signed' : 'Not approved'}><Text>{result.message}</Text></SectionMessage>}
+      {!page.releases.length && <Text>No file for the bank yet. In "Check a payment file", check a file and press "Approve the file for the bank (1 of 2)".</Text>}
+      {page.releases.map((r) => (
+        <Stack key={r.id} space="space.100">
+          <Inline space="space.100" alignBlock="center"><Heading size="xsmall">{r.id}</Heading><Lozenge appearance={RELEASE[r.state][0]}>{RELEASE[r.state][1]}</Lozenge></Inline>
+          <Text>{r.format === 'csv' ? 'CSV' : 'SEPA pain.001'} file, {r.payments.length} payment(s), total {r.total}:</Text>
+          {r.payments.map((p) => <Text key={`${r.id}-p${p.line}`}>• Line {p.line}: {p.supplier}, {p.account}, {money(p.amount)}{p.currency ? ` ${p.currency}` : ''}</Text>)}
+          <Text>Approved by:</Text>
+          {r.approvals.map((a, i) => <Approval key={`${r.id}-a${i}`} a={a} n={i + 1} />)}
+          {r.state === 'STOPPED' && <Text>Stopped because:</Text>}
+          {r.state === 'STOPPED' && (r.stopped ?? []).map((l, i) => <Text key={`${r.id}-s${i}`}>• {l}</Text>)}
+          {r.state === 'WAITING' && r.demo && (
+            <Stack space="space.050">
+              <Label labelFor={`as-${r.id}`}>Approve as (demo personas: invented roles, so one account can show four eyes; real files ignore them)</Label>
+              <Select inputId={`as-${r.id}`} options={options} value={asWho[r.id] ?? options[0]} onChange={(o) => setAsWho((m) => ({ ...m, [r.id]: o }))} />
+            </Stack>
+          )}
+          {r.state === 'WAITING' && <Box><Button appearance="primary" isDisabled={busy} onClick={() => approve(r.id)}>Approve and sign (2 of 2)</Button></Box>}
+          {r.state === 'SIGNED' && r.file && (
+            <Stack space="space.100">
+              <Label labelFor={`file-${r.id}`}>The signed file for the bank: upload exactly this</Label>
+              <TextArea id={`file-${r.id}`} isReadOnly isMonospaced value={r.file} minimumRows={4} maxHeight="12rem" />
+              <Label labelFor={`sig-${r.id}`}>Its signature: keep it with the file</Label>
+              <TextArea id={`sig-${r.id}`} isReadOnly isMonospaced value={r.signatureFile} minimumRows={4} maxHeight="12rem" />
+              <Inline space="space.100">
+                <Button isDisabled={busy} onClick={() => tryText(r.file)}>Verify the signed file</Button>
+                {r.tampered && <Button isDisabled={busy} onClick={() => tryText(r.tampered)}>Try it: put the fraudster's account in line {r.payments[0].line}</Button>}
+              </Inline>
+            </Stack>
+          )}
+        </Stack>
+      ))}
+      <Heading size="small">Verify before upload</Heading>
+      <Text>Just before you upload a payment file to the bank portal, paste it here. The gate says whether it is exactly a signed file and, if not, which line changed. Line endings do not count; every other character does.</Text>
+      <Label labelFor="verify-file">File to upload</Label>
+      <TextArea id="verify-file" key={`v-${vKey}`} isMonospaced defaultValue={vText} minimumRows={5} onChange={(e) => setVText(e.target.value)} />
+      <Box><Button appearance="primary" isDisabled={busy || !vText.trim()} onClick={() => verify(vText)}>{busy ? 'Checking…' : 'Verify'}</Button></Box>
+      {verdict && <Verdict v={verdict} />}
+      <Text>{page.key ? `This site's signing key: Ed25519, fingerprint ${page.key.fingerprint}. The private key stays in the app's secret storage and never reaches this page.` : "The app makes its signing key (Ed25519) the first time a file is signed. The private key stays in the app's secret storage."}</Text>
+      {page.key && (
+        <Stack space="space.050">
+          <Label labelFor="public-key">Public key, for your auditors and your bank</Label>
+          <TextArea id="public-key" isReadOnly isMonospaced value={page.key.publicPem} minimumRows={3} />
+        </Stack>
+      )}
     </Stack>
   );
 };
@@ -225,6 +363,7 @@ const App = () => {
   useEffect(() => { invoke('whoAmI').then((r) => setAdmin(r.admin)).catch(() => setAdmin(undefined)); }, []);
 
   const [version, setVersion] = useState(0); // tells the form to reload its supplier list
+  const [releases, setReleases] = useState(0); // tells "Sign for the bank" to reload after an approval
   const load = () => {
     setVersion((n) => n + 1);
     return invoke('listHeld').then(setData).catch((e) => setData({ held: [], error: String(e) }));
@@ -246,18 +385,20 @@ const App = () => {
 
   return (
     <Stack space="space.200">
-      <Text>A bank-detail change puts the supplier on hold, with its warning signs, until the right, separate people verify it. Check every line of a payment file here before it goes to the bank. People and AI agents ask the same gate before they pay.</Text>
+      <Text>A bank-detail change puts the supplier on hold, with its warning signs, until the right, separate people verify it. Check every line of a payment file here, and have two people sign it before it goes to the bank. People and AI agents ask the same gate before they pay.</Text>
       <Tabs id="payment-gate-tabs">
         <TabList>
           <Tab>On hold</Tab>
           <Tab>Report a bank-detail change</Tab>
           <Tab>Check a payment file</Tab>
+          <Tab>Sign for the bank</Tab>
           <Tab>Import suppliers</Tab>
           <Tab>Demo</Tab>
         </TabList>
         <TabPanel><Box paddingBlock="space.200"><Held data={data} /></Box></TabPanel>
         <TabPanel><Box paddingBlock="space.200"><ReportChange onDone={load} version={version} /></Box></TabPanel>
-        <TabPanel><Box paddingBlock="space.200"><PaymentFile /></Box></TabPanel>
+        <TabPanel><Box paddingBlock="space.200"><PaymentFile onApproved={() => setReleases((n) => n + 1)} /></Box></TabPanel>
+        <TabPanel><Box paddingBlock="space.200"><SignForBank version={releases} /></Box></TabPanel>
         <TabPanel><Box paddingBlock="space.200"><ImportSuppliers onDone={load} admin={admin} /></Box></TabPanel>
         <TabPanel>
           <Box paddingBlock="space.200">

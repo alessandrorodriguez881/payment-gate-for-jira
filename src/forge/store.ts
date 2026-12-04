@@ -2,6 +2,7 @@
 // Key-Value Store (@forge/kvs, see kvs-store.ts); in the tests by MemoryStore.
 import type { ChangeRequest, ChangeStatus, Requirements, RunLine, ScheduledPayment, Signal, Vendor, Verification } from '../core/gate';
 import type { PolicyPageInfo } from '../core/policy-text';
+import type { Release, SigningKey } from '../core/release';
 
 export interface PendingChange {
   request: ChangeRequest;
@@ -61,6 +62,14 @@ export interface Store {
   /** The Confluence page with the policy, once "Set up demo" wrote it (policy-text.ts). */
   getPolicyPage(): Promise<PolicyPageInfo | undefined>;
   putPolicyPage(page: PolicyPageInfo): Promise<void>;
+  /** "Sign for the bank" (4-dec): each file for the bank, waiting for its second approval, signed or stopped. */
+  getRelease(id: string): Promise<Release | undefined>;
+  putRelease(r: Release): Promise<void>;
+  listReleases(): Promise<Release[]>;
+  deleteRelease(id: string): Promise<void>;
+  /** The site's signing key. In Forge it lives in secret storage (encrypted) and never goes to the page. */
+  getSigningKey(): Promise<SigningKey | undefined>;
+  putSigningKey(k: SigningKey): Promise<void>;
 }
 
 /** by: who logged the request or made the run, as the app saw it (never read from the Jira issue). */
@@ -121,4 +130,12 @@ export class MemoryStore implements Store {
   private policyPage?: PolicyPageInfo;
   async getPolicyPage() { return this.policyPage ? structuredClone(this.policyPage) : undefined; }
   async putPolicyPage(page: PolicyPageInfo) { this.policyPage = structuredClone(page); }
+  releases = new Map<string, Release>();
+  signingKey?: SigningKey;
+  async getRelease(id: string) { const r = this.releases.get(id); return r ? structuredClone(r) : undefined; }
+  async putRelease(r: Release) { this.releases.set(r.id, structuredClone(r)); }
+  async listReleases() { return [...this.releases.values()].map((r) => structuredClone(r)); }
+  async deleteRelease(id: string) { this.releases.delete(id); }
+  async getSigningKey() { return this.signingKey ? { ...this.signingKey } : undefined; }
+  async putSigningKey(k: SigningKey) { this.signingKey = { ...k }; }
 }
