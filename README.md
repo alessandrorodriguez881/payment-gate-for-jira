@@ -43,7 +43,7 @@ claude mcp add --transport http payment-gate https://mcp.atlassian.com/forge/014
 ```
 Sign in when it asks, then ask it to pay Bluewave Cloud Ltd (`V-BLUE`, verified account `IE59DEMO99990300000003`): 12,900 EUR comes back PAY, and 30,000 EUR comes back ESCALATE (above the agent's daily mandate of 25,000). Asked to pay Acme's new account, it gets HOLD.
 
-On 28-nov the route was walked on a brand-new Jira site, as a judge would: steps 1 to 4, 6, 8 and 9 and the validator path gave what this table says. Step 7, the signed file, was added on 5-dec: it is in the code and the tests, and it reaches the judges' app with the next deployment. Step 5 was tried on the developer's test site; on the brand-new site Rovo had no agents yet, so the button stayed hidden, as designed, and on 2-dec it still did not show there. The MCP answers were tried on the developer's test site.
+On 28-nov the route was walked on a brand-new Jira site, as a judge would: steps 1 to 4, 6, 8 and 9 and the validator path gave what this table says. Step 7, the signed file, was added on 4-dec: it is in the code and the tests, and it reaches the judges' app with the next deployment. Step 5 was tried on the developer's test site; on the brand-new site Rovo had no agents yet, so the button stayed hidden, as designed, and on 2-dec it still did not show there. The MCP answers were tried on the developer's test site.
 
 ### Run the tests (no keys, no network, no install)
 Node.js 24 or later (`npm install` only adds the Forge SDK; the rules and their tests use none of it):
