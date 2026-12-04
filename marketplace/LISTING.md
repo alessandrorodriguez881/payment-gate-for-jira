@@ -1,6 +1,6 @@
 # Payment Gate for Jira: the Marketplace listing (draft 1, 1 December 2026)
 
-Text to paste into Atlassian's listing form when the listing is submitted, which needs Alessandro's written yes. `npm test` checks every field against its limit (`test/listing.test.ts`). `<SUPPORT_EMAIL>`, `<DOCS_URL>` and `<PRIVACY_URL>` are still missing: they are his public details.
+Text to paste into Atlassian's listing form when the listing is submitted, which needs Alessandro's written yes. `npm test` checks every field against its limit (`test/listing.test.ts`). His public details, given on 4-dec: the publisher name (Alessandro Lair), the support email, and the README and privacy policy in the public repository.
 
 We list a **copy** of the app (`scripts/marketplace-copy.mjs`), never the app the judges install: "Once you've listed an app on the Marketplace, you won't be able to distribute the app via the developer console".
 
@@ -99,10 +99,10 @@ Payment Gate for Jira Cloud. Holds a supplier while a bank-detail change is veri
 
 | Field | Value |
 |---|---|
-| Support contact | `<SUPPORT_EMAIL>`: a generic address, not a personal one (❓ his) |
+| Support contact | [email removed] |
 | Response time | We reply within 3 business days (Madrid time). |
-| Documentation | `<DOCS_URL>`: the README in a public place (❓ his) |
-| Privacy policy | `<PRIVACY_URL>`: `PRIVACY.md` in a public place (❓ his) |
+| Documentation | https://github.com/alessandrorodriguez881/payment-gate-for-jira#readme |
+| Privacy policy | https://github.com/alessandrorodriguez881/payment-gate-for-jira/blob/main/PRIVACY.md |
 | EULA | Atlassian's standard one (🔬 pick it in the form) |
 | Pricing | Free |
 | Product | Jira Cloud. Confluence is optional: it only holds the policy page (🔬 check whether the form asks for Confluence too, because of the Confluence scopes) |
@@ -121,7 +121,7 @@ Not required, but Atlassian says a missing tab slows the review.
 - **Data residency:** 🔬 check what Atlassian says for an app that only uses Forge storage, before answering.
 - **Authentication and authorization:** handled by Forge. The admin-only actions (supplier import, "Set up demo") are checked on the server as the person who pressed the button.
 - **AI:** the app itself calls no language model. Rules decide; the Rovo agent (Atlassian's Rovo) only explains the gate's answer.
-- **Security contact:** `<SUPPORT_EMAIL>`.
+- **Security contact:** [email removed].
 
 ### Why each scope
 | Scope | Why the app needs it |

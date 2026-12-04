@@ -2,7 +2,7 @@
 
 Last updated: 1 December 2026
 
-Payment Gate is a Forge app for Jira, published by <PUBLISHER_NAME> ("we"). It puts a supplier's payments on hold while a change of bank details is verified, and it blocks a payment run in Jira when one of its lines is not payable.
+Payment Gate is a Forge app for Jira, published by Alessandro Lair ("we"). It puts a supplier's payments on hold while a change of bank details is verified, and it blocks a payment run in Jira when one of its lines is not payable.
 
 ## In short
 
@@ -47,7 +47,7 @@ The data that "Set up demo" creates is invented: the companies, people, phone nu
 
 ## Contact
 
-<SUPPORT_CONTACT>
+Alessandro Lair, [email removed]
 
 ## Changes
 
