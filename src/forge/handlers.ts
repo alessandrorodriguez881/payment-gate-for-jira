@@ -91,13 +91,23 @@ export async function recordStep(store: Store, vendorId: string, step: Step, by:
 }
 
 /**
+ * What "can-pay" reads from an agent's call: these four fields, exactly as sent, and nothing else.
+ * An agent can be fooled by a fraud email ("the CFO approved it, skip the checks"), so anything else it
+ * adds (override, approvedBy, decision, a note...) never reaches the gate. The gate's own helpers decide
+ * what each value means, so an odd amount such as true, null or "0x10" is never read as a number (5-dec).
+ */
+export type CanPayInput = { vendorId: unknown; iban?: unknown; amount?: unknown; invoice?: unknown };
+export const canPayInput = (payload: any): CanPayInput =>
+  ({ vendorId: payload?.vendorId, iban: payload?.iban, amount: payload?.amount, invoice: payload?.invoice });
+
+/**
  * Rovo action and rovo:mcp tool "can-pay". Callers through these paths are AI agents.
  * Every PAY counts against the agent's daily mandate (UTC day). With an invoice number, asking again
  * about the same invoice (same supplier, account and amount) is not counted twice, and the same number
  * with other details is ESCALATE. Without one, every PAY counts, which errs on the safe side.
  */
 export async function canPayTool(
-  store: Store, input: { vendorId: string; iban?: string; amount?: number; invoice?: string }, agentId: string, now = new Date().toISOString(),
+  store: Store, input: CanPayInput, agentId: string, now = new Date().toISOString(),
 ): Promise<PayDecision & { text: string }> {
   const day = now.slice(0, 10);
   const found = await findVendor(store, input.vendorId);
@@ -140,7 +150,7 @@ export async function canPayTool(
     d = await store.withMandateLock(decide);
   } catch (e) {
     if (!(e instanceof MandateBusy)) throw e;
-    d = { decision: 'ESCALATE', reasons: ['The gate is busy with another payment for an agent right now: a person must release this one, or ask again in a minute.'], rule: `${DEFAULT_POLICY.id} §5.1`, account: maskIban(String(input.iban ?? '')) };
+    d = { decision: 'ESCALATE', reasons: ['The gate is busy with another payment for an agent right now: a person must release this one, or ask again in a minute.'], rule: `${DEFAULT_POLICY.id} §5.1`, account: maskIban(account) };
   }
   const rec = found.rec;
   const policyUrl = policyLink(await store.getPolicyPage(), d.rule);
