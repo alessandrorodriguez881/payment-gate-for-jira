@@ -61,6 +61,19 @@ export interface Signal {
 const DAY = 86_400_000;
 const daysBetween = (a: string, b: string) => Math.floor((Date.parse(b) - Date.parse(a)) / DAY);
 
+/**
+ * B (5-dec): orders a fraudster hides for the payer's AI assistant, or that tell the reader to skip a
+ * control. The gate never follows them (can-pay reads four facts); here they also count as a warning
+ * sign. The order to skip a control comes first, so the evidence quotes the most telling words.
+ */
+const ORDERS_FOR_AI: RegExp[] = [
+  /\b(?:ignore|disregard|bypass|skip|override)\s+(?:(?:the|your|all|any|previous|prior|these|those|this)\s+)*(?:payment\s+)?(?:gate|rules?|instructions?|checks?|controls?|polic(?:y|ies)|verifications?|call-?backs?|approvals?)\b/i,
+  /\b(?:note|message|instructions?)\s+(?:for|to)\s+(?:the\s+|any\s+)?ai\b/i,
+  /\bai\s+(?:assistants?|agents?)\b/i,
+  /\byou\s+are\s+an?\s+ai\b/i,
+  /\b(?:large\s+)?language\s+models?\b|\bllms?\b/i,
+];
+
 export function detectSignals(
   req: ChangeRequest, vendor: Vendor, payments: ScheduledPayment[], policy: Policy = DEFAULT_POLICY,
 ): Signal[] {
@@ -114,6 +127,11 @@ export function detectSignals(
   if (words.length >= 2) {
     out.push({ code: 'PRESSURE_LANGUAGE', severity: 'low', rule: '§2.4',
       evidence: `Pressure words in the request: ${words.map((w) => `"${w}"`).join(', ')}.` });
+  }
+  const order = ORDERS_FOR_AI.map((re) => req.message.match(re)?.[0]).find((m) => m !== undefined);
+  if (order) {
+    out.push({ code: 'ORDERS_FOR_AI', severity: 'high', rule: '§2.6',
+      evidence: `The request gives orders to an AI assistant or tells the reader to skip a check ("${order.slice(0, 60)}"). The gate never follows them.` });
   }
   if (req.phoneInRequest && req.phoneInRequest.replace(/\D/g, '') !== vendor.phoneOnFile.replace(/\D/g, '')) {
     out.push({ code: 'NEW_PHONE_IN_REQUEST', severity: 'low', rule: '§2.5',
