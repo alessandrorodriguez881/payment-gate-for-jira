@@ -1,6 +1,6 @@
 # Noise bench: how often the gate raises the bar, for fraud and for legit changes
 
-Run with `npm test` (Node 24, no dependencies). Generator: `src/bench/generate.ts` (seeded). Thresholds were written in `test/bench.test.ts` **before the first run** (13-nov-2026) and were not changed afterwards.
+Run with `npm run bench` to print the table; `npm test` checks its thresholds (Node 24, no dependencies). Generator: `src/bench/generate.ts` (seeded). Thresholds were written in `test/bench.test.ts` **before the first run** (13-nov-2026) and were not changed afterwards.
 
 **What "elevated" means:** a change that needs 2 approvals and the confirmation of a colleague who works with the supplier, on top of the call-back that **every** change needs. A miss here does not mean the fraud is paid: no new account is payable before its verification steps (tested as an invariant on all 640 cases).
 
