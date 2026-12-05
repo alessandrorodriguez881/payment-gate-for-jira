@@ -311,7 +311,7 @@ test('on a supplier imported from the ERP, the form\'s requester cannot verify t
   assert.ok(s.ok && s.status.state === 'ON_HOLD' && s.status.violations.some((x) => /cannot be the requester/.test(x)));
 });
 
-test('the judges\' route in the README, step 8: these exact values put Luma on hold with 5 signs and 3 missing steps', async () => {
+test('the judges\' route in the README, step 9: these exact values put Luma on hold with 5 signs and 3 missing steps', async () => {
   const { store, jira } = await demoSite();
   const form = {
     vendorId: 'V-LUMA', newIban: 'GB82 WEST 1234 5698 7654 32', senderEmail: 'accounts@lumaprint-billing.example',
