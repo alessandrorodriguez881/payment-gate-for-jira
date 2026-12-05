@@ -11,6 +11,12 @@ import { approveFile, approveRelease, releasesPage, releaseView, verifyFile } fr
 import { fileHash, fingerprintOf, newSigningKey, signText, verifyText } from '../src/core/release.ts';
 import { makeIban } from '../src/core/iban.ts';
 import { CHANGE_REQUESTS } from '../src/core/demo-data.ts';
+import { spawnSync } from 'node:child_process';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { verifyBankFile } from '../scripts/verify-bank-file.mjs';
 
 const NOW = '2026-12-07T09:00:00Z';
 const LATER = '2026-12-07T09:20:00Z';
@@ -209,4 +215,55 @@ test('one key per site; the page gets the public key only; "Set up demo" again c
   assert.ok(await setupSite(store, jira, LATER));
   assert.equal((await store.listReleases()).length, 0);
   assert.equal((await store.getSigningKey())!.fingerprint, [...fps][0], 'the site keeps its key');
+});
+
+// The statement as signed, rebuilt with another key: what a forger would send with a changed file.
+function resign(signatureFile: string, key: { privatePem: string; publicPem: string; fingerprint: string }, edit = (s: string) => s) {
+  const statement = edit(signatureFile.split('\n-----END PAYMENT GATE STATEMENT-----')[0].replace('-----BEGIN PAYMENT GATE STATEMENT-----\n', ''));
+  return ['-----BEGIN PAYMENT GATE STATEMENT-----', statement, '-----END PAYMENT GATE STATEMENT-----',
+    '-----BEGIN ED25519 SIGNATURE (BASE64)-----', signText(statement, key.privatePem), '-----END ED25519 SIGNATURE (BASE64)-----', key.publicPem.trim()].join('\n');
+}
+
+test('Offline check without the app (scripts/verify-bank-file.mjs): the signed file passes; a changed copy, a changed statement or another key does not', async () => {
+  const { store } = await demo();
+  const r = await signedSample(store);
+  const file = r.file!, sig = r.signatureFile!, fp = r.fingerprint!;
+  const ok = verifyBankFile(file, sig);
+  assert.ok(ok.ok, ok.reason);
+  assert.equal(ok.fingerprint, fp);
+  assert.ok(verifyBankFile(`\uFEFF${file.replace(/\n/g, '\r\n')}\r\n`, sig.replace(/\n/g, '\r\n'), fp.toLowerCase().replace(/ /g, '')).ok,
+    'saved on Windows, and the key typed without spaces');
+  assert.match(verifyBankFile(r.tampered!, sig).reason!, /not the signed file/);
+  assert.match(verifyBankFile(file, sig.replace(/Payments: (\d+)/, (_m, n) => `Payments: ${Number(n) + 1}`)).reason!, /signature is not valid/);
+  assert.match(verifyBankFile(file, 'hello').reason!, /not a Payment Gate signature file/);
+  // A forger signs with a key of their own: the statement still names the site's key, so it fails...
+  const other = newSigningKey();
+  assert.match(verifyBankFile(file, resign(sig, other)).reason!, /names the key .* but another key signed it/);
+  // ...unless they also rewrite that line. Then only comparing the key with the one the app shows catches it.
+  const smart = resign(sig, other, (s) => s.replace(fp, other.fingerprint));
+  assert.ok(verifyBankFile(file, smart).ok);
+  assert.match(verifyBankFile(file, smart, fp).reason!, /Another key signed this/);
+});
+
+test('Offline check from the command line: exit code 0 for the signed file, 1 for a changed copy or another key, 2 for wrong arguments', async () => {
+  const { store } = await demo();
+  const r = await signedSample(store);
+  const script = fileURLToPath(new URL('../scripts/verify-bank-file.mjs', import.meta.url));
+  const dir = mkdtempSync(join(tmpdir(), 'pg-verify-'));
+  try {
+    const put = (name: string, text: string) => { const p = join(dir, name); writeFileSync(p, text); return p; };
+    const file = put('payments.xml', r.file!), changed = put('changed.xml', r.tampered!), sig = put('signature.txt', r.signatureFile!);
+    const run = (...args: string[]) => spawnSync(process.execPath, [script, ...args], { encoding: 'utf8' });
+    const good = run(file, sig, '--fingerprint', r.fingerprint!);
+    assert.equal(good.status, 0, good.stderr);
+    assert.match(good.stdout, /^OK: this is exactly the file/);
+    assert.match(good.stdout, /Payment Gate for Jira: file for the bank, signed/);
+    const bad = run(changed, sig);
+    assert.equal(bad.status, 1);
+    assert.match(bad.stderr, /^DO NOT UPLOAD: This is not the signed file/);
+    assert.equal(run(file, sig, '--fingerprint', 'ABCD 1234 EF56 7890').status, 1);
+    assert.equal(run(file).status, 2);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 });
