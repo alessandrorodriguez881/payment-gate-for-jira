@@ -22,6 +22,7 @@ export function policySections(policy: Policy = DEFAULT_POLICY, agentMandate = 2
         { id: '1.2', title: 'Pay only the verified account', text: [
           'A payment goes out only to the verified account on file for that supplier (PAY). Any other account is blocked (BLOCK), whoever prepares the payment: a person, a payment file or an AI agent.',
           'The same check runs before a payment run is released and on every line of a payment file (CSV or SEPA pain.001) before it goes to the bank.',
+          'An account written with an invisible character, or with a character that only looks like a letter or digit (from another alphabet, or a full-width digit), is blocked too, even if it reads as the verified account once cleaned up: the bank gets the account as it is written.',
         ] },
         { id: '1.3', title: 'A "new" account that is already on file', text: [
           'If a change request gives the account that is already on file, there is nothing to change. It is recorded as a low warning sign.',

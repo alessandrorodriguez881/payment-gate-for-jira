@@ -60,6 +60,8 @@ export type ReleaseView = ReturnType<typeof releaseView>;
 export async function approveFile(store: Store, text: string, by: string, now: string) {
   if (text.length > MAX_TEXT) return { ok: false as const, message: 'This file is too big to sign here (over 120,000 characters).' };
   const check = await checkPaymentFile(store, text, by);
+  const whole = check.rejected.find((x) => x.whole);
+  if (whole) return { ok: false as const, message: `This file cannot be approved: ${whole.reason}` };
   const bank = check.ok ? text : check.clean?.text;
   if (!bank) return { ok: false as const, message: 'No line of this file can be paid now: there is nothing to approve.' };
   const again = await checkPaymentFile(store, bank, by);
@@ -149,15 +151,16 @@ export async function verifyFile(store: Store, text: string, viewer: string) {
     return { verdict: 'SIGNED' as const, release: releaseView(exact, viewer) };
   }
   if (exact) return { verdict: exact.state, release: releaseView(exact, viewer) };
-  const lines = parsePaymentFile(text).lines;
+  const file = parsePaymentFile(text);
+  const lines = file.lines;
   const best = all.filter((r) => r.state === 'SIGNED')
     .map((r) => ({ r, n: likeness(r.payments, lines) }))
     .filter((x) => x.n > 0 && x.n * 2 >= x.r.payments.length)
     .sort((a, b) => b.n - a.n || (b.r.signedAt ?? '').localeCompare(a.r.signedAt ?? ''))[0];
   if (!best) return { verdict: 'UNKNOWN' as const, lines: notPay };
-  const changes = paymentChanges(best.r.payments, lines);
+  const changes = paymentChanges(best.r.payments, lines, file.rejected.filter((x) => !x.whole).map((x) => x.line));
   return {
     verdict: 'CHANGED' as const, release: releaseView(best.r, viewer), lines: notPay,
-    changes: changes.length ? changes : ['The payments are the same, but other text in the file changed (a reference, a date or a total).'],
+    changes: changes.length ? changes : ['The payments are the same, but other text in the file changed (for example how an account is written, a reference, a date or a total).'],
   };
 }

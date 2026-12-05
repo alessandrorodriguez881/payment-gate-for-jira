@@ -20,6 +20,32 @@ export function normalizeIban(raw: string): string {
   return raw.replace(/[\s\-.\u200B-\u200D\u2060\uFEFF]/g, '').toUpperCase();
 }
 
+/**
+ * The first character of a typed account that people do not type in one (6-dec): anything but plain
+ * letters, digits, spaces, dashes and dots. An invisible character, or a look-alike such as a Cyrillic
+ * "І", a dotless "ı" or a full-width "０", can make the account a bank reads differ from the one the gate
+ * checked (normalizeIban drops or upper-cases some of them), so the gate never clears it. Spaces, tabs
+ * and line breaks around the account do not count. Says what it is, for a person; undefined when there
+ * is none.
+ */
+export function oddAccountCharacter(raw: string): string | undefined {
+  for (const ch of raw.replace(/^[ \t\r\n]+|[ \t\r\n]+$/g, '')) {
+    if (/[A-Za-z0-9\-.\p{Zs}]/u.test(ch)) continue;
+    const code = `U+${ch.codePointAt(0)!.toString(16).toUpperCase().padStart(4, '0')}`;
+    if (/[\p{C}\p{Zl}\p{Zp}]/u.test(ch)) return `an invisible character (${code})`;
+    if (/\p{M}/u.test(ch)) return `an accent mark (${code})`;
+    if (/[\p{L}\p{N}]/u.test(ch)) return `"${ch}" (${code}), which only looks like a plain letter or digit`;
+    return `"${ch}" (${code})`;
+  }
+  return undefined;
+}
+
+/** Why the gate blocks an account with such a character; undefined when the account has none. */
+export function oddAccountReason(raw: string): string | undefined {
+  const odd = oddAccountCharacter(raw);
+  return odd && `The account contains ${odd}. The gate only clears an account written in plain letters and digits (spaces, dashes and dots are fine): type it again by hand.`;
+}
+
 function mod97(digits: string): number {
   // Process in chunks so we never exceed Number precision.
   let remainder = 0;

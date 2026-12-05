@@ -2,7 +2,7 @@
 // goes through canPay(). A bank-detail change puts the supplier ON HOLD until the
 // policy's verification steps are done by the right, separate people.
 // Rules decide; Rovo only explains. Everything here is deterministic and testable.
-import { checkIban, ibanCountry, maskIban, normalizeIban } from './iban';
+import { checkIban, ibanCountry, maskIban, normalizeIban, oddAccountReason } from './iban';
 import { classifySender } from './domain';
 
 export type Severity = 'high' | 'medium' | 'low';
@@ -254,6 +254,10 @@ export function canPay(
   // A held supplier answers HOLD above even without an amount or account ("Can we pay Acme today?").
   // Otherwise no account, or a missing, negative or non-numeric amount ("30000 EUR" read as NaN), never comes back as PAY.
   // It does not say which account is on file either: anyone who can ask would learn part of it.
+  // An account typed with an invisible character or a look-alike is never cleared (6-dec), even when
+  // it reads as the verified one once cleaned up: the bank gets the text as it is written.
+  const odd = oddAccountReason(iban);
+  if (odd) return { decision: 'BLOCK', reasons: [odd], rule: `${policy.id} §1.2`, account };
   if (!target) {
     return { decision: 'BLOCK', reasons: ['No account was given: the gate only clears a payment to a named account, and it never assumes the one on file.'], rule: `${policy.id} §1.2`, account };
   }

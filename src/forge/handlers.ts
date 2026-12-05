@@ -5,7 +5,7 @@ import {
   canPay, changeStatus, detectSignals, requirementsFor, riskLevel, validatePaymentRun,
   DEFAULT_POLICY, type Caller, type ChangeRequest, type PayDecision, type RunLine, type VendorState,
 } from '../core/gate';
-import { maskIban, normalizeIban } from '../core/iban';
+import { maskIban, normalizeIban, oddAccountReason } from '../core/iban';
 import { CHANGE_REQUESTS, PAYMENTS, VENDORS } from '../core/demo-data';
 import { planImport } from '../core/supplier-import';
 import { cleanPaymentFile, matchSuppliers, parseAmount, parsePaymentFile } from '../core/payment-file';
@@ -218,13 +218,17 @@ export async function withRuleLinks<T extends { rule: string }>(store: Store, ro
   return page ? rows.map((r) => ({ ...r, ruleUrl: policyLink(page, r.rule) })) : rows;
 }
 
-export function gateRow(state: VendorState | undefined, l: RunLine & { line?: number; name?: string }, caller: Caller): GateRow {
-  const d = canPay(state, l.iban, l.amount, caller);
+export function gateRow(state: VendorState | undefined, l: RunLine & { line?: number; name?: string; typed?: string }, caller: Caller): GateRow {
+  // A file line keeps the account as written when it has an invisible or look-alike character: the gate checks that.
+  const typed = l.typed ?? l.iban;
+  const d = canPay(state, typed, l.amount, caller);
+  // A look-alike account matches no supplier: saying so is clearer than "no supplier has this account".
+  const odd = l.vendorId ? undefined : oddAccountReason(typed);
   return {
     line: l.line, vendorId: l.vendorId,
     supplier: state?.vendor.name ?? (l.name ? `${l.name} (name in the file)` : l.vendorId || 'Unknown'),
     amount: l.amount, currency: l.currency, account: d.account, decision: d.decision,
-    reason: l.vendorId ? d.reasons[0] : NO_SUPPLIER, rule: d.rule,
+    reason: l.vendorId ? d.reasons[0] : odd ?? NO_SUPPLIER, rule: odd ? `${DEFAULT_POLICY.id} §1.2` : d.rule,
   };
 }
 
@@ -241,9 +245,12 @@ export async function checkPaymentFile(store: Store, text: string, by: string) {
   const count = (d: string) => rows.filter((r) => r.decision === d).length;
   const ok = rows.length > 0 && file.rejected.length === 0 && rows.every((r) => r.decision === 'PAY');
   const paid = rows.flatMap((r) => (r.decision === 'PAY' && r.line ? [r.line] : []));
-  const clean = ok ? undefined : cleanPaymentFile(text, paid);
+  // Totals that do not add up are a problem with the whole file: no clean copy, which would rewrite them.
+  const clean = ok || file.rejected.some((x) => x.whole) ? undefined : cleanPaymentFile(text, paid);
   return {
-    format: file.format, rows, rejected: file.rejected, lines: lines.map(({ vendorId, iban, amount, currency }) => ({ vendorId, iban, amount, currency })),
+    // A line whose account has an odd character keeps it as written, so a payment run made from this
+    // check is blocked by the workflow validator too, not only on this page.
+    format: file.format, rows, rejected: file.rejected, lines: lines.map(({ vendorId, iban, typed, amount, currency }) => ({ vendorId, iban: typed ?? iban, amount, currency })),
     ok,
     summary: { PAY: count('PAY'), HOLD: count('HOLD'), BLOCK: count('BLOCK'), ESCALATE: count('ESCALATE') },
     clean: clean ? { text: clean, payments: paid.length } : undefined,

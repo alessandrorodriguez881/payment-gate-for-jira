@@ -6,12 +6,19 @@
 // A line without a supplier id is matched to the supplier master by its IBAN (the verified account,
 // the new account of an open change, or a rejected account). An IBAN no supplier has stays unmatched,
 // and the gate blocks it. Amounts that could be read two ways ("1.250", "1,250") are rejected.
-import { normalizeIban } from './iban';
+import { normalizeIban, oddAccountCharacter } from './iban';
 import { csvSeparator, parseCsv } from './supplier-import';
 import type { RunLine, VendorState } from './gate';
 
-export interface FileLine extends RunLine { line: number; name?: string }
-export interface PaymentFile { format: 'csv' | 'pain.001'; lines: FileLine[]; rejected: { line: number; reason: string }[] }
+/**
+ * One payment of a file. `typed` is the account exactly as the file writes it, kept only when it has a
+ * character people do not type in an account (an invisible one, or a look-alike): the gate blocks it.
+ */
+export interface FileLine extends RunLine { line: number; name?: string; typed?: string }
+/** `whole`: a problem with the file itself (its totals), so no line of it may be approved or cleaned. */
+export interface PaymentFile { format: 'csv' | 'pain.001'; lines: FileLine[]; rejected: { line: number; reason: string; whole?: boolean }[] }
+
+const typedIfOdd = (raw: string) => (oddAccountCharacter(raw) ? { typed: raw } : {});
 
 const MAX_LINES = 500;
 
@@ -73,7 +80,7 @@ const TX = /<(?:\w+:)?CdtTrfTxInf[\s>][\s\S]*?<\/(?:\w+:)?CdtTrfTxInf>/g;
 function parsePain001(xml: string): PaymentFile {
   const out: PaymentFile = { format: 'pain.001', lines: [], rejected: [] };
   const count = (block: string, t: string) => (block.match(new RegExp(`<(?:\\w+:)?${t}[\\s>]`, 'g')) ?? []).length;
-  const tag = (block: string, path: string[]): { text: string; attrs: string } | undefined => {
+  const tag = (block: string, path: string[]): { text: string; raw: string; attrs: string } | undefined => {
     let cur = block;
     let attrs = '';
     for (const t of path) {
@@ -82,17 +89,20 @@ function parsePain001(xml: string): PaymentFile {
       attrs = m[1] ?? '';
       cur = m[2];
     }
-    return { text: cur.trim(), attrs };
+    // `raw` is the value as written: trim() would also drop a byte-order mark, which a bank would read.
+    return { text: cur.trim(), raw: cur, attrs };
   };
   const unescape = (s: string) => s.replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&apos;/g, "'").replace(/&amp;/g, '&');
-  const blocks = stripXml(xml).match(TX) ?? [];
+  const stripped = stripXml(xml);
+  const blocks = stripped.match(TX) ?? [];
   if (blocks.length === 0) out.rejected.push({ line: 1, reason: 'No credit transfer (CdtTrfTxInf) found in this pain.001 file.' });
   blocks.slice(0, MAX_LINES).forEach((b, i) => {
     const line = i + 1;
     // One transaction pays one account one amount: anything else is refused, never guessed.
     if (count(b, 'CdtrAcct') > 1 || count(b, 'IBAN') > 1) return out.rejected.push({ line, reason: `Transaction ${line}: more than one creditor account.` });
     if (count(b, 'Amt') > 1 || count(b, 'InstdAmt') > 1) return out.rejected.push({ line, reason: `Transaction ${line}: more than one amount.` });
-    const iban = tag(b, ['CdtrAcct', 'Id', 'IBAN'])?.text;
+    const account = tag(b, ['CdtrAcct', 'Id', 'IBAN']);
+    const iban = account?.text;
     const amt = tag(b, ['Amt', 'InstdAmt']);
     const name = tag(b, ['Cdtr', 'Nm'])?.text;
     if (!iban) return out.rejected.push({ line, reason: `Transaction ${line}: no creditor IBAN.` });
@@ -100,10 +110,57 @@ function parsePain001(xml: string): PaymentFile {
     const amount = amt && /^\d+(\.\d{1,2})?$/.test(amt.text) ? Number(amt.text) : undefined;
     if (!amount) return out.rejected.push({ line, reason: `Transaction ${line}: the amount "${amt?.text ?? ''}" is not a positive number with up to 2 decimals.` });
     const ccy = amt!.attrs.match(/Ccy="([A-Z]{3})"/)?.[1];
-    out.lines.push({ line, vendorId: '', iban: normalizeIban(iban), amount, currency: ccy, name: name ? unescape(name) : undefined });
+    out.lines.push({ line, vendorId: '', iban: normalizeIban(iban), amount, currency: ccy, name: name ? unescape(name) : undefined, ...typedIfOdd(account!.raw) });
   });
   if (blocks.length > MAX_LINES) out.rejected.push({ line: MAX_LINES + 1, reason: `Only the first ${MAX_LINES} transactions are checked.` });
+  if (blocks.length) checkTotals(stripped, out);
   return out;
+}
+
+// The file's own counts and control sums must add up (6-dec). A bank refuses a file whose NbOfTxs or
+// CtrlSum is wrong, and a payment added or removed by hand often leaves them wrong: two people must never
+// sign a file whose header says something else than its payments. So the whole file is refused, and not
+// cleaned either (cleaning rewrites the totals, which would hide it). Both totals are optional.
+const PMTINF = /<(?:\w+:)?PmtInf[\s>][\s\S]*?<\/(?:\w+:)?PmtInf>/g;
+const amountCents = (tx: string) => {
+  const s = tx.match(/<(?:\w+:)?InstdAmt[^>]*>([^<]*)</)?.[1].trim() ?? '';
+  return /^\d+(\.\d{1,2})?$/.test(s) ? Math.round(Number(s) * 100) : Number.NaN;
+};
+/** A CtrlSum in cents, exactly: "16050.000" is 16050.00, "16050.004" is not a sum of cents at all. */
+const sumCents = (s: string) => {
+  const m = /^(\d+)(?:\.(\d+))?$/.exec(s);
+  const frac = (m?.[2] ?? '').padEnd(2, '0');
+  return m && !/[1-9]/.test(frac.slice(2)) ? Number(m[1]) * 100 + Number(frac.slice(0, 2)) : Number.NaN;
+};
+
+function totalsProblems(who: string, has: string, head: string, txs: string[]): string[] {
+  const out: string[] = [];
+  const nb = head.match(/<(?:\w+:)?NbOfTxs>([^<]*)</)?.[1].trim();
+  const sum = head.match(/<(?:\w+:)?CtrlSum>([^<]*)</)?.[1].trim();
+  if (nb !== undefined && !(/^\d+$/.test(nb) && Number(nb) === txs.length)) {
+    out.push(`${who} says NbOfTxs ${nb || '(empty)'}, but ${has} ${txs.length} payment${txs.length === 1 ? '' : 's'}.`);
+  }
+  const total = txs.reduce((s, tx) => s + amountCents(tx), 0);
+  // An amount the check cannot read is already refused on its own line: no second message for it.
+  if (sum !== undefined && !Number.isNaN(total) && sumCents(sum) !== total) {
+    out.push(`${who} says CtrlSum ${sum || '(empty)'}, but its payments add up to ${(total / 100).toFixed(2)}.`);
+  }
+  return out;
+}
+
+function checkTotals(x: string, out: PaymentFile) {
+  const refuse = (line: number, reasons: string[]) => reasons.forEach((r) => out.rejected.push({ line, reason: `${r} A bank refuses such a file: export it again from the ERP.`, whole: true }));
+  const header = x.match(/<(?:\w+:)?GrpHdr[\s>][\s\S]*?<\/(?:\w+:)?GrpHdr>/)?.[0];
+  if (header) refuse(1, totalsProblems("The file's header", 'the file has', header, x.match(TX) ?? []));
+  // A block's problem is shown on the line of its first transaction.
+  let before = 0;
+  (x.match(PMTINF) ?? []).forEach((block, k) => {
+    const txs = block.match(TX) ?? [];
+    const cut = block.search(/<(?:\w+:)?CdtTrfTxInf[\s>]/);
+    const id = block.match(/<(?:\w+:)?PmtInfId>([^<]*)</)?.[1].trim();
+    refuse(before + 1, totalsProblems(`Payment block ${id || `number ${k + 1}`}`, 'it has', cut < 0 ? block : block.slice(0, cut), txs));
+    before += txs.length;
+  });
 }
 
 function parseCsvFile(text: string): PaymentFile {
@@ -125,12 +182,14 @@ function parseCsvFile(text: string): PaymentFile {
     const cell = (f: keyof typeof ALIASES) => (col[f] >= 0 ? (r[col[f]] ?? '').trim() : '');
     const iban = normalizeIban(cell('iban'));
     if (!iban) return out.rejected.push({ line, reason: 'No IBAN.' });
+    // The account as written: trim() would also drop a byte-order mark, which a bank would read.
+    const typed = typedIfOdd(r[col.iban] ?? '');
     // The supplier id is looked up in Forge storage, whose keys allow only these characters.
     if (cell('id') && !/^[A-Za-z0-9:._#-]{1,64}$/.test(cell('id'))) return out.rejected.push({ line, reason: `Supplier id "${cell('id').slice(0, 64)}" can only use letters, digits and : . _ # - (up to 64).` });
     const amount = parseAmount(cell('amount'));
     if (amount === undefined) return out.rejected.push({ line, reason: `The amount "${cell('amount')}" is not a positive number, or could be read two ways (write 1250 or 1250.00).` });
     const currency = cell('currency').toUpperCase() || undefined;
-    out.lines.push({ line, vendorId: cell('id'), iban, amount, currency, name: cell('name') || undefined });
+    out.lines.push({ line, vendorId: cell('id'), iban, amount, currency, name: cell('name') || undefined, ...typed });
   });
   if (rows.length - 1 > MAX_LINES) out.rejected.push({ line: MAX_LINES + 2, reason: `Only the first ${MAX_LINES} payments are checked.` });
   return out;
