@@ -53,7 +53,7 @@ Node.js 24 or later (`npm install` only adds the Forge SDK; the rules and their 
 npm test
 npm run bench
 ```
-`npm test` runs 130 tests:
+`npm test` runs 134 tests:
 - `test/core.test.ts`: the rules, with planted cases;
 - `test/handlers.test.ts`: the demo story end to end, with an in-memory store;
 - `test/panel.test.ts`: what the issue panel shows each person. It only offers the steps the gate would accept from that person;
@@ -69,6 +69,7 @@ npm run bench
 - `test/marketplace-copy.test.ts`: the copy for the Marketplace listing gets its own app id and the same build, so the judges' installation link keeps working;
 - `test/listing.test.ts`: the Marketplace listing texts fit Atlassian's limits;
 - `test/invoice.test.ts`: can-pay by invoice: the same invoice asked again is counted once, the same number with other details is ESCALATE, a mandate lowered since the first answer still applies, and without a number every PAY counts;
+- `test/prompt-injection.test.ts`: a fraud email can fool an AI agent, not the gate. Orders hidden in the email tick no verification step; fields a fooled agent adds (override, approvedBy, decision) never reach `can-pay`; orders written inside its four fields never give PAY; and the Forge entry point reads the call exactly as the tests do;
 - `test/clean-file.test.ts`: the file for the bank: only the PAY lines; a CSV keeps its header, separator, quotes and line breaks; a SEPA file keeps its structure, with the counts and control sums of every block recomputed, a block left empty removed and a decoy in a comment ignored. Checked again, every line of the clean file is PAY.
 - `test/release.test.ts`: the signed file for the bank. The person who approved cannot sign too, and demo personas only act on demo files. At the second approval the gate checks every line again: a supplier put on hold in between stops the file. The Ed25519 signature checks with the public key. "Verify before upload" accepts the signed file saved with other line endings, and names the line whose account or amount changed, a missing payment and a change outside the payments. The same signed file twice is one release, and the page never gets the private key. The offline checker `scripts/verify-bank-file.mjs` passes the signed file and fails a changed copy, a changed statement and a statement signed with another key, also from the command line.
 
@@ -100,7 +101,7 @@ npm run bench
 ### Where each number comes from
 | Number | Where it comes from | Check it yourself |
 |---|---|---|
-| 130 tests | `test/*.test.ts` | `npm test` |
+| 134 tests | `test/*.test.ts` | `npm test` |
 | 640 bench cases (200 invented suppliers, 400 legit changes, 4 fraud types × 60) | `src/bench/generate.ts` | `npm run bench` |
 | 97-100 % of look-alike and free-mail frauds get the extra steps (T1, T2, T4, three seeds) | [BENCH.md](BENCH.md) | `npm run bench` |
 | 1.8-4.5 % of legit changes get the extra steps | [BENCH.md](BENCH.md) | `npm run bench` |
