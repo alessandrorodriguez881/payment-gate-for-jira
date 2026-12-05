@@ -137,3 +137,33 @@ test('Real case 3 (Albacete, 2026): no change was ever reported, the invoice jus
   const right = await checkPaymentFile(store, paymentFile([{ ...invoice, iban: blue.verifiedIban }]), 'ap-clerk');
   assert.deepEqual(right.rows.map((x) => x.decision), ['PAY']);
 });
+
+test('After the fact (Copate, Albacete): a payment that went around the gate shows up in the next morning\'s check of the bank\'s list of payments sent', async () => {
+  // The gate is not connected to the ERP or the bank, so a payment made without asking it is not
+  // stopped. Checking the bank's export of the payments sent, with the same "Check a payment file",
+  // shows every line that is not PAY: a payment that should not have gone out.
+  const { store, jira } = await freshSite();
+  const held = await reportChange(store, jira, {
+    vendorId: 'V-ORBI', newIban: makeIban('FR', '99990' + '07770' + '00000000777' + '77'), senderEmail: 'billing@orbis-facility.example',
+    message: 'Please update our bank details for future payments.', vopResult: 'match',
+  }, 'ap-clerk', NOW);
+  assert.ok(held.ok && held.state === 'ON_HOLD');
+
+  const changedInErp = makeIban('ES', '99997777000000000071');   // Copate: the account changed straight in the ERP
+  const paidByHand = makeIban('ES', '99996666000000000061');     // Albacete: the invoice's account, paid by hand
+  // As a Spanish bank exports it: its own columns, Spanish amounts, no supplier ids.
+  const sent = [
+    'Fecha;Beneficiario;IBAN;Importe;Divisa;Concepto;Estado',
+    `08/12/2026;Acme Supplies S.L.;${changedInErp};100.000,00;EUR;Factura 2026-117;Ejecutada`,
+    `08/12/2026;Bluewave Cloud Ltd;${paidByHand};47.190,00;EUR;Factura INV-2026-0042;Ejecutada`,
+    `08/12/2026;Luma Print S.r.l.;${v('V-LUMA').verifiedIban};3.150,00;EUR;Factura LP-2291;Ejecutada`,
+    `08/12/2026;Orbis Facility Services;${v('V-ORBI').verifiedIban};22.000,00;EUR;Factura OR-88;Ejecutada`,
+  ].join('\n');
+  const check = await checkPaymentFile(store, sent, 'ap-clerk');
+  assert.deepEqual(check.rejected, []);
+  assert.deepEqual(check.rows.map((r) => r.decision), ['BLOCK', 'BLOCK', 'PAY', 'HOLD']);
+  assert.deepEqual(check.rows.slice(0, 2).map((r) => r.reason), [NO_SUPPLIER, NO_SUPPLIER]);
+  assert.match(check.rows[0].supplier, /Acme Supplies S\.L\. \(name in the file\)/);
+  assert.match(check.rows[3].reason, /frozen while a bank-detail change is being verified/, 'paid while its change was still being verified');
+  assert.deepEqual(check.summary, { PAY: 1, HOLD: 1, BLOCK: 2, ESCALATE: 0 });
+});
