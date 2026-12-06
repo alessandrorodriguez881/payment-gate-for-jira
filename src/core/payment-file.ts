@@ -7,7 +7,7 @@
 // the new account of an open change, or a rejected account). An IBAN no supplier has stays unmatched,
 // and the gate blocks it. Amounts that could be read two ways ("1.250", "1,250") are rejected.
 import { normalizeIban, oddAccountCharacter } from './iban';
-import { csvSeparator, parseCsv } from './supplier-import';
+import { columnOf, csvSeparator, headerKey, parseCsv } from './supplier-import';
 import type { RunLine, VendorState } from './gate';
 
 /**
@@ -22,15 +22,18 @@ const typedIfOdd = (raw: string) => (oddAccountCharacter(raw) ? { typed: raw } :
 
 const MAX_LINES = 500;
 
+// Column names as headerKey gives them, the more specific first (columnOf picks by this order): a file
+// with "Account" (the payer's own) and "Beneficiary IBAN" reads the beneficiary's (6-dec). Bank portals
+// and ERPs call the columns "Payee", "Beneficiary", "Amount (EUR)", "Betrag in EUR" or "Amount in LC".
 const ALIASES = {
-  id: ['supplierid', 'vendorid', 'vendor', 'supplier', 'id', 'lifnr', 'proveedor', 'codproveedor', 'lieferant', 'kreditor'],
-  iban: ['iban', 'bankaccount', 'account', 'cuenta', 'creditoriban', 'konto'],
-  amount: ['amount', 'importe', 'betrag', 'wrbtr', 'amt', 'total', 'monto', 'instdamt'],
-  currency: ['currency', 'ccy', 'moneda', 'divisa', 'waers', 'wahrung', 'wahrungsschlussel'],
-  name: ['name', 'suppliername', 'vendorname', 'creditor', 'creditorname', 'nombre', 'beneficiario'],
+  id: ['supplierid', 'vendorid', 'suppliercode', 'vendorcode', 'suppliernumber', 'vendornumber', 'lifnr', 'codproveedor', 'kreditor', 'lieferant', 'vendor', 'supplier', 'proveedor', 'id'],
+  iban: ['iban', 'creditoriban', 'beneficiaryiban', 'payeeiban', 'recipientiban', 'supplieriban', 'vendoriban', 'ibancode', 'ibannumber',
+    'ibanbeneficiario', 'ibandestino', 'cuentadestino', 'cuentabeneficiario', 'empfangeriban', 'ibanempfanger', 'creditoraccount', 'bankaccount', 'account', 'cuenta', 'konto'],
+  amount: ['amount', 'paymentamount', 'invoiceamount', 'amountpaid', 'instdamt', 'importe', 'importepago', 'monto', 'betrag', 'zahlbetrag', 'rechnungsbetrag', 'wrbtr', 'amt', 'total'],
+  currency: ['currency', 'currencycode', 'ccy', 'crcy', 'curr', 'moneda', 'divisa', 'waers', 'wahrung', 'wahrungsschlussel'],
+  name: ['suppliername', 'vendorname', 'creditorname', 'payeename', 'beneficiaryname', 'recipientname', 'name1', 'name', 'creditor', 'payee', 'beneficiary', 'recipient',
+    'nombrebeneficiario', 'beneficiario', 'razonsocial', 'titular', 'nombre', 'empfanger'],
 } as const;
-
-const key = (h: string) => h.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[\s_\-.]/g, '');
 
 /**
  * Reads an amount written by a person or an ERP. Returns undefined when it is not a positive number
@@ -170,8 +173,8 @@ function parseCsvFile(text: string): PaymentFile {
     out.rejected.push({ line: 1, reason: 'The file needs a header row and at least one payment.' });
     return out;
   }
-  const header = rows[0].map(key);
-  const col = Object.fromEntries(Object.entries(ALIASES).map(([f, names]) => [f, header.findIndex((h) => (names as readonly string[]).includes(h))])) as Record<keyof typeof ALIASES, number>;
+  const header = rows[0].map(headerKey);
+  const col = Object.fromEntries(Object.entries(ALIASES).map(([f, names]) => [f, columnOf(header, names)])) as Record<keyof typeof ALIASES, number>;
   const missing = (['iban', 'amount'] as const).filter((f) => col[f] < 0);
   if (missing.length) {
     out.rejected.push({ line: 1, reason: `Missing column(s): ${missing.join(', ')}. Expected headers like: supplier id, iban, amount, currency.` });

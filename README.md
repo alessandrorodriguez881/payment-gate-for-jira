@@ -53,7 +53,7 @@ Node.js 24 or later (`npm install` only adds the Forge SDK; the rules and their 
 npm test
 npm run bench
 ```
-`npm test` runs 149 tests:
+`npm test` runs 150 tests:
 - `test/core.test.ts`: the rules, with planted cases;
 - `test/handlers.test.ts`: the demo story end to end, with an in-memory store;
 - `test/panel.test.ts`: what the issue panel shows each person. It only offers the steps the gate would accept from that person;
@@ -61,7 +61,7 @@ npm run bench
 - `test/site.test.ts`: "Set up demo", the trigger, the issue panel and the demo personas against a fake Jira. A step is recorded only if the panel offered it to that person;
 - `test/import.test.ts`: the supplier import from an ERP CSV. A re-import can never swap a supplier's bank account, call-back phone or email domains. The import tab's example creates a supplier the gate checks like any real one;
 - `test/import-example.test.ts`: that example (Kite Freight) in detail: valid test data, a second import changes nothing, found by name, PAY in a payment file without changing the sample files' answers, and a change for it stays on hold, because the Demo personas only act on the demo's own suppliers;
-- `test/inputs.test.ts`: the "Report a bank-detail change" form (the person who sends it is the requester, even though the app creates the issue) and the payment file (CSV or SEPA pain.001) checked line by line and turned into a payment run;
+- `test/inputs.test.ts`: the "Report a bank-detail change" form (the person who sends it is the requester, even though the app creates the issue) and the payment file (CSV or SEPA pain.001) checked line by line and turned into a payment run. A judge's own export is read whatever its columns are called: the headers of a bank portal, an ERP, SAP ("Amount in LC"), a German bank ("Betrag in EUR") and a Spanish bank ("Importe (€)"), and a supplier list with "Company name" or "IBAN (verified)";
 - `test/fresh-eyes.test.ts`: the ways a fresh-eyes review (21-nov) found to fool the gate, each now refused: a decoy account hidden in a SEPA file, an import that would make a held or rejected fraud account payable, an elevated change on an imported supplier that could never be finished, and buttons on a second request that would always fail.
 - `test/skill.test.ts`: the answers quoted in the skill for other AI agents are the gate's own words, so the skill never teaches an answer the gate does not give;
 - `test/policy-page.test.ts`: the Confluence policy page has a section for every rule the gate can cite, with the same numbers as the code; a page the app lost track of is found again, not duplicated; without Confluence the gate shows the rule numbers without links;
@@ -116,7 +116,7 @@ The news stories do not say how each payer checked the request. The replay shows
 ### Where each number comes from
 | Number | Where it comes from | Check it yourself |
 |---|---|---|
-| 149 tests | `test/*.test.ts` | `npm test` |
+| 150 tests | `test/*.test.ts` | `npm test` |
 | 3 public fraud cases from Spain, replayed | `test/real-cases.test.ts` | `npm test` |
 | 9 attacks on the signed file (look-alike accounts, another order, a copied line, a reused signature, totals), each passed | `test/signed-file-attacks.test.ts` | `npm test` |
 | 640 bench cases (200 invented suppliers, 400 legit changes, 4 fraud types × 60) | `src/bench/generate.ts` | `npm run bench` |

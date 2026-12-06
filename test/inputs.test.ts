@@ -330,3 +330,30 @@ test('the judges\' route in the README, step 9: these exact values put Luma on h
   const { store: s2 } = await demoSite();
   assert.deepEqual((await checkPaymentFile(s2, samplePaymentFile('pain.001'), 'judge')).summary, { PAY: 2, HOLD: 2, BLOCK: 1, ESCALATE: 0 });
 });
+
+test('a judge\'s own export is read whatever its columns are called: units in brackets, "in EUR", payee or beneficiary columns (6-dec)', async () => {
+  const { store } = await demoSite();
+  const blue = v('V-BLUE').verifiedIban;
+  const luma = v('V-LUMA').verifiedIban;
+  const exports: [string, string][] = [
+    ['a bank portal in English', 'Beneficiary;Beneficiary IBAN;Amount (EUR);Currency'],
+    ['an ERP in English', 'Payee name;Payee IBAN;Payment amount;Ccy'],
+    ['SAP', 'Name 1;IBAN;Amount in LC;Crcy'],
+    ['a German bank', 'Empfänger;IBAN;Betrag in EUR;Währung'],
+    ['a Spanish bank', 'Beneficiario;Cuenta destino;Importe (€);Divisa'],
+  ];
+  for (const [who, header] of exports) {
+    const file = [header, `Bluewave Cloud Ltd;${blue};12900.00;EUR`, `Luma Print S.r.l.;${luma};3150.00;EUR`].join('\n');
+    const check = await checkPaymentFile(store, file, 'judge');
+    assert.deepEqual(check.rejected, [], who);
+    assert.deepEqual(check.rows.map((x) => [x.vendorId, x.decision, x.currency]), [['V-BLUE', 'PAY', 'EUR'], ['V-LUMA', 'PAY', 'EUR']], who);
+  }
+  // A judge's own supplier list, with the same kind of headers.
+  const kite = makeIban('NL', 'DEMO' + '0000000707');
+  const imported = await importSuppliers(store, [
+    'Supplier code;Company name;Country;E-mail address;IBAN (verified);Phone number',
+    `V-OWN;Own Test Supplier B.V.;NL;ap@owntest.example;${kite};+31 20 000 0707`,
+  ].join('\n'), 'judge', NOW);
+  assert.deepEqual(imported.rejected, []);
+  assert.equal(imported.created.length, 1);
+});

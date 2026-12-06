@@ -9,17 +9,34 @@ import { checkIban, normalizeIban } from './iban';
 import { normalizeDomain } from './domain';
 import type { Vendor } from './gate';
 
-/** Header names seen in ERP exports (English, Spanish, SAP field names). Compared lower-case, without spaces/underscores. */
+/**
+ * Header names seen in ERP exports (English, Spanish, SAP field names), compared as headerKey gives
+ * them. In each list the more specific names go first: columnOf picks by this order.
+ */
 const ALIASES: Record<keyof Omit<Vendor, 'contactChangedAt'>, string[]> = {
-  id: ['supplierid', 'vendorid', 'vendor', 'supplier', 'id', 'lifnr', 'proveedor', 'codproveedor', 'codigoproveedor', 'vendornumber', 'suppliernumber'],
-  name: ['name', 'suppliername', 'vendorname', 'name1', 'nombre', 'razonsocial'],
+  id: ['supplierid', 'vendorid', 'suppliercode', 'vendorcode', 'suppliernumber', 'vendornumber', 'lifnr', 'codproveedor', 'codigoproveedor', 'vendor', 'supplier', 'proveedor', 'id'],
+  name: ['suppliername', 'vendorname', 'companyname', 'legalname', 'razonsocial', 'name1', 'name', 'nombre', 'company'],
   country: ['country', 'countrycode', 'land1', 'pais', 'codpais'],
-  domains: ['email', 'emails', 'emaildomain', 'domains', 'domain', 'smtpaddr', 'correo', 'dominio'],
-  verifiedIban: ['iban', 'bankaccount', 'account', 'cuenta', 'ibancuenta'],
-  phoneOnFile: ['phone', 'telephone', 'phoneonfile', 'telf1', 'telefono', 'tel'],
+  domains: ['email', 'emails', 'emailaddress', 'contactemail', 'emaildomain', 'domains', 'domain', 'smtpaddr', 'correo', 'correoelectronico', 'dominio', 'mail'],
+  verifiedIban: ['iban', 'supplieriban', 'vendoriban', 'verifiediban', 'ibancode', 'ibancuenta', 'bankaccount', 'account', 'cuenta'],
+  phoneOnFile: ['phone', 'phonenumber', 'telephone', 'telephonenumber', 'phoneonfile', 'telf1', 'telefono', 'tel', 'mobile'],
 };
 
-const key = (h: string) => h.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[\s_\-.]/g, '');
+/** The column for a field: the first of its names (most specific first) that the header has; -1 if none. */
+export function columnOf(header: string[], names: readonly string[]): number {
+  for (const name of names) {
+    const i = header.indexOf(name);
+    if (i >= 0) return i;
+  }
+  return -1;
+}
+
+/**
+ * A column header as the aliases are written: lower case, no accents, no spaces, dashes, underscores,
+ * dots or colons, and no unit (6-dec): "Amount (EUR)", "Importe [EUR]", "Betrag in EUR" and SAP's
+ * "Amount in LC" all read as the amount. An export's own wording must not make a file unreadable.
+ */
+export const headerKey = (h: string) => h.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/\([^)]*\)|\[[^\]]*\]/g, '').replace(/[\s_\-.:]/g, '').replace(/(in)?(eur|usd|gbp|chf|lc|fc|€|\$|£)$/, '');
 
 /** The separator of a CSV file: whichever of ; tab , splits its first line (the header) into the most cells. */
 export function csvSeparator(text: string): string {
@@ -83,10 +100,10 @@ export function planImport(csv: string, existing: Vendor[], claimed: Map<string,
     plan.rejected.push({ line: 1, reason: 'The file needs a header row and at least one supplier.' });
     return plan;
   }
-  const header = rows[0].map(key);
+  const header = rows[0].map(headerKey);
   const col = {} as Record<keyof typeof ALIASES, number>;
   for (const field of Object.keys(ALIASES) as (keyof typeof ALIASES)[]) {
-    col[field] = header.findIndex((h) => ALIASES[field].includes(h));
+    col[field] = columnOf(header, ALIASES[field]);
   }
   const missingCols = (Object.keys(col) as (keyof typeof ALIASES)[]).filter((f) => col[f] < 0);
   if (missingCols.length > 0) {
