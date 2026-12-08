@@ -2,6 +2,7 @@
 // local tests with a fake (test/site.test.ts). ForgeJira is the real one (asApp, REST v3).
 import api, { route } from '@forge/api';
 import type { Note } from './issue-notes';
+import { adfText } from './adf';
 
 export interface ProjectRef { id: string; key: string; name: string; issueTypeId: string }
 
@@ -25,6 +26,8 @@ export interface JiraPort {
   closeIssue?(issueKey: string): Promise<boolean>;
   /** Whether the issue is in a "done" status ("Set up demo" makes a new issue instead of reusing it). */
   isClosed?(issueKey: string): Promise<boolean>;
+  /** The summary and description as plain text (an ordinary ticket the panel can turn into a request). */
+  getIssueText?(issueKey: string): Promise<string | undefined>;
 }
 
 const doc = (paragraphs: string[]) => ({
@@ -135,5 +138,13 @@ export class ForgeJira implements JiraPort {
     if (!res.ok) return false;
     const body = (await res.json()) as { fields?: { status?: { statusCategory?: { key?: string } } } };
     return body.fields?.status?.statusCategory?.key === 'done';
+  }
+
+  async getIssueText(issueKey: string) {
+    const res = await api.asApp().requestJira(route`/rest/api/3/issue/${issueKey}?fields=summary,description`);
+    if (!res.ok) return undefined;
+    const body = (await res.json()) as { fields?: { summary?: string; description?: unknown } };
+    const description = typeof body.fields?.description === 'string' ? body.fields.description : adfText(body.fields?.description);
+    return `${body.fields?.summary ?? ''}\n${description}`.trim();
   }
 }

@@ -21,6 +21,7 @@ import type { ConfluencePort } from './confluence';
 import { panelModel, type PanelModel } from './panel-model';
 import type { JiraPort } from './jira';
 import { holdNote, notAppliedNote, stepNote, STATUS_PROP, type IssueStatus, type Note } from './issue-notes';
+import { draftFromText, type RequestDraft } from '../core/request-draft';
 import type { IssueRecord, Store } from './store';
 
 export const REQUEST_PROP = 'payment-gate-request';
@@ -282,7 +283,7 @@ export async function setupSite(store: Store, jira: JiraPort, now: string, confl
 export type RunRow = GateRow;
 
 export type IssueView =
-  | { kind: 'none'; note?: string }
+  | { kind: 'none'; note?: string; draft?: RequestDraft; suppliers?: { id: string; name: string; openChange?: string }[] }
   | { kind: 'change'; vendorId: string; demo: boolean; personas: { id: string; label: string }[]; actingAs?: string; model: PanelModel; policyUrl?: string }
   | { kind: 'run'; ok: boolean; rows: RunRow[]; policyUrl?: string; note?: string };
 
@@ -323,7 +324,9 @@ export async function issueView(store: Store, jira: JiraPort, issueKey: string, 
     const note = it.kind === 'legacy-run' ? OLD_RUN : undefined;
     return { kind: 'run', ok: !note && rows.every((r) => r.decision === 'PAY'), rows: await withRuleLinks(store, rows), policyUrl: (await store.getPolicyPage())?.url, note };
   }
-  return it.kind === 'copy' ? { kind: 'none', note: copyNote(it.of) } : { kind: 'none' };
+  if (it.kind === 'copy') return { kind: 'none', note: copyNote(it.of) };
+  const draft = await ticketDraft(store, jira, issueKey);
+  return draft ? { kind: 'none', draft, suppliers: await supplierChoices(store) } : { kind: 'none' };
 }
 
 /**
@@ -371,7 +374,8 @@ const VOP = ['match', 'close_match', 'no_match', 'not_available'];
  * requester, for separation of duties) are kept in app storage under the issue's reference, so the
  * trigger reads the same person (Jira would say "the app") and the issue never holds the full IBAN.
  */
-export async function reportChange(store: Store, jira: JiraPort, form: ChangeForm, accountId: string, now: string, token: string = randomUUID()) {
+/** The checks the form and a ticket share: a known supplier, a well-formed IBAN, the sender, the text, no open change. */
+async function requestFromForm(store: Store, form: ChangeForm, now: string, token: string) {
   const rec = form?.vendorId ? await store.getVendor(String(form.vendorId)) : undefined;
   if (!rec) return { ok: false as const, message: 'Pick a supplier from the list.' };
   const newIban = normalizeIban(String(form.newIban ?? ''));
@@ -383,21 +387,27 @@ export async function reportChange(store: Store, jira: JiraPort, form: ChangeFor
   if (rec.pending) {
     return { ok: false as const, message: `${rec.vendor.name} already has an open bank-detail change (${rec.pending.issueKey}). Finish or reject it first, or add this one as a comment there.` };
   }
-  const project = await jira.findProject();
-  if (!project) return { ok: false as const, message: 'No Jira project found. Create any project (for example "Supplier payments", key PAY) first.' };
-
   const phone = String(form.phoneInRequest ?? '').trim().slice(0, 40);
   const req: ChangeRequest = {
     id: `REQ-${token.slice(0, 8)}`, vendorId: rec.vendor.id, newIban, senderEmail, receivedAt: now, message,
     phoneInRequest: phone || undefined, vopResult: VOP.includes(String(form.vopResult)) ? form.vopResult : 'not_available',
   };
+  return { ok: true as const, rec, req };
+}
+
+export async function reportChange(store: Store, jira: JiraPort, form: ChangeForm, accountId: string, now: string, token: string = randomUUID()) {
+  const f = await requestFromForm(store, form, now, token);
+  if (!f.ok) return f;
+  const { rec, req } = f;
+  const project = await jira.findProject();
+  if (!project) return { ok: false as const, message: 'No Jira project found. Create any project (for example "Supplier payments", key PAY) first.' };
   const issueKey = await createWithRecord(store, jira, {
     project,
     summary: `Bank-detail change: ${rec.vendor.name}`,
     description: [
-      `From: ${senderEmail}`,
-      `New account: ${maskIban(newIban)} (the full IBAN is kept only in the Payment gate app's storage).`,
-      `Message: "${message}"`,
+      `From: ${req.senderEmail}`,
+      `New account: ${maskIban(req.newIban)} (the full IBAN is kept only in the Payment gate app's storage).`,
+      `Message: "${req.message}"`,
       'Logged with the "Report a bank-detail change" form on the Payment gate page.',
     ],
   }, { kind: 'request', request: req, by: accountId }, token);
@@ -406,6 +416,37 @@ export async function reportChange(store: Store, jira: JiraPort, form: ChangeFor
   if (!r.ok) return { ok: false as const, message: r.message, issueKey };
   const missing = r.status.state === 'ON_HOLD' ? r.status.missing : [];
   return { ok: true as const, issueKey, supplier: rec.vendor.name, risk: r.risk, state: r.status.state, signals: r.signals.map((s) => s.evidence), missing };
+}
+
+/**
+ * The draft the panel offers on an ordinary ticket (an email to the service desk, a ticket opened by
+ * hand) whose text has an IBAN that is not on file: the form, filled in from the ticket (8-dec).
+ */
+async function ticketDraft(store: Store, jira: JiraPort, issueKey: string): Promise<RequestDraft | undefined> {
+  if (!jira.getIssueText) return undefined;
+  const vendors = (await store.listVendors()).map((r) => r.vendor);
+  if (!vendors.length) return undefined;
+  const text = await safely(issueKey, 'text read', () => jira.getIssueText!(issueKey));
+  if (!text) return undefined;
+  const draft = draftFromText(text, vendors);
+  return draft.newIban ? draft : undefined;
+}
+
+/**
+ * "Log it and hold the supplier" in the panel of an ordinary ticket: the same checks as the form, on
+ * fields a person has checked. This ticket becomes the request (no new issue): the supplier goes on
+ * hold and the steps are done here. The person who logs it is the requester, as with the form.
+ */
+export async function reportFromIssue(store: Store, jira: JiraPort, issueKey: string, form: ChangeForm, accountId: string, now: string, token: string = randomUUID()) {
+  if (!issueKey || !(await jira.issueExists(issueKey))) return { ok: false as const, message: 'Open the ticket first.' };
+  if ((await appIssue(store, jira, issueKey)).kind !== 'none') return { ok: false as const, message: 'The payment gate already tracks this issue.' };
+  const f = await requestFromForm(store, form, now, token);
+  if (!f.ok) return f;
+  await takeIn(store, jira, issueKey, { kind: 'request', request: f.req, by: accountId });
+  const r = await onChangeRequest(store, issueKey, f.req, accountId, now);
+  await markHold(store, jira, issueKey, f.req, r, accountId);
+  if (!r.ok) return { ok: false as const, message: r.message };
+  return { ok: true as const, view: await issueView(store, jira, issueKey, accountId) };
 }
 
 /**

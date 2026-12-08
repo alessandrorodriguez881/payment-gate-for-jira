@@ -1,7 +1,7 @@
 // Issue panel (UI Kit). It only renders what the resolver returns; every rule lives in the backend.
 import React, { useEffect, useState } from 'react';
 import ForgeReconciler, {
-  Box, Button, DynamicTable, Heading, Inline, Link, Lozenge, SectionMessage, Select, Spinner, Stack, Strong, Text, User, xcss,
+  Box, Button, DynamicTable, Heading, Inline, Label, Link, Lozenge, SectionMessage, Select, Spinner, Stack, Strong, Text, TextArea, Textfield, User, xcss,
 } from '@forge/react';
 import { invoke, rovo } from '@forge/bridge';
 
@@ -92,6 +92,59 @@ function ChangeView({ view, onStep, busy, actingAs, setActingAs }) {
   );
 }
 
+const VOP = [
+  { label: 'Not checked / not available', value: 'not_available' },
+  { label: 'Match: the account holder is the supplier', value: 'match' },
+  { label: 'Close match', value: 'close_match' },
+  { label: 'No match', value: 'no_match' },
+];
+
+// An ordinary ticket whose text has an account that is not on file (an email to the service desk, 8-dec):
+// the app's form, filled in from the ticket. A person checks every field; nothing is held until they log it.
+// Text fields are uncontrolled (defaultValue), as on the app page: controlled ones lose keystrokes.
+function DraftView({ view, onLogged }) {
+  const d = view.draft;
+  const options = (view.suppliers ?? []).map((s) => ({ label: s.openChange ? `${s.name} (open change ${s.openChange})` : s.name, value: s.id }));
+  const [supplier, setSupplier] = useState(options.find((o) => o.value === d.vendorId) ?? null);
+  const [iban, setIban] = useState(d.newIban ?? '');
+  const [email, setEmail] = useState(d.senderEmail ?? '');
+  const [phone, setPhone] = useState(d.phoneInRequest ?? '');
+  const [message, setMessage] = useState(d.message ?? '');
+  const [vop, setVop] = useState(VOP[0]);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState(undefined);
+  const submit = async () => {
+    setBusy(true);
+    setError(undefined);
+    try {
+      const r = await invoke('reportFromIssue', { form: { vendorId: supplier?.value, newIban: iban, senderEmail: email, message, phoneInRequest: phone, vopResult: vop?.value } });
+      if (r.ok) onLogged(r.view); else setError(r.message);
+    } catch (e) { setError(String(e)); } finally { setBusy(false); }
+  };
+  return (
+    <Stack space="space.100">
+      <SectionMessage appearance="information" title="Is this a request to change a supplier's bank details?">
+        <Text>This ticket has an account that is not on file. If a supplier asks to be paid somewhere else, log it here: the supplier goes on hold at once and the verification steps happen on this ticket. You will be the requester, so you cannot also do the call-back or approve it.</Text>
+      </SectionMessage>
+      <Text><Strong>Filled in from the ticket: check every field.</Strong> {d.supplierWhy}</Text>
+      <Label labelFor="tk-supplier">Supplier</Label>
+      <Select inputId="tk-supplier" options={options} value={supplier} onChange={setSupplier} placeholder="Pick the supplier" />
+      <Label labelFor="tk-iban">New IBAN in the request</Label>
+      <Textfield id="tk-iban" defaultValue={iban} onChange={(e) => setIban(e.target.value)} />
+      <Label labelFor="tk-email">Sent from (email address)</Label>
+      <Textfield id="tk-email" defaultValue={email} onChange={(e) => setEmail(e.target.value)} placeholder="accounts@supplier.com" />
+      <Label labelFor="tk-phone">Phone number in the request (optional)</Label>
+      <Textfield id="tk-phone" defaultValue={phone} onChange={(e) => setPhone(e.target.value)} placeholder="Never used for the call-back" />
+      <Label labelFor="tk-vop">Verification of Payee result from your bank (optional)</Label>
+      <Select inputId="tk-vop" options={VOP} value={vop} onChange={setVop} />
+      <Label labelFor="tk-message">Text of the request</Label>
+      <TextArea id="tk-message" defaultValue={message} onChange={(e) => setMessage(e.target.value)} minimumRows={3} />
+      {error && <SectionMessage appearance="error" title="Not logged"><Text>{error}</Text></SectionMessage>}
+      <Box><Button appearance="primary" isDisabled={busy || !supplier || !iban.trim() || !email.trim() || !message.trim()} onClick={submit}>{busy ? 'Logging…' : 'Log it and hold the supplier'}</Button></Box>
+    </Stack>
+  );
+}
+
 function RunView({ view }) {
   const head = { cells: [{ key: 's', content: 'Supplier' }, { key: 'a', content: 'Amount' }, { key: 'c', content: 'Account' }, { key: 'd', content: 'Gate' }, { key: 'r', content: 'Why' }] };
   const rows = view.rows.map((r, i) => ({
@@ -154,9 +207,10 @@ const App = () => {
       {view.kind === 'run' && <RunView view={view} />}
       {view.kind === 'change' && <AskRovo prompt={`Can we pay supplier ${view.vendorId} now? If not, what is still missing?`} />}
       {view.kind === 'run' && <AskRovo prompt="Which suppliers are on hold right now, and what is still missing for each?" />}
-      {view.kind === 'none' && (view.note
+      {view.kind === 'none' && view.draft && <DraftView view={view} onLogged={(v) => { setMessage(undefined); setView(v); }} />}
+      {view.kind === 'none' && !view.draft && (view.note
         ? <SectionMessage appearance="warning" title="Not checked on this issue"><Text>{view.note}</Text></SectionMessage>
-        : <Text>This issue is not a bank-detail change or a payment run, so the payment gate has nothing to check here.</Text>)}
+        : <Text>This issue is not a bank-detail change or a payment run, so the payment gate has nothing to check here. If a supplier asks in this ticket to be paid to a new account, put the new IBAN in the description and open this panel again: it fills in the request for you.</Text>)}
     </Stack>
   );
 };

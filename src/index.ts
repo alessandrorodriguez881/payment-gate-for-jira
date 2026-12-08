@@ -10,7 +10,7 @@ import { canPayInput, canPayTool, explainHold, importSuppliers, listHeld } from 
 import { checkPaymentFile } from './forge/handlers';
 import { approveFile, approveRelease, releasesPage, verifyFile } from './forge/releases';
 import { decodeUpload } from './core/payment-file';
-import { adminOnly, adminStatus, appIssue, issueView, onIssueCreatedFor, recordStepFor, reportChange, runFromFile, samplePaymentFile, sampleSupplierCsv, setupSite, supplierChoices, takeIn, validateIssue } from './forge/site';
+import { adminOnly, adminStatus, appIssue, issueView, onIssueCreatedFor, recordStepFor, reportChange, reportFromIssue, runFromFile, samplePaymentFile, sampleSupplierCsv, setupSite, supplierChoices, takeIn, validateIssue } from './forge/site';
 import type { Step } from './forge/handlers';
 
 const store = new KvsStore();
@@ -68,6 +68,9 @@ resolver.define('importSuppliers', async ({ payload, context }: any) =>
   adminOnly(jira, accountOf(context), 'import suppliers', () => importSuppliers(store, String(payload?.csv ?? '').slice(0, 200_000), accountOf(context), now())));
 resolver.define('listSuppliers', async () => supplierChoices(store));
 resolver.define('reportChange', async ({ payload, context }: any) => reportChange(store, jira, payload?.form, accountOf(context), now()));
+// The issue panel of an ordinary ticket (an email to the service desk): this ticket becomes the request (8-dec).
+resolver.define('reportFromIssue', async ({ payload, context }: any) =>
+  reportFromIssue(store, jira, context?.extension?.issue?.key, payload?.form, accountOf(context), now()));
 resolver.define('checkPaymentFile', async ({ payload, context }: any) => checkPaymentFile(store, fileText(payload), accountOf(context)));
 resolver.define('runFromFile', async ({ payload, context }: any) => runFromFile(store, jira, fileText(payload), accountOf(context), now()));
 resolver.define('samplePaymentFile', async ({ payload }: any) => samplePaymentFile(payload?.format === 'csv' ? 'csv' : 'pain.001'));
