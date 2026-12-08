@@ -24,7 +24,7 @@ export async function onChangeRequest(store: Store, issueKey: string, req: Chang
   const open = rec.pending;
   if (open && open.issueKey === issueKey) {
     // The same request again (an event sent twice): keep its steps, change nothing.
-    return { ok: true as const, risk: riskLevel(open.signals), signals: open.signals, requirements: open.requirements, status: open.status };
+    return { ok: true as const, fresh: false, supplier: rec.vendor.name, risk: riskLevel(open.signals), signals: open.signals, requirements: open.requirements, status: open.status };
   }
   if (open) {
     // A second change while one is open must not wipe the steps already done: it is logged and
@@ -47,7 +47,8 @@ export async function onChangeRequest(store: Store, issueKey: string, req: Chang
   rec.pending = pending;
   rec.history.push({ at: now, event: `Bank-detail change ${issueKey} logged: supplier ON HOLD (${riskLevel(signals)}).`, by });
   await store.putVendor(rec);
-  return { ok: true as const, risk: riskLevel(signals), signals, requirements, status: pending.status };
+  // fresh: this call put the supplier on hold (the issue gets its first comment from the caller).
+  return { ok: true as const, fresh: true, supplier: rec.vendor.name, risk: riskLevel(signals), signals, requirements, status: pending.status };
 }
 
 export type Step =
@@ -73,7 +74,8 @@ export async function recordStep(store: Store, vendorId: string, step: Step, by:
   if (step.kind === 'owner') v.ownerConfirmation = { by, expected: step.expected };
   if (step.kind === 'approve') v.approvals.push({ by });
   p.status = changeStatus(rec.vendor, p.requirements, v, rec.owners);
-  rec.history.push({ at: now, event: `${stepEvent(step, v.approvals.length, p.requirements.approvals)} · ${STATE_WORDS[p.status.state]}`, by });
+  const event = stepEvent(step, v.approvals.length, p.requirements.approvals);
+  rec.history.push({ at: now, event: `${event} · ${STATE_WORDS[p.status.state]}`, by });
 
   if (p.status.state === 'REJECTED') {
     rec.rejectedIbans.push(normalizeIban(p.request.newIban));
@@ -87,7 +89,8 @@ export async function recordStep(store: Store, vendorId: string, step: Step, by:
     rec.pending = undefined;
   }
   await store.putVendor(rec);
-  return { ok: true as const, status: p.status };
+  // What the issue's comment says (8-dec): the step, the supplier and the masked new account.
+  return { ok: true as const, status: p.status, event, supplier: rec.vendor.name, newAccount: maskIban(p.request.newIban), risk: riskLevel(p.signals) };
 }
 
 /**

@@ -43,6 +43,20 @@ modules:
       description: Blocks the transition if any payment-run line goes to a supplier on
         hold or to an unverified account.
       function: validate-run-fn
+  jira:entityProperty:
+    - key: payment-gate-status-search
+      entityType: issue
+      propertyKey: payment-gate-status
+      values:
+        - path: state
+          type: string
+          searchAlias: paymentGateState
+        - path: supplier
+          type: string
+          searchAlias: paymentGateSupplier
+        - path: risk
+          type: string
+          searchAlias: paymentGateRisk
   rovo:agent:
     - key: payment-gate-agent
       name: Payment Gate

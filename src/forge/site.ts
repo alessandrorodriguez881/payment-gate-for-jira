@@ -20,6 +20,7 @@ import { publishPolicyPage, type PolicyPageResult } from './policy-page';
 import type { ConfluencePort } from './confluence';
 import { panelModel, type PanelModel } from './panel-model';
 import type { JiraPort } from './jira';
+import { holdNote, notAppliedNote, stepNote, STATUS_PROP, type IssueStatus, type Note } from './issue-notes';
 import type { IssueRecord, Store } from './store';
 
 export const REQUEST_PROP = 'payment-gate-request';
@@ -145,9 +146,53 @@ export function viewerFor(accountId: string, vendorId: string | undefined, actin
  * the issue's creator in Jira, because "loggedBy" is issue data anyone with edit rights could set
  * (it is honoured only for the invented demo suppliers, where it names a demo persona; jury, 19-nov).
  */
+// The trail on the Jira issue (8-dec; mid-term jury: "the hold should show in Jira itself"): a comment
+// when the supplier goes on hold, one per step, the searchable status and, at the end, Done. Jira can
+// refuse any of it (permissions, a workflow without a "done" transition): the gate's decision stands.
+async function safely<T>(issueKey: string, what: string, fn: () => Promise<T>): Promise<T | undefined> {
+  try {
+    return await fn();
+  } catch (e) {
+    console.log(`payment-gate: ${issueKey}: ${what} failed (${String(e).slice(0, 120)})`);
+    return undefined;
+  }
+}
+const comment = async (jira: JiraPort, issueKey: string, note: Note) => {
+  if (jira.addComment) await safely(issueKey, 'comment', () => jira.addComment!(issueKey, note));
+};
+
+type HoldResult = Awaited<ReturnType<typeof onChangeRequest>>;
+async function markHold(store: Store, jira: JiraPort, issueKey: string, req: ChangeRequest, r: HoldResult, by: string) {
+  if (r.ok && !r.fresh) return;   // the same request again (Jira's event after the app's own call): already on the issue
+  if (r.ok) {
+    const status: IssueStatus = { state: 'ON_HOLD', supplier: r.supplier, risk: r.risk };
+    await safely(issueKey, 'status', () => jira.setProperty(issueKey, STATUS_PROP, status));
+    await comment(jira, issueKey, holdNote(r.supplier, maskIban(req.newIban), r, by));
+    return;
+  }
+  const status: IssueStatus = { state: 'NOT_APPLIED', supplier: (await store.getVendor(String(req.vendorId)))?.vendor.name ?? String(req.vendorId) };
+  await safely(issueKey, 'status', () => jira.setProperty(issueKey, STATUS_PROP, status));
+  await comment(jira, issueKey, notAppliedNote(r.message));
+}
+
+type StepResult = Extract<Awaited<ReturnType<typeof recordStep>>, { ok: true }>;
+async function markStep(jira: JiraPort, issueKey: string, r: StepResult, by: string) {
+  let closed = false;
+  if (r.status.state !== 'ON_HOLD') {
+    const status: IssueStatus = { state: r.status.state, supplier: r.supplier, risk: r.risk };
+    await safely(issueKey, 'status', () => jira.setProperty(issueKey, STATUS_PROP, status));
+    if (jira.closeIssue) closed = (await safely(issueKey, 'close', () => jira.closeIssue!(issueKey))) === true;
+  }
+  await comment(jira, issueKey, stepNote(r.event, by, r.status, r.newAccount, closed));
+}
+
 export async function onIssueCreatedFor(store: Store, jira: JiraPort, issueKey: string, creator: string, now: string) {
   const it = await appIssue(store, jira, issueKey, true);
-  if (it.kind === 'request') return onChangeRequest(store, issueKey, it.request, it.by, now);
+  if (it.kind === 'request') {
+    const r = await onChangeRequest(store, issueKey, it.request, it.by, now);
+    await markHold(store, jira, issueKey, it.request, r, it.by);
+    return r;
+  }
   if (it.kind === 'legacy-request') {
     const { loggedBy, formToken: _old, ...req } = it.prop;
     if (!(await store.getVendor(String(req.vendorId)))) return { ok: false as const, message: `Unknown supplier ${req.vendorId}: nothing changed.` };
@@ -155,6 +200,7 @@ export async function onIssueCreatedFor(store: Store, jira: JiraPort, issueKey: 
     // Hold first, mask after: if Jira refused the masking, the supplier is still on hold.
     const r = await onChangeRequest(store, issueKey, req, by, now);
     await takeIn(store, jira, issueKey, { kind: 'request', request: req, by });
+    await markHold(store, jira, issueKey, req, r, by);
     return r;
   }
   if (it.kind === 'legacy-run') {
@@ -184,7 +230,9 @@ export async function setupSite(store: Store, jira: JiraPort, now: string, confl
   const map = await store.getDemoIssues();
   const created: string[] = [];
   const reapplied: string[] = [];
-  const reusable = async (k: string | undefined) => !!k && k.startsWith(`${project.key}-`) && (await jira.issueExists(k));
+  // A demo issue that an earlier run closed (verified, rejected or released) stays as history: a new one is made.
+  const closed = async (k: string) => (await safely(k, 'status read', async () => (await jira.isClosed?.(k)) === true)) === true;
+  const reusable = async (k: string | undefined) => !!k && k.startsWith(`${project.key}-`) && (await jira.issueExists(k)) && !(await closed(k));
 
   for (const { req } of CHANGE_REQUESTS.filter((c) => SITE_DEMO_REQUESTS.includes(c.req.id))) {
     const vendor = VENDORS.find((v) => v.id === req.vendorId)!;
@@ -192,7 +240,7 @@ export async function setupSite(store: Store, jira: JiraPort, now: string, confl
     const rec: IssueRecord = { kind: 'request', request: req, by: 'demo-ap-clerk' };
     if (await reusable(known)) {
       await takeIn(store, jira, known, rec);   // also masks an issue made before 23-nov
-      await onChangeRequest(store, known, req, 'demo-ap-clerk', now);
+      await markHold(store, jira, known, req, await onChangeRequest(store, known, req, 'demo-ap-clerk', now), 'demo-ap-clerk');
       reapplied.push(known);
       continue;
     }
@@ -207,7 +255,7 @@ export async function setupSite(store: Store, jira: JiraPort, now: string, confl
       ],
     }, rec);
     // On hold now; Jira's "created" event arrives later and changes nothing.
-    await onChangeRequest(store, map[req.id], req, 'demo-ap-clerk', now);
+    await markHold(store, jira, map[req.id], req, await onChangeRequest(store, map[req.id], req, 'demo-ap-clerk', now), 'demo-ap-clerk');
     created.push(map[req.id]);
   }
 
@@ -303,6 +351,7 @@ export async function recordStepFor(store: Store, jira: JiraPort, issueKey: stri
   const offered = panelModel(rec, viewer).actions.some((a) => JSON.stringify(a.step) === JSON.stringify(step));
   if (!offered) return { ok: false as const, message: 'This step is not available to you on this request.' };
   const r = await recordStep(store, vendorId, step, viewer, now);
+  if (r.ok) await markStep(jira, issueKey, r, viewer);
   return { ...r, view: await issueView(store, jira, issueKey, accountId, actingAs) };
 }
 
@@ -353,6 +402,7 @@ export async function reportChange(store: Store, jira: JiraPort, form: ChangeFor
     ],
   }, { kind: 'request', request: req, by: accountId }, token);
   const r = await onChangeRequest(store, issueKey, req, accountId, now);
+  await markHold(store, jira, issueKey, req, r, accountId);
   if (!r.ok) return { ok: false as const, message: r.message, issueKey };
   const missing = r.status.state === 'ON_HOLD' ? r.status.missing : [];
   return { ok: true as const, issueKey, supplier: rec.vendor.name, risk: r.risk, state: r.status.state, signals: r.signals.map((s) => s.evidence), missing };

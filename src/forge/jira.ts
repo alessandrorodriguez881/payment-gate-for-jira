@@ -1,6 +1,7 @@
 // The few Jira calls the app makes, behind a small port so the setup and the issue view run in
 // local tests with a fake (test/site.test.ts). ForgeJira is the real one (asApp, REST v3).
 import api, { route } from '@forge/api';
+import type { Note } from './issue-notes';
 
 export interface ProjectRef { id: string; key: string; name: string; issueTypeId: string }
 
@@ -17,12 +18,30 @@ export interface JiraPort {
    * Jira answers for the calling person only, so accountId must be the caller's.
    */
   isAdmin(accountId: string): Promise<boolean>;
+  // The trail on the issue (8-dec). Optional, so a port without them (the older test fakes) still works:
+  /** A comment by the app. */
+  addComment?(issueKey: string, note: Note): Promise<void>;
+  /** Moves the issue to a status in the "done" category, if its workflow has such a transition. */
+  closeIssue?(issueKey: string): Promise<boolean>;
+  /** Whether the issue is in a "done" status ("Set up demo" makes a new issue instead of reusing it). */
+  isClosed?(issueKey: string): Promise<boolean>;
 }
 
 const doc = (paragraphs: string[]) => ({
   type: 'doc', version: 1,
   content: paragraphs.map((text) => ({ type: 'paragraph', content: [{ type: 'text', text }] })),
 });
+
+// A note as Atlassian Document Format: text, and a person's account as a mention.
+const noteDoc = (note: Note) => ({
+  type: 'doc', version: 1,
+  content: note.map((para) => ({
+    type: 'paragraph',
+    content: para.filter((p) => p !== '').map((p) => (typeof p === 'string' ? { type: 'text', text: p } : { type: 'mention', attrs: { id: p.mention } })),
+  })),
+});
+
+const JSON_HEADERS = { Accept: 'application/json', 'Content-Type': 'application/json' };
 
 export class ForgeJira implements JiraPort {
   async findProject(): Promise<ProjectRef | undefined> {
@@ -86,5 +105,35 @@ export class ForgeJira implements JiraPort {
     if (!res.ok) throw new Error(`Jira permission check failed (${res.status})`);
     const body = (await res.json()) as { permissions?: Record<string, { havePermission?: boolean }> };
     return body.permissions?.ADMINISTER?.havePermission === true;
+  }
+
+  async addComment(issueKey: string, note: Note) {
+    const res = await api.asApp().requestJira(route`/rest/api/3/issue/${issueKey}/comment`, {
+      method: 'POST', headers: JSON_HEADERS, body: JSON.stringify({ body: noteDoc(note) }),
+    });
+    if (!res.ok) throw new Error(`Jira comment failed (${res.status})`);
+  }
+
+  // The first transition into a "done" status, "Done" if there is one. The workflow decides what is
+  // allowed: with no such transition, the issue stays where it is and the comments tell the story.
+  async closeIssue(issueKey: string) {
+    const res = await api.asApp().requestJira(route`/rest/api/3/issue/${issueKey}/transitions`, { headers: { Accept: 'application/json' } });
+    if (!res.ok) throw new Error(`Jira transitions read failed (${res.status})`);
+    const { transitions } = (await res.json()) as { transitions?: { id: string; name: string; to?: { statusCategory?: { key?: string } } }[] };
+    const done = (transitions ?? []).filter((t) => t.to?.statusCategory?.key === 'done');
+    const pick = done.find((t) => /^done$/i.test(t.name)) ?? done[0];
+    if (!pick) return false;
+    const go = await api.asApp().requestJira(route`/rest/api/3/issue/${issueKey}/transitions`, {
+      method: 'POST', headers: JSON_HEADERS, body: JSON.stringify({ transition: { id: pick.id } }),
+    });
+    if (!go.ok) throw new Error(`Jira transition failed (${go.status})`);
+    return true;
+  }
+
+  async isClosed(issueKey: string) {
+    const res = await api.asApp().requestJira(route`/rest/api/3/issue/${issueKey}?fields=status`);
+    if (!res.ok) return false;
+    const body = (await res.json()) as { fields?: { status?: { statusCategory?: { key?: string } } } };
+    return body.fields?.status?.statusCategory?.key === 'done';
   }
 }

@@ -53,7 +53,7 @@ Node.js 24 or later (`npm install` only adds the Forge SDK; the rules and their 
 npm test
 npm run bench
 ```
-`npm test` runs 150 tests:
+`npm test` runs 159 tests:
 - `test/core.test.ts`: the rules, with planted cases;
 - `test/handlers.test.ts`: the demo story end to end, with an in-memory store;
 - `test/panel.test.ts`: what the issue panel shows each person. It only offers the steps the gate would accept from that person;
@@ -74,6 +74,7 @@ npm run bench
 - `test/release.test.ts`: the signed file for the bank. The person who approved cannot sign too, and demo personas only act on demo files. At the second approval the gate checks every line again: a supplier put on hold in between stops the file. The Ed25519 signature checks with the public key. "Verify before upload" accepts the signed file saved with other line endings, and names the line whose account or amount changed, a missing payment and a change outside the payments. The same signed file twice is one release, and the page never gets the private key. The offline checker `scripts/verify-bank-file.mjs` passes the signed file and fails a changed copy, a changed statement and a statement signed with another key, also from the command line.
 - `test/signed-file-attacks.test.ts`: an adversarial review of the signed file (6-dec). An account written with an invisible character or a look-alike (a Cyrillic letter that looks like "I", a dotless "ı", a full-width zero, a right-to-left mark, a soft hyphen) is never signed and never PAY, in a file or when an AI agent asks, while lower case, spaces, no-break spaces, dashes and dots still pass. "Verify before upload" compares payments, not positions: the same payments in another order, a payment copied twice and a line it cannot read are each named as what they are. A signature reused on another file fails. After cleaning, every NbOfTxs and CtrlSum adds up to the cent, a total hidden in CDATA is not counted, and a pain.001 whose own totals do not add up is refused.
 - `test/real-cases.test.ts`: three public fraud cases from Spain (Copate, the Guardia Civil's five companies, Albacete), replayed with invented suppliers: a forged certificate or a look-alike address ticks no step, a hold does not expire, and an invoice that carries another account is blocked in the payment file, in the payment run and for an AI agent. A payment that went around the gate shows up in the bank's export of the payments sent (Spanish headers and amounts, as the bank writes them).
+- `test/jira-trail.test.ts`: the trail on the Jira issue (8-dec). A comment when the supplier goes on hold (why, with each warning sign and its policy rule, and what is missing), one per step (a demo persona by name, a person as a mention), the outcome, and the move to Done when the change is verified or rejected; a searchable status on the issue; one hold comment even when the form and Jira's event both arrive; a workflow without a "done" transition, or Jira refusing a comment, never blocks or undoes a step; "Set up demo" makes a new issue instead of reusing a closed one.
 
 `npm run bench` prints the bench table for three seeds. GitHub Actions runs the tests on every push (the badge at the top).
 
@@ -116,7 +117,7 @@ The news stories do not say how each payer checked the request. The replay shows
 ### Where each number comes from
 | Number | Where it comes from | Check it yourself |
 |---|---|---|
-| 150 tests | `test/*.test.ts` | `npm test` |
+| 159 tests | `test/*.test.ts` | `npm test` |
 | 3 public fraud cases from Spain, replayed | `test/real-cases.test.ts` | `npm test` |
 | 9 attacks on the signed file (look-alike accounts, another order, a copied line, a reused signature, totals), each passed | `test/signed-file-attacks.test.ts` | `npm test` |
 | 640 bench cases (200 invented suppliers, 400 legit changes, 4 fraud types × 60) | `src/bench/generate.ts` | `npm run bench` |
