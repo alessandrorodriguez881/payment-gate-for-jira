@@ -42,6 +42,21 @@ export function holdNote(
   return note;
 }
 
+/**
+ * An ordinary ticket (an email that reached the service desk, say) gives an account that is not on file
+ * for the one supplier it points to (9-dec). When Jira creates it, the trigger sets this property, so
+ * the "Payment gate" entry shows by itself in the issue sidebar, and says why in a comment. Nothing is
+ * held on a guess: a person checks the form and logs it.
+ */
+export const SUGGEST_PROP = 'payment-gate-suggest';
+
+export function suggestNote(supplier: string, newAccount: string): Note {
+  return [
+    [`${HEAD}this ticket gives an account for ${supplier} that is not the one on file (${newAccount}). Nothing is held yet.`],
+    ['If it is a bank-detail change, open the Payment gate panel of this issue: the form is filled in from this ticket. Check it, then log it to hold the supplier.'],
+  ];
+}
+
 /** A change the gate did not apply (another change is open, or the supplier is unknown). */
 export function notAppliedNote(message: string): Note {
   return [[`${HEAD}not applied. ${message}`]];

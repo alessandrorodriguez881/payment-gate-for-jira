@@ -20,7 +20,7 @@ import { publishPolicyPage, type PolicyPageResult } from './policy-page';
 import type { ConfluencePort } from './confluence';
 import { panelModel, type PanelModel } from './panel-model';
 import type { JiraPort } from './jira';
-import { holdNote, notAppliedNote, stepNote, STATUS_PROP, type IssueStatus, type Note } from './issue-notes';
+import { holdNote, notAppliedNote, stepNote, STATUS_PROP, SUGGEST_PROP, suggestNote, type IssueStatus, type Note } from './issue-notes';
 import { draftFromText, type RequestDraft } from '../core/request-draft';
 import type { IssueRecord, Store } from './store';
 
@@ -209,6 +209,16 @@ export async function onIssueCreatedFor(store: Store, jira: JiraPort, issueKey: 
     return { ok: false as const, message: `Payment run with ${it.lines.length} lines, now kept by the gate.` };
   }
   if (it.kind === 'copy') return { ok: false as const, message: copyNote(it.of) };
+  if (it.kind === 'none') {
+    // An ordinary ticket with a new account for one supplier: show the panel and say why, hold nothing.
+    const draft = await ticketDraft(store, jira, issueKey);
+    const rec = draft?.vendorId ? await store.getVendor(draft.vendorId) : undefined;
+    if (draft?.newIban && rec) {
+      await safely(issueKey, 'suggestion', () => jira.setProperty(issueKey, SUGGEST_PROP, { supplier: rec.vendor.name }));
+      await comment(jira, issueKey, suggestNote(rec.vendor.name, maskIban(draft.newIban)));
+      return { ok: false as const, message: `A new account for ${rec.vendor.name}: the panel offers to log it.` };
+    }
+  }
   return { ok: false as const, message: it.kind === 'run' ? 'Payment run made by the app.' : 'Not a bank-detail change request.' };
 }
 

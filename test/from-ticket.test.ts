@@ -3,14 +3,15 @@
 // file: the panel offers the app's form filled in from the ticket, a person checks it and logs it, and
 // that same ticket holds the supplier. Nothing is held on a guess.
 import { test } from 'node:test';
+import { readFileSync } from 'node:fs';
 import assert from 'node:assert/strict';
 import { MemoryStore } from '../src/forge/store.ts';
 import type { JiraPort, ProjectRef } from '../src/forge/jira.ts';
 import type { Note } from '../src/forge/issue-notes.ts';
-import { STATUS_PROP } from '../src/forge/issue-notes.ts';
+import { STATUS_PROP, SUGGEST_PROP } from '../src/forge/issue-notes.ts';
 import { adfText } from '../src/forge/adf.ts';
 import { draftFromText, ibansIn } from '../src/core/request-draft.ts';
-import { issueView, recordStepFor, reportFromIssue, setupSite } from '../src/forge/site.ts';
+import { issueView, onIssueCreatedFor, recordStepFor, reportFromIssue, setupSite } from '../src/forge/site.ts';
 import { canPayTool } from '../src/forge/handlers.ts';
 import { VENDORS } from '../src/core/demo-data.ts';
 import { makeIban, normalizeIban } from '../src/core/iban.ts';
@@ -176,4 +177,51 @@ test('it refuses what the form refuses, and an issue the gate already tracks', a
   assert.match((await reportFromIssue(store, jira, key, form({ vendorId: 'V-ACME' }), CLERK, NOW) as { message: string }).message, /already has an open bank-detail change/);
   assert.match((await reportFromIssue(store, jira, 'SD-404', form(), CLERK, NOW) as { message: string }).message, /Open the ticket first/);
   assert.equal((await store.getVendor('V-LUMA'))?.pending, undefined, 'nothing held by a refused request');
+});
+
+const plain = (n: Note) => n.map((p) => p.map((x) => (typeof x === 'string' ? x : '@')).join('')).join('\n');
+
+test('when Jira creates a ticket with a new account for one supplier, the app shows its panel and says why, and holds nothing', async () => {
+  const { store, jira } = await site();
+  const key = jira.ticket(SERVICE_DESK);
+  const r = await onIssueCreatedFor(store, jira, key, CLERK, NOW);
+  assert.equal(r.ok, false);
+  const t = jira.issues.get(key)!;
+  assert.deepEqual(t.props[SUGGEST_PROP], { supplier: 'Luma Print S.r.l. (demo)' });
+  const manifest = readFileSync(new URL('../manifest.yml', import.meta.url), 'utf8');
+  assert.ok(manifest.includes(`propertyKey: ${SUGGEST_PROP}`), 'the sidebar entry shows on issues with this property');
+  const notes = t.comments.map(plain);
+  assert.equal(notes.length, 1);
+  assert.match(notes[0], /this ticket gives an account for Luma Print S\.r\.l\. \(demo\) that is not the one on file \(GB•• •••• 5432\)\. Nothing is held yet\./);
+  assert.ok(!notes[0].includes(normalizeIban(LUMA_NEW)), 'the comment shows the account masked');
+  assert.equal((await store.getVendor('V-LUMA'))?.pending, undefined, 'nothing is held on a guess');
+  assert.equal(t.props[STATUS_PROP], undefined);
+  // A person then checks the form and logs it on the same ticket.
+  assert.equal((await reportFromIssue(store, jira, key, form(), CLERK, NOW)).ok, true);
+  assert.equal((await store.getVendor('V-LUMA'))?.pending?.issueKey, key);
+  assert.equal(t.comments.length, 2, 'then the hold comment');
+});
+
+test('the app marks no other ticket: no IBAN, an account on file, several suppliers, its own issues, or a site with no suppliers', async () => {
+  const { store, jira } = await site();
+  const blue = VENDORS.find((v) => v.id === 'V-BLUE')!;
+  for (const text of [
+    'Laptop for the new hire',
+    `Remittance advice: paid 12,900 EUR to ${blue.verifiedIban}`,
+    `Acme Supplies and Orbis Facility Services both moved to ${makeIban('DE', '999900021000000077')}.`,
+  ]) {
+    const key = jira.ticket(text);
+    await onIssueCreatedFor(store, jira, key, CLERK, NOW);
+    assert.equal(jira.issues.get(key)!.props[SUGGEST_PROP], undefined, text);
+    assert.equal(jira.issues.get(key)!.comments.length, 0, text);
+  }
+  const demoIssue = (await store.getVendor('V-ACME'))!.pending!.issueKey;
+  const before = jira.issues.get(demoIssue)!.comments.length;
+  await onIssueCreatedFor(store, jira, demoIssue, CLERK, NOW);
+  assert.equal(jira.issues.get(demoIssue)!.props[SUGGEST_PROP], undefined, "the app's own request");
+  assert.equal(jira.issues.get(demoIssue)!.comments.length, before);
+  const empty = new FakeJira();
+  const key = empty.ticket(SERVICE_DESK);
+  await onIssueCreatedFor(new MemoryStore(), empty, key, CLERK, NOW);
+  assert.equal(empty.issues.get(key)!.comments.length, 0, 'a site with no suppliers has nobody to point to');
 });
