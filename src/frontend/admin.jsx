@@ -388,18 +388,13 @@ const App = () => {
       <Text>A bank-detail change puts the supplier on hold, with its warning signs, until the right, separate people verify it. Check every line of a payment file here, and have two people sign it before it goes to the bank. People and AI agents ask the same gate before they pay.</Text>
       <Tabs id="payment-gate-tabs">
         <TabList>
+          <Tab>Demo</Tab>
           <Tab>On hold</Tab>
           <Tab>Report a bank-detail change</Tab>
           <Tab>Check a payment file</Tab>
           <Tab>Sign for the bank</Tab>
           <Tab>Import suppliers</Tab>
-          <Tab>Demo</Tab>
         </TabList>
-        <TabPanel><Box paddingBlock="space.200"><Held data={data} /></Box></TabPanel>
-        <TabPanel><Box paddingBlock="space.200"><ReportChange onDone={load} version={version} /></Box></TabPanel>
-        <TabPanel><Box paddingBlock="space.200"><PaymentFile onApproved={() => setReleases((n) => n + 1)} /></Box></TabPanel>
-        <TabPanel><Box paddingBlock="space.200"><SignForBank version={releases} /></Box></TabPanel>
-        <TabPanel><Box paddingBlock="space.200"><ImportSuppliers onDone={load} admin={admin} /></Box></TabPanel>
         <TabPanel>
           <Box paddingBlock="space.200">
             <Stack space="space.150">
@@ -410,6 +405,7 @@ const App = () => {
               {result && (
                 <SectionMessage appearance={result.ok ? 'success' : 'warning'} title={result.ok ? `Demo ready in project ${result.project}` : 'Not done'}>
                   <Text>{result.ok ? `Created: ${result.created.join(', ') || 'none'}. Reset: ${result.reapplied.join(', ') || 'none'}.` : result.message}</Text>
+                  {result.ok && <Text>Next: tab On hold, then open a request's issue and its Payment gate panel.</Text>}
                   {result.ok && result.policy?.ok && <Text>The policy is in Confluence: <Link href={result.policy.url} openNewTab>AP-POL-07 Supplier bank detail changes</Link>{result.policy.space ? ` (space ${result.policy.space})` : ''}. Every warning, hold and answer links to its section there.</Text>}
                   {result.ok && result.policy && !result.policy.ok && <Text>Policy page in Confluence: not written. {result.policy.message} The gate works the same; its rule numbers just have no links.</Text>}
                 </SectionMessage>
@@ -417,6 +413,11 @@ const App = () => {
             </Stack>
           </Box>
         </TabPanel>
+        <TabPanel><Box paddingBlock="space.200"><Held data={data} /></Box></TabPanel>
+        <TabPanel><Box paddingBlock="space.200"><ReportChange onDone={load} version={version} /></Box></TabPanel>
+        <TabPanel><Box paddingBlock="space.200"><PaymentFile onApproved={() => setReleases((n) => n + 1)} /></Box></TabPanel>
+        <TabPanel><Box paddingBlock="space.200"><SignForBank version={releases} /></Box></TabPanel>
+        <TabPanel><Box paddingBlock="space.200"><ImportSuppliers onDone={load} admin={admin} /></Box></TabPanel>
       </Tabs>
     </Stack>
   );
