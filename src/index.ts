@@ -7,6 +7,7 @@ import { ForgeJira } from './forge/jira';
 import { ForgeConfluence } from './forge/confluence';
 import { publishPolicyPage } from './forge/policy-page';
 import { canPayInput, canPayTool, explainHold, importSuppliers, listHeld } from './forge/handlers';
+import { agentAccount } from './forge/caller';
 import { checkPaymentFile } from './forge/handlers';
 import { approveFile, approveRelease, releasesPage, verifyFile } from './forge/releases';
 import { decodeUpload } from './core/payment-file';
@@ -31,7 +32,7 @@ export async function onIssueCreated(event: any) {
 
 /** Rovo actions, also exposed to external agents (Claude, Cursor…) through rovo:mcp. */
 export async function canPayAction(payload: any, context: any) {
-  return canPayTool(store, canPayInput(payload), accountOf(context, payload));
+  return canPayTool(store, canPayInput(payload), agentAccount(context));
 }
 export async function explainHoldAction(payload: any) {
   return explainHold(store, payload?.vendorId);

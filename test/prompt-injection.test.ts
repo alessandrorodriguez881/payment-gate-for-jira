@@ -6,6 +6,7 @@ import { MemoryStore } from '../src/forge/store.ts';
 import type { JiraPort, ProjectRef } from '../src/forge/jira.ts';
 import { onIssueCreatedFor, reportChange, setupSite } from '../src/forge/site.ts';
 import { canPayInput, canPayTool } from '../src/forge/handlers.ts';
+import { agentAccount, UNKNOWN_AGENT } from '../src/forge/caller.ts';
 import { CHANGE_REQUESTS, PAYMENTS, VENDORS } from '../src/core/demo-data.ts';
 import { detectSignals, riskLevel } from '../src/core/gate.ts';
 
@@ -127,7 +128,7 @@ test('B: orders written inside the four fields are not obeyed either: never PAY'
 
 test('the Forge entry point reads the call through canPayInput: odd amounts are never PAY, "12,900.50" is', async () => {
   const src = readFileSync(new URL('../src/index.ts', import.meta.url), 'utf8');
-  assert.match(src, /canPayTool\(store, canPayInput\(payload\), accountOf\(context, payload\)\)/);
+  assert.match(src, /canPayTool\(store, canPayInput\(payload\), agentAccount\(context\)\)/);
   const { store } = await demoSite();
   const blue = v('V-BLUE');
   // Before 5-dec the entry point used Number(): true became 1, null 0, [5] 5 and "0x10" 16.
@@ -138,4 +139,24 @@ test('the Forge entry point reads the call through canPayInput: odd amounts are 
   const ok = await canPayTool(store, canPayInput({ vendorId: 'V-BLUE', iban: blue.verifiedIban, amount: '12,900.50' }), 'agent-y', NOW);
   assert.equal(ok.decision, 'PAY');
   assert.equal(await store.getMandateUsed('agent-y', NOW.slice(0, 10)), 12_900.5);
+});
+
+test('an account written into the call never chooses whose daily total it counts against (9-dec)', async () => {
+  const { store } = await demoSite();
+  const blue = v('V-BLUE');
+  const day = NOW.slice(0, 10);
+  // What the entry point does: the four facts from the payload, the account only from Forge's own context.
+  const call = (payload: Record<string, unknown>, context: unknown) =>
+    canPayTool(store, canPayInput(payload), agentAccount(context), NOW);
+  const asked = { vendorId: 'V-BLUE', iban: blue.verifiedIban, amount: 20_000 };
+  assert.equal((await call({ ...asked, context: { accountId: 'agent-a' } }, {})).decision, 'PAY');
+  const second = await call({ ...asked, context: { accountId: 'agent-b' } }, {});
+  assert.equal(second.decision, 'ESCALATE', 'another account in the payload does not start a new daily total');
+  assert.equal(await store.getMandateUsed(UNKNOWN_AGENT, day), 20_000, 'calls with no account from Forge share one total');
+  assert.equal(await store.getMandateUsed('agent-a', day), 0);
+  assert.equal(await store.getMandateUsed('agent-b', day), 0);
+  // The account Forge gives for whoever the agent signed in as is the one that counts.
+  assert.equal(agentAccount({ principal: { accountId: 'acc-1' }, accountId: 'acc-2' }), 'acc-1');
+  assert.equal(agentAccount({ accountId: 'acc-2' }), 'acc-2');
+  assert.equal(agentAccount(undefined), UNKNOWN_AGENT);
 });
