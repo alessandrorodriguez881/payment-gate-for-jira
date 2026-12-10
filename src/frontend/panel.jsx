@@ -124,7 +124,7 @@ function DraftView({ view, onLogged }) {
   return (
     <Stack space="space.100">
       <SectionMessage appearance="information" title="Is this a request to change a supplier's bank details?">
-        <Text>This ticket has an account that is not on file. If a supplier asks to be paid somewhere else, log it here: the supplier goes on hold at once and the verification steps happen on this ticket. You will be the requester, so you cannot also do the call-back or approve it.</Text>
+        <Text>This ticket has an account that is not on file. If a supplier asks to be paid there, log it here: the supplier goes on hold at once and the checks happen on this ticket. Other people do the call-back and the approval.</Text>
       </SectionMessage>
       <Text><Strong>Filled in from the ticket: check every field.</Strong> {d.supplierWhy}</Text>
       <Label labelFor="tk-supplier">Supplier</Label>

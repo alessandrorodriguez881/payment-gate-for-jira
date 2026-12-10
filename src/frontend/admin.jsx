@@ -56,7 +56,7 @@ const ReportChange = ({ onDone, version }) => {
   const options = (suppliers ?? []).map((s) => ({ label: s.openChange ? `${s.name} (open change ${s.openChange})` : s.name, value: s.id }));
   return (
     <Stack space="space.150">
-      <Text>When a supplier asks to change its bank account (an email, a letter, a call), log it here before anyone touches the supplier record. The supplier goes on hold at once and the issue shows what is suspicious and who must verify it. You will be the requester, so you cannot also do the call-back or approve it.</Text>
+      <Text>Log a supplier's request for a new bank account here, before anyone changes the supplier record. The supplier goes on hold at once; other people do the call-back and the approval.</Text>
       {suppliers === undefined ? <Spinner label="Loading suppliers" /> : !options.length
         ? <Text>No suppliers yet: import them from your ERP or press "Set up demo".</Text>
         : (
@@ -138,7 +138,7 @@ const PaymentFile = ({ onApproved }) => {
   }));
   return (
     <Stack space="space.150">
-      <Text>Before the payment file goes to the bank, the gate checks every line: is it the supplier's verified account, is the supplier on hold, does any supplier have this account at all? Paste the file or choose it. CSV (supplier id optional, iban, amount, currency) or the SEPA credit transfer file your ERP sends to the bank (pain.001 XML). Lines without a supplier id are matched by their IBAN.</Text>
+      <Text>Before a payment file goes to the bank, the gate checks every line: is it the verified account of a supplier that is not on hold? Paste or choose the file: SEPA pain.001 XML, or CSV (iban, amount, currency; supplier id optional).</Text>
       <Inline space="space.100">
         <Button onClick={() => sample('pain.001')}>Load a sample SEPA file</Button>
         <Button onClick={() => sample('csv')}>Load a sample CSV</Button>
@@ -169,7 +169,7 @@ const PaymentFile = ({ onApproved }) => {
           )}
           {(check.ok || check.clean) && (
             <SectionMessage appearance="information" title="Before it goes to the bank: two people sign it">
-              <Text>On its way to the bank portal a file can still be changed: malware on a PC, an insider, a wrong copy. Approve the file for the bank here (1 of 2). A second person approves it in the tab "Sign for the bank": the gate checks every line again and the app signs the file. Just before the upload, "Verify before upload" (same tab) says whether it is exactly the signed file.</Text>
+              <Text>On its way to the bank portal a file can still be changed (malware, an insider, a wrong copy). Approve it here (1 of 2); a second person approves it in "Sign for the bank" and the app signs it. Just before the upload, "Verify before upload" says whether it is exactly the signed file.</Text>
             </SectionMessage>
           )}
           {(check.ok || check.clean) && <Box><Button appearance="primary" isDisabled={busy || approval?.ok} onClick={doApprove}>Approve the file for the bank (1 of 2)</Button></Box>}
@@ -259,7 +259,7 @@ const SignForBank = ({ version }) => {
   const options = [{ label: 'You (your real account)', value: '' }, ...page.personas.map((p) => ({ label: p.label, value: p.id }))];
   return (
     <Stack space="space.200">
-      <Text>A file approved in "Check a payment file" waits here for a second, different person. At the second approval the gate checks every line again, and only then the app signs the file with its own key. Keep the signature with the file: anyone with the public key at the bottom can check it.</Text>
+      <Text>Files approved in "Check a payment file" wait here for a second, different person. The gate checks every line again, then the app signs the file with its own key. Anyone with the public key at the bottom can check the signature.</Text>
       <Box><Button isDisabled={busy} onClick={load}>Refresh</Button></Box>
       {result && !result.ok && <SectionMessage appearance="error" title={result.stopped ? 'Stopped: not signed' : 'Not approved'}><Text>{result.message}</Text></SectionMessage>}
       {!page.releases.length && <Text>No file for the bank yet. In "Check a payment file", check a file and press "Approve the file for the bank (1 of 2)".</Text>}
@@ -294,7 +294,7 @@ const SignForBank = ({ version }) => {
         </Stack>
       ))}
       <Heading size="small">Verify before upload</Heading>
-      <Text>Just before you upload a payment file to the bank portal, paste it here. The gate says whether it is exactly a signed file and, if not, which line changed. Line endings do not count; every other character does.</Text>
+      <Text>Paste a payment file just before you upload it to the bank portal. The gate says whether it is exactly a signed file and, if not, which line changed. Line endings do not count.</Text>
       <Label labelFor="verify-file">File to upload</Label>
       <TextArea id="verify-file" key={`v-${vKey}`} isMonospaced defaultValue={vText} minimumRows={5} onChange={(e) => setVText(e.target.value)} />
       <Box><Button appearance="primary" isDisabled={busy || !vText.trim()} onClick={() => verify(vText)}>{busy ? 'Checking…' : 'Verify'}</Button></Box>
@@ -336,7 +336,7 @@ const ImportSuppliers = ({ onDone, admin }) => {
   };
   return (
     <Stack space="space.150">
-      <Text>Columns: supplier id, name, country, email, iban, phone (SAP and Spanish header names work too). New suppliers are created. For a supplier you already have, only the name can change: a different bank account, phone or email domain is never applied from a file. It must go through a verified bank-detail change.</Text>
+      <Text>Columns: supplier id, name, country, email, iban, phone (SAP and Spanish headers work too). New suppliers are created. For a supplier you already have, only the name can change: a new bank account, phone or email domain needs a verified bank-detail change.</Text>
       <Box><Button isDisabled={busy} onClick={example}>Load an example</Button></Box>
       <Label labelFor="imp-csv">CSV</Label>
       <TextArea id="imp-csv" key={`csv-${csvKey}`} placeholder="id;name;country;email;iban;phone" defaultValue={csv} onChange={(e) => setCsv(e.target.value)} />
@@ -347,7 +347,7 @@ const ImportSuppliers = ({ onDone, admin }) => {
         : <SectionMessage appearance={imported.needsVerifiedChange.length || imported.rejected.length ? 'warning' : 'success'} title={`Created ${imported.created.length}, renamed ${imported.renamed.length}, unchanged ${imported.unchanged}`}>
             {imported.needsVerifiedChange.map((n) => <Text key={n.id}>{n.id}: the file has a different {n.fields.join(', ')}. Not applied: report it as a bank-detail change instead.</Text>)}
             {imported.rejected.map((r) => <Text key={r.line}>Line {r.line}: {r.reason}</Text>)}
-            {imported.created.length > 0 && <Text>Now try the gate on it. In a payment file (tab Check a payment file), its IBAN gets PAY. If you report a bank-detail change for it, it goes on hold at once and, as for a real supplier, other people must verify it: with one account it stays on hold, because the Demo personas only act on the five demo suppliers.</Text>}
+            {imported.created.length > 0 && <Text>Now try the gate on it: in "Check a payment file" its IBAN gets PAY. A bank-detail change you report for it holds it until other people verify it (the demo personas only act on the five demo suppliers).</Text>}
           </SectionMessage>)}
     </Stack>
   );
