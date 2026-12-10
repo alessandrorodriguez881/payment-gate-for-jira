@@ -9,16 +9,19 @@ import type { Vendor } from './gate';
 export interface RequestDraft {
   vendorId?: string;        // set only when exactly one supplier fits
   supplierWhy?: string;     // how the supplier was found (or why none was picked), for the person checking
-  newIban?: string;         // the first valid IBAN in the text that is not an account on file
-  senderEmail?: string;
+  newIban?: string;         // the one valid IBAN in the text that is not an account on file (none if several)
+  senderEmail?: string;     // only from a "From:" line, never from a signature (10-dec review)
+  senderWhy: string;        // where the sender came from, or why the person must type it
   phoneInRequest?: string;
   message: string;
 }
 
-const EMAIL = /[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/;
-const FROM = /\bfrom\s*:\s*[^\n@]*?([A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,})/i;
-// International numbers only (+…): digits inside an IBAN never start with "+".
-const PHONE = /(?:^|[^\w+])(\+\d[\d\s().-]{6,18}\d)/;
+// The "From:" line of a forwarded email, at the start of a line ("De:", "Von:", "Van:" and "Da:" in
+// other mail clients). An address anywhere else in the text, such as a signature, is not the sender:
+// a fraudster copies the real supplier's signature, and taking it would hide the look-alike domain.
+const FROM = /^[ \t>]*(?:from|de|von|van|da)[ \t]*:[^\n@]*?([A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,})/im;
+// International numbers only (+…): digits inside an IBAN never start with "+". On one line only.
+const PHONE = /(?:^|[^\w+])(\+\d[\d \t ().-]{6,18}\d)/;
 // Legal forms and the demo label do not identify a supplier: "Luma Print S.r.l. (demo)" is "Luma Print".
 const LEGAL = /\s*\((demo)\)|,?\s+\b(s\.?\s?l\.?\s?u?|s\.?\s?a\.?|s\.?r\.?l\.?|s\.?p\.?a\.?|gmbh|ag|ltd|limited|inc|llc|b\.?v\.?|n\.?v\.?|sas|sarl|plc)\.?$/i;
 
@@ -50,11 +53,17 @@ const escape = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 /** The draft of the form for a ticket's text (its summary and description). */
 export function draftFromText(text: string, vendors: Vendor[]): RequestDraft {
   const message = text.trim().slice(0, 2000);
-  const senderEmail = (FROM.exec(text)?.[1] ?? EMAIL.exec(text)?.[0])?.toLowerCase();
+  const senderEmail = FROM.exec(text)?.[1]?.toLowerCase();
+  const senderWhy = senderEmail
+    ? 'Read from the "From:" line of the ticket: check it against the address the email really came from.'
+    : 'This ticket has no "From:" line: type the address the email came from. An address in the text, such as a signature, can be copied by a fraudster.';
   const phoneInRequest = PHONE.exec(text)?.[1]?.trim();
   const found = ibansIn(text);
   const onFile = new Map(vendors.map((v) => [normalizeIban(v.verifiedIban), v]));
-  const newIban = found.find((x) => !onFile.has(x));
+  // Exactly one account that is not on file; with several (an invoice listing accounts, your own
+  // IBAN next to a new one) nothing is guessed and no draft is offered.
+  const unknown = [...new Set(found.filter((x) => !onFile.has(x)))];
+  const newIban = unknown.length === 1 ? unknown[0] : undefined;
 
   // Each way a supplier can be recognised, with the words the person will read.
   const why = new Map<string, string[]>();
@@ -86,5 +95,5 @@ export function draftFromText(text: string, vendors: Vendor[]): RequestDraft {
   } else {
     supplierWhy = 'No supplier on file fits the text: pick the supplier yourself.';
   }
-  return { vendorId, supplierWhy, newIban, senderEmail, phoneInRequest, message };
+  return { vendorId, supplierWhy, newIban, senderEmail, senderWhy, phoneInRequest, message };
 }

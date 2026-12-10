@@ -17,7 +17,6 @@ export const toState = (r: VendorRecord): VendorState => ({
   pending: r.pending ? { request: r.pending.request, status: r.pending.status } : undefined,
 });
 
-/** Trigger: a "bank detail change" request was created in Jira. Puts the supplier on hold. */
 /**
  * The new account is already spoken for by another supplier (10-dec, §2.7): rejected as fraud there,
  * the unverified new account of its open change, or its verified account. One account behind two
@@ -46,6 +45,7 @@ async function accountOfAnotherSupplier(store: Store, vendorId: string, iban: st
   return undefined;
 }
 
+/** A bank-detail change request reached the gate (the trigger, the form, a ticket, "Set up demo"). Puts the supplier on hold. */
 export async function onChangeRequest(store: Store, issueKey: string, req: ChangeRequest, by: string, now: string) {
   const rec = await store.getVendor(req.vendorId);
   if (!rec) return { ok: false as const, message: `Unknown supplier ${req.vendorId}: nothing changed.` };
@@ -53,6 +53,11 @@ export async function onChangeRequest(store: Store, issueKey: string, req: Chang
   if (open && open.issueKey === issueKey) {
     // The same request again (an event sent twice): keep its steps, change nothing.
     return { ok: true as const, fresh: false, supplier: rec.vendor.name, risk: riskLevel(open.signals), signals: open.signals, requirements: open.requirements, status: open.status };
+  }
+  if (rec.applied?.includes(issueKey)) {
+    // Jira's "created" event can come late or twice. Once this issue's change is verified or rejected,
+    // it is never applied again: the supplier would go back on hold (fresh-eyes review, 10-dec).
+    return { ok: false as const, stale: true as const, message: `${issueKey} was already handled for ${rec.vendor.name}: nothing changed.` };
   }
   if (open) {
     // A second change while one is open must not wipe the steps already done: it is logged and
@@ -75,6 +80,7 @@ export async function onChangeRequest(store: Store, issueKey: string, req: Chang
     status: changeStatus(rec.vendor, requirements, verification, rec.owners),
   };
   rec.pending = pending;
+  rec.applied = [...(rec.applied ?? []), issueKey].slice(-200);
   rec.history.push({ at: now, event: `Bank-detail change ${issueKey} logged: supplier ON HOLD (${riskLevel(signals)}).`, by });
   await store.putVendor(rec);
   // fresh: this call put the supplier on hold (the issue gets its first comment from the caller).

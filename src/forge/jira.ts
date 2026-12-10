@@ -2,7 +2,7 @@
 // local tests with a fake (test/site.test.ts). ForgeJira is the real one (asApp, REST v3).
 import api, { route } from '@forge/api';
 import type { Note } from './issue-notes';
-import { adfText } from './adf';
+import { adfText, commentBody, pickDoneTransition, type Transition } from './adf';
 
 export interface ProjectRef { id: string; key: string; name: string; issueTypeId: string }
 
@@ -33,15 +33,6 @@ export interface JiraPort {
 const doc = (paragraphs: string[]) => ({
   type: 'doc', version: 1,
   content: paragraphs.map((text) => ({ type: 'paragraph', content: [{ type: 'text', text }] })),
-});
-
-// A note as Atlassian Document Format: text, and a person's account as a mention.
-const noteDoc = (note: Note) => ({
-  type: 'doc', version: 1,
-  content: note.map((para) => ({
-    type: 'paragraph',
-    content: para.filter((p) => p !== '').map((p) => (typeof p === 'string' ? { type: 'text', text: p } : { type: 'mention', attrs: { id: p.mention } })),
-  })),
 });
 
 const JSON_HEADERS = { Accept: 'application/json', 'Content-Type': 'application/json' };
@@ -112,19 +103,18 @@ export class ForgeJira implements JiraPort {
 
   async addComment(issueKey: string, note: Note) {
     const res = await api.asApp().requestJira(route`/rest/api/3/issue/${issueKey}/comment`, {
-      method: 'POST', headers: JSON_HEADERS, body: JSON.stringify({ body: noteDoc(note) }),
+      method: 'POST', headers: JSON_HEADERS, body: JSON.stringify(commentBody(note)),
     });
     if (!res.ok) throw new Error(`Jira comment failed (${res.status})`);
   }
 
-  // The first transition into a "done" status, "Done" if there is one. The workflow decides what is
-  // allowed: with no such transition, the issue stays where it is and the comments tell the story.
+  // "Done" if the workflow has it (adf.ts, pickDoneTransition). The workflow decides what is allowed:
+  // with no such transition, the issue stays where it is and the comments tell the story.
   async closeIssue(issueKey: string) {
     const res = await api.asApp().requestJira(route`/rest/api/3/issue/${issueKey}/transitions`, { headers: { Accept: 'application/json' } });
     if (!res.ok) throw new Error(`Jira transitions read failed (${res.status})`);
-    const { transitions } = (await res.json()) as { transitions?: { id: string; name: string; to?: { statusCategory?: { key?: string } } }[] };
-    const done = (transitions ?? []).filter((t) => t.to?.statusCategory?.key === 'done');
-    const pick = done.find((t) => /^done$/i.test(t.name)) ?? done[0];
+    const { transitions } = (await res.json()) as { transitions?: Transition[] };
+    const pick = pickDoneTransition(transitions);
     if (!pick) return false;
     const go = await api.asApp().requestJira(route`/rest/api/3/issue/${issueKey}/transitions`, {
       method: 'POST', headers: JSON_HEADERS, body: JSON.stringify({ transition: { id: pick.id } }),

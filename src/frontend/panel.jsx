@@ -132,7 +132,8 @@ function DraftView({ view, onLogged }) {
       <Label labelFor="tk-iban">New IBAN in the request</Label>
       <Textfield id="tk-iban" defaultValue={iban} onChange={(e) => setIban(e.target.value)} />
       <Label labelFor="tk-email">Sent from (email address)</Label>
-      <Textfield id="tk-email" defaultValue={email} onChange={(e) => setEmail(e.target.value)} placeholder="accounts@supplier.com" />
+      <Textfield id="tk-email" defaultValue={email} onChange={(e) => setEmail(e.target.value)} placeholder="The address the email came from" />
+      {d.senderWhy && <Text>{d.senderWhy}</Text>}
       <Label labelFor="tk-phone">Phone number in the request (optional)</Label>
       <Textfield id="tk-phone" defaultValue={phone} onChange={(e) => setPhone(e.target.value)} placeholder="Never used for the call-back" />
       <Label labelFor="tk-vop">Verification of Payee result from your bank (optional)</Label>

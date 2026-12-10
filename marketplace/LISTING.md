@@ -127,7 +127,7 @@ Not required, but Atlassian says a missing tab slows the review.
 | Scope | Why the app needs it |
 |---|---|
 | `read:jira-work` | Read the bank-detail change requests and payment runs it checks, with the issue properties that link them to the gate; read the summary and description of new issues to spot an account not on file; find a project for the demo. |
-| `write:jira-work` | Create issues: a reported bank-detail change, a payment run made from a checked file, the demo issues. Write the gate's issue properties and comments, with masked accounts only, and move a verified or rejected change to a done status. |
+| `write:jira-work` | Create issues: a reported bank-detail change, a payment run made from a checked file, the demo issues. Write the gate's issue properties and comments (internal in Jira Service Management), with masked accounts only, and move an issue the app created to a done status once its change is verified or rejected. |
 | `storage:app` | Keep the supplier records, the verified and pending bank accounts, the verification steps, the payment runs and the daily limit of each agent. |
 | `read:space:confluence` | Find a space for the payment policy page. |
 | `read:page:confluence` | Read the policy page, so each warning sign links to its section. |

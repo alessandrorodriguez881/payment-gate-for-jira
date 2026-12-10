@@ -69,8 +69,9 @@ export async function takeIn(store: Store, jira: JiraPort, issueKey: string, rec
 
 /** Creates the issue with the marker only; the record is written first, so Jira's event can find it. */
 async function createWithRecord(
-  store: Store, jira: JiraPort, input: Omit<Parameters<JiraPort['createIssue']>[0], 'properties'>, rec: IssueRecord, ref: string = randomUUID(),
+  store: Store, jira: JiraPort, input: Omit<Parameters<JiraPort['createIssue']>[0], 'properties'>, made: IssueRecord, ref: string = randomUUID(),
 ) {
+  const rec: IssueRecord = { ...made, byApp: true };
   await store.putIssueRecord(ref, rec);
   const value = rec.kind === 'request' ? requestMarker(ref, rec.request) : runMarker(ref, rec.lines);
   const issueKey = await jira.createIssue({ ...input, properties: [{ key: rec.kind === 'request' ? REQUEST_PROP : RUN_PROP, value }] });
@@ -165,6 +166,7 @@ const comment = async (jira: JiraPort, issueKey: string, note: Note) => {
 type HoldResult = Awaited<ReturnType<typeof onChangeRequest>>;
 async function markHold(store: Store, jira: JiraPort, issueKey: string, req: ChangeRequest, r: HoldResult, by: string) {
   if (r.ok && !r.fresh) return;   // the same request again (Jira's event after the app's own call): already on the issue
+  if (!r.ok && 'stale' in r) return;   // a late event for a change already verified or rejected: the issue says so already
   if (r.ok) {
     const status: IssueStatus = { state: 'ON_HOLD', supplier: r.supplier, risk: r.risk };
     await safely(issueKey, 'status', () => jira.setProperty(issueKey, STATUS_PROP, status));
@@ -177,12 +179,14 @@ async function markHold(store: Store, jira: JiraPort, issueKey: string, req: Cha
 }
 
 type StepResult = Extract<Awaited<ReturnType<typeof recordStep>>, { ok: true }>;
-async function markStep(jira: JiraPort, issueKey: string, r: StepResult, by: string) {
+// Only an issue the app created goes to Done. A ticket it took in (an email to the service desk) is
+// the team's: closing it there would tell the person who wrote, maybe the fraudster (10-dec review).
+async function markStep(jira: JiraPort, issueKey: string, r: StepResult, by: string, mayClose: boolean) {
   let closed = false;
   if (r.status.state !== 'ON_HOLD') {
     const status: IssueStatus = { state: r.status.state, supplier: r.supplier, risk: r.risk };
     await safely(issueKey, 'status', () => jira.setProperty(issueKey, STATUS_PROP, status));
-    if (jira.closeIssue) closed = (await safely(issueKey, 'close', () => jira.closeIssue!(issueKey))) === true;
+    if (mayClose && jira.closeIssue) closed = (await safely(issueKey, 'close', () => jira.closeIssue!(issueKey))) === true;
   }
   await comment(jira, issueKey, stepNote(r.event, by, r.status, r.newAccount, closed));
 }
@@ -211,6 +215,10 @@ export async function onIssueCreatedFor(store: Store, jira: JiraPort, issueKey: 
   if (it.kind === 'copy') return { ok: false as const, message: copyNote(it.of) };
   if (it.kind === 'none') {
     // An ordinary ticket with a new account for one supplier: show the panel and say why, hold nothing.
+    // Once only: Jira can send the same event twice.
+    if ((await safely(issueKey, 'suggestion read', () => jira.getProperty(issueKey, SUGGEST_PROP))) !== undefined) {
+      return { ok: false as const, message: 'The panel already offers to log this ticket.' };
+    }
     const draft = await ticketDraft(store, jira, issueKey);
     const rec = draft?.vendorId ? await store.getVendor(draft.vendorId) : undefined;
     if (draft?.newIban && rec) {
@@ -250,6 +258,8 @@ export async function setupSite(store: Store, jira: JiraPort, now: string, confl
     const known = map[req.id];
     const rec: IssueRecord = { kind: 'request', request: req, by: 'demo-ap-clerk' };
     if (await reusable(known)) {
+      // Demo issues are always the app's own, also those made before records said so (byApp, 10-dec).
+      rec.byApp = true;
       await takeIn(store, jira, known, rec);   // also masks an issue made before 23-nov
       await markHold(store, jira, known, req, await onChangeRequest(store, known, req, 'demo-ap-clerk', now), 'demo-ap-clerk');
       reapplied.push(known);
@@ -354,7 +364,8 @@ export async function validateIssue(store: Store, jira: JiraPort, issueKey: stri
 
 /** A button in the panel: records the step as the viewer (or the demo persona) and re-renders. */
 export async function recordStepFor(store: Store, jira: JiraPort, issueKey: string, step: Step, accountId: string, now: string, actingAs?: string) {
-  const vendorId = vendorOf(await appIssue(store, jira, issueKey));
+  const it = await appIssue(store, jira, issueKey);
+  const vendorId = vendorOf(it);
   if (vendorId === undefined) return { ok: false as const, message: 'This issue is not a bank-detail change request.' };
   const rec = await store.getVendor(vendorId);
   if (rec?.pending?.issueKey !== issueKey) return { ok: false as const, message: 'This request is no longer the open change for this supplier.' };
@@ -364,7 +375,7 @@ export async function recordStepFor(store: Store, jira: JiraPort, issueKey: stri
   const offered = panelModel(rec, viewer).actions.some((a) => JSON.stringify(a.step) === JSON.stringify(step));
   if (!offered) return { ok: false as const, message: 'This step is not available to you on this request.' };
   const r = await recordStep(store, vendorId, step, viewer, now);
-  if (r.ok) await markStep(jira, issueKey, r, viewer);
+  if (r.ok) await markStep(jira, issueKey, r, viewer, it.kind === 'request' && it.byApp === true);
   return { ...r, view: await issueView(store, jira, issueKey, accountId, actingAs) };
 }
 
@@ -452,10 +463,12 @@ export async function reportFromIssue(store: Store, jira: JiraPort, issueKey: st
   if ((await appIssue(store, jira, issueKey)).kind !== 'none') return { ok: false as const, message: 'The payment gate already tracks this issue.' };
   const f = await requestFromForm(store, form, now, token);
   if (!f.ok) return f;
-  await takeIn(store, jira, issueKey, { kind: 'request', request: f.req, by: accountId });
+  // Hold first, then take the ticket in: if the hold is refused (another change was opened a moment
+  // ago), the ticket is left as it was and can be logged again later (10-dec review).
   const r = await onChangeRequest(store, issueKey, f.req, accountId, now);
-  await markHold(store, jira, issueKey, f.req, r, accountId);
   if (!r.ok) return { ok: false as const, message: r.message };
+  await takeIn(store, jira, issueKey, { kind: 'request', request: f.req, by: accountId });
+  await markHold(store, jira, issueKey, f.req, r, accountId);
   return { ok: true as const, view: await issueView(store, jira, issueKey, accountId) };
 }
 

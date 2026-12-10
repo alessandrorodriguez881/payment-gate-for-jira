@@ -19,6 +19,8 @@ export interface VendorRecord {
   pending?: PendingChange;
   rejectedIbans: string[];
   history: { at: string; event: string; by: string }[];
+  /** The issues whose request put this supplier on hold: a late "created" event never applies one again. */
+  applied?: string[];
 }
 
 export interface Store {
@@ -72,10 +74,13 @@ export interface Store {
   putSigningKey(k: SigningKey): Promise<void>;
 }
 
-/** by: who logged the request or made the run, as the app saw it (never read from the Jira issue). */
+/**
+ * by: who logged the request or made the run, as the app saw it (never read from the Jira issue).
+ * byApp: the app created the issue, so it may move it to Done; a ticket it took in stays the team's.
+ */
 export type IssueRecord =
-  | { kind: 'request'; request: ChangeRequest; by: string; issueKey?: string }
-  | { kind: 'run'; lines: RunLine[]; by: string; issueKey?: string };
+  | { kind: 'request'; request: ChangeRequest; by: string; issueKey?: string; byApp?: true }
+  | { kind: 'run'; lines: RunLine[]; by: string; issueKey?: string; byApp?: true };
 
 export class MandateBusy extends Error {}
 
