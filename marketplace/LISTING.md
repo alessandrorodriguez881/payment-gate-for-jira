@@ -1,4 +1,4 @@
-# Payment Gate for Jira: the Marketplace listing (draft 1, 1 December 2026)
+# Payment Gate for Jira: the Marketplace listing (draft 2, 10 December 2026)
 
 Text to paste into Atlassian's listing form when the listing is submitted, which needs Alessandro's written yes. `npm test` checks every field against its limit (`test/listing.test.ts`). His public details, given on 4-dec: the publisher name (Alessandro Lair), the support email, and the README and privacy policy in the public repository.
 
@@ -74,15 +74,15 @@ Asked "Can we pay Acme Supplies today?", the Payment Gate agent answers with the
 
 ### More details (max 1000)
 ```text
-Payment Gate is a payment control for accounts payable teams that work in Jira. A fraudster poses as a supplier and asks to change its bank account just before a big invoice is due. The bank's name check does not tell you whether the supplier really asked.
+Payment Gate is a payment control for accounts payable in Jira. A fraudster poses as a supplier and asks for a new bank account just before a big invoice is due. The bank's name check cannot tell whether the supplier really asked.
 
-- A bank-detail change becomes a Jira issue, from the app's form or from any integration.
-- The gate reads the warning signs: look-alike sender domains, the IBAN checksum and country, the Verification of Payee result, a big payment due soon, pressure words and a new phone number.
-- The supplier stays on hold until the call-back to the phone on file and the approvals are done. The server enforces separation of duties.
+- A bank-detail change becomes a Jira issue, from the app's form or from an ordinary ticket that the panel reads for you.
+- The gate reads warning signs: look-alike sender domains, IBAN checksum and country, Verification of Payee, a big payment due soon, pressure words, a new phone number, an account another supplier has.
+- The supplier stays on hold until the call-back to the phone on file and the approvals. The server enforces separation of duties; each step is a comment, and JQL finds what is on hold.
 - Payment files (CSV or SEPA pain.001) and payment runs are checked line by line.
 - Rules decide; language models only explain.
 
-The app runs on Atlassian and sends no data outside it. Press "Set up demo" on the app's page to try it with invented suppliers.
+It runs on Atlassian and sends no data outside it. Press "Set up demo" in the app to try it with invented suppliers.
 ```
 
 ### Release summary (max 80)
@@ -92,7 +92,7 @@ First release: supplier holds, payment-run checks, a Rovo agent and MCP tools.
 
 ### Release notes (max 1000)
 ```text
-Payment Gate for Jira Cloud. Holds a supplier while a bank-detail change is verified, with a call-back to the phone on file and separation of duties checked on the server. Checks CSV and SEPA pain.001 payment files and payment runs line by line; a workflow validator blocks a run that is not payable. Includes the Payment Gate agent for Rovo and the can-pay, explain-hold and list-held-suppliers tools for MCP clients, which stay off until a site admin turns them on.
+Payment Gate for Jira Cloud. Holds a supplier while a bank-detail change is verified, with a call-back to the phone on file and separation of duties checked on the server; each step is a comment on the issue. Spots a supplier account that is not on file in an ordinary ticket and offers to log the change. Checks CSV and SEPA pain.001 payment files and payment runs line by line; a workflow validator blocks a run that is not payable. Includes the Payment Gate agent for Rovo and the can-pay, explain-hold and list-held-suppliers tools for MCP clients, which stay off until a site admin turns them on.
 ```
 
 ## Support and legal
@@ -113,8 +113,8 @@ Payment Gate for Jira Cloud. Holds a supplier while a bank-detail change is veri
 Not required, but Atlassian says a missing tab slows the review.
 
 ### Answers
-- **Where the app keeps data:** only in Atlassian. The app writes Jira issues and issue properties, Forge storage (key-value store) and, only if someone presses "Set up demo", one Confluence page. It has no back end of its own and no egress: it sends no data outside Atlassian (Runs on Atlassian).
-- **Personal data it processes:** the Atlassian account IDs of the people who record each verification step, with the time; supplier contact details on file (email domains, phone numbers); bank accounts, which can be personal data when the supplier is a sole trader. The issue properties that the app writes carry masked bank accounts only; the full account stays in Forge storage.
+- **Where the app keeps data:** only in Atlassian. The app writes Jira issues, issue properties and comments, Forge storage (key-value store) and, only if someone presses "Set up demo", one Confluence page. It has no back end of its own and no egress: it sends no data outside Atlassian (Runs on Atlassian).
+- **Personal data it processes:** the Atlassian account IDs of the people who record each verification step, with the time; supplier contact details on file (email domains, phone numbers); bank accounts, which can be personal data when the supplier is a sole trader. The issue properties and comments that the app writes carry masked bank accounts only; the full account stays in Forge storage. The app reads the summary and description of each new issue to spot an account that differs from the one on file, and keeps nothing else from them.
 - **Third parties and sub-processors:** none. Rovo is an Atlassian service. MCP clients are chosen by the customer, and the app's MCP tools stay off until a site admin turns them on.
 - **Who at the vendor can read customer data:** nobody. The app has no way to read a customer's storage. The app logs hold short technical lines (an issue key, the gate's result, or a short error that can include a supplier name), shown to the developer under Atlassian's rules for app logs.
 - **Retention:** until the customer deletes the data or uninstalls the app. After an uninstall, Atlassian deletes the app's storage under its Forge rules (🔬 check the period before submitting).
@@ -126,8 +126,8 @@ Not required, but Atlassian says a missing tab slows the review.
 ### Why each scope
 | Scope | Why the app needs it |
 |---|---|
-| `read:jira-work` | Read the bank-detail change requests and payment runs it checks, with the issue properties that link them to the gate, and find a project for the demo. |
-| `write:jira-work` | Create issues: a reported bank-detail change, a payment run made from a checked file, the demo issues. Write the gate's issue properties, with masked accounts only. |
+| `read:jira-work` | Read the bank-detail change requests and payment runs it checks, with the issue properties that link them to the gate; read the summary and description of new issues to spot an account not on file; find a project for the demo. |
+| `write:jira-work` | Create issues: a reported bank-detail change, a payment run made from a checked file, the demo issues. Write the gate's issue properties and comments, with masked accounts only, and move a verified or rejected change to a done status. |
 | `storage:app` | Keep the supplier records, the verified and pending bank accounts, the verification steps, the payment runs and the daily limit of each agent. |
 | `read:space:confluence` | Find a space for the payment policy page. |
 | `read:page:confluence` | Read the policy page, so each warning sign links to its section. |
