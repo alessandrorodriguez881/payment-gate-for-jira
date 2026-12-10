@@ -169,7 +169,7 @@ const PaymentFile = ({ onApproved }) => {
           )}
           {(check.ok || check.clean) && (
             <SectionMessage appearance="information" title="Before it goes to the bank: two people sign it">
-              <Text>On its way to the bank portal a file can still be changed (malware, an insider, a wrong copy). Approve it here (1 of 2); a second person approves it in "Sign for the bank" and the app signs it. Just before the upload, "Verify before upload" says whether it is exactly the signed file.</Text>
+              <Text>On its way to the bank portal a file can still be changed (malware, an insider, a wrong copy). Approve it here (1 of 2); a second person approves it in "Sign for the bank" and the app signs it. Just before the upload, "Verify before upload", in that tab, says whether it is exactly the signed file.</Text>
             </SectionMessage>
           )}
           {(check.ok || check.clean) && <Box><Button appearance="primary" isDisabled={busy || approval?.ok} onClick={doApprove}>Approve the file for the bank (1 of 2)</Button></Box>}
@@ -259,7 +259,7 @@ const SignForBank = ({ version }) => {
   const options = [{ label: 'You (your real account)', value: '' }, ...page.personas.map((p) => ({ label: p.label, value: p.id }))];
   return (
     <Stack space="space.200">
-      <Text>Files approved in "Check a payment file" wait here for a second, different person. The gate checks every line again, then the app signs the file with its own key. Anyone with the public key at the bottom can check the signature.</Text>
+      <Text>Files approved in "Check a payment file" wait here for a second, different person. The gate checks every line again, then the app signs the file with its own key. Keep the signature with the file: anyone with the public key at the bottom can check it.</Text>
       <Box><Button isDisabled={busy} onClick={load}>Refresh</Button></Box>
       {result && !result.ok && <SectionMessage appearance="error" title={result.stopped ? 'Stopped: not signed' : 'Not approved'}><Text>{result.message}</Text></SectionMessage>}
       {!page.releases.length && <Text>No file for the bank yet. In "Check a payment file", check a file and press "Approve the file for the bank (1 of 2)".</Text>}
@@ -336,7 +336,7 @@ const ImportSuppliers = ({ onDone, admin }) => {
   };
   return (
     <Stack space="space.150">
-      <Text>Columns: supplier id, name, country, email, iban, phone (SAP and Spanish headers work too). New suppliers are created. For a supplier you already have, only the name can change: a new bank account, phone or email domain needs a verified bank-detail change.</Text>
+      <Text>Columns: supplier id, name, country, email, iban, phone (SAP and Spanish headers work too). New suppliers are created. For a supplier you already have, only the name can change: a file never changes a bank account, a phone or an email domain. A new bank account needs a verified bank-detail change.</Text>
       <Box><Button isDisabled={busy} onClick={example}>Load an example</Button></Box>
       <Label labelFor="imp-csv">CSV</Label>
       <TextArea id="imp-csv" key={`csv-${csvKey}`} placeholder="id;name;country;email;iban;phone" defaultValue={csv} onChange={(e) => setCsv(e.target.value)} />

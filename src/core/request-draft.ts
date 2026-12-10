@@ -9,17 +9,45 @@ import type { Vendor } from './gate';
 export interface RequestDraft {
   vendorId?: string;        // set only when exactly one supplier fits
   supplierWhy?: string;     // how the supplier was found (or why none was picked), for the person checking
-  newIban?: string;         // the one valid IBAN in the text that is not an account on file (none if several)
-  senderEmail?: string;     // only from a "From:" line, never from a signature (10-dec review)
+  newIban?: string;         // the one valid IBAN in the text that is not an account on file
+  otherIbans?: string[];    // several accounts not on file: none is guessed, the person picks (second review, 10-dec)
+  senderEmail?: string;     // only from the "From:" line of a forwarded email, the address in < > (10-dec reviews)
   senderWhy: string;        // where the sender came from, or why the person must type it
   phoneInRequest?: string;
   message: string;
 }
 
-// The "From:" line of a forwarded email, at the start of a line ("De:", "Von:", "Van:" and "Da:" in
-// other mail clients). An address anywhere else in the text, such as a signature, is not the sender:
-// a fraudster copies the real supplier's signature, and taking it would hide the look-alike domain.
-const FROM = /^[ \t>]*(?:from|de|von|van|da)[ \t]*:[^\n@]*?([A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,})/im;
+// The "From:" line at the start of a line ("De:", "Von:", "Van:" and "Da:" in other mail clients).
+// An address anywhere else in the text, such as a signature, is not the sender: a fraudster copies the
+// real supplier's signature, and taking it would hide the look-alike domain. The line counts only in a
+// forwarded email: in a reply, the "From:" in the text is the quoted earlier email (often the real
+// supplier's), not the one that reached you. And on the line, the address in < > is the real one: the
+// name before it can show another address, a common trick (second review, 10-dec).
+const FROM_LINE = /^[ \t>]*(?:from|de|von|van|da)[ \t]*:(.*)$/im;
+const FORWARD_MARK = /^[ \t>-]*(?:forwarded message|begin forwarded message|mensaje reenviado|message transf[ée]r[ée]|weitergeleitete nachricht|messaggio inoltrato|doorgestuurd bericht)/im;
+const FORWARD_SUBJECT = /^\s*(?:fwd?|tr|wg|rv|enc)\s*:/i;   // the summary is the first line of the text
+const EMAIL = /[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/g;
+const ANGLE = /<\s*([A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,})\s*>/;
+const SENDER_TYPE = 'type the address the email came from (in a service desk, the customer who raised it).';
+
+/** The sender of a forwarded email, from its "From:" line, and the words the person checking will read. */
+function senderOf(text: string): { email?: string; why: string } {
+  const mark = FORWARD_MARK.exec(text);
+  const from = FROM_LINE.exec(mark ? text.slice(mark.index) : text);
+  if (!from) return { why: `This ticket has no "From:" line: ${SENDER_TYPE} An address in the text, such as a signature, can be copied by a fraudster.` };
+  if (!mark && !FORWARD_SUBJECT.test(text)) {
+    return { why: `The "From:" line in this ticket is not in a forwarded email, so it may belong to an earlier, quoted email: ${SENDER_TYPE}` };
+  }
+  const all = [...new Set((from[1].match(EMAIL) ?? []).map((e) => e.toLowerCase()))];
+  const email = ANGLE.exec(from[1])?.[1]?.toLowerCase() ?? (all.length === 1 ? all[0] : undefined);
+  if (!email) return { why: `The "From:" line shows more than one address: ${SENDER_TYPE}` };
+  const shown = all.find((e) => e !== email);
+  return {
+    email,
+    why: 'Read from the "From:" line of the forwarded email: check it against the email itself, because the text of a ticket can be faked.'
+      + (shown ? ` Its name shows another address (${shown}), a common trick: the real one is in < >.` : ''),
+  };
+}
 // International numbers only (+…): digits inside an IBAN never start with "+". On one line only.
 const PHONE = /(?:^|[^\w+])(\+\d[\d \t ().-]{6,18}\d)/;
 // Legal forms and the demo label do not identify a supplier: "Luma Print S.r.l. (demo)" is "Luma Print".
@@ -53,17 +81,16 @@ const escape = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 /** The draft of the form for a ticket's text (its summary and description). */
 export function draftFromText(text: string, vendors: Vendor[]): RequestDraft {
   const message = text.trim().slice(0, 2000);
-  const senderEmail = FROM.exec(text)?.[1]?.toLowerCase();
-  const senderWhy = senderEmail
-    ? 'Read from the "From:" line of the ticket: check it against the address the email really came from.'
-    : 'This ticket has no "From:" line: type the address the email came from. An address in the text, such as a signature, can be copied by a fraudster.';
+  const { email: senderEmail, why: senderWhy } = senderOf(text);
   const phoneInRequest = PHONE.exec(text)?.[1]?.trim();
   const found = ibansIn(text);
   const onFile = new Map(vendors.map((v) => [normalizeIban(v.verifiedIban), v]));
-  // Exactly one account that is not on file; with several (an invoice listing accounts, your own
-  // IBAN next to a new one) nothing is guessed and no draft is offered.
+  // Exactly one account that is not on file is filled in. With several (one per currency, or a decoy
+  // next to the real one) none is guessed: the draft lists them and the person picks (second review:
+  // dropping the draft made the ticket silent, 10-dec).
   const unknown = [...new Set(found.filter((x) => !onFile.has(x)))];
   const newIban = unknown.length === 1 ? unknown[0] : undefined;
+  const otherIbans = unknown.length > 1 ? unknown.slice(0, 5) : undefined;
 
   // Each way a supplier can be recognised, with the words the person will read.
   const why = new Map<string, string[]>();
@@ -73,7 +100,7 @@ export function draftFromText(text: string, vendors: Vendor[]): RequestDraft {
     if (name.length >= 3 && new RegExp(`(^|[^\\p{L}\\p{N}])${escape(name)}($|[^\\p{L}\\p{N}])`, 'iu').test(text)) add(v, `the text names ${name}`);
     if (senderEmail) {
       const s = classifySender(senderEmail, v.domains);
-      if (s.kind === 'known') add(v, `it was sent from ${v.name}'s domain on file`);
+      if (s.kind === 'known') add(v, `the "From:" line gives ${v.name}'s domain on file`);
       if (s.kind === 'lookalike') add(v, `the sender's domain looks like ${v.name}'s (${s.matched})`);
     }
   }
@@ -95,5 +122,5 @@ export function draftFromText(text: string, vendors: Vendor[]): RequestDraft {
   } else {
     supplierWhy = 'No supplier on file fits the text: pick the supplier yourself.';
   }
-  return { vendorId, supplierWhy, newIban, senderEmail, senderWhy, phoneInRequest, message };
+  return { vendorId, supplierWhy, newIban, otherIbans, senderEmail, senderWhy, phoneInRequest, message };
 }

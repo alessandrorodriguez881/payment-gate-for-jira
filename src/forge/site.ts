@@ -221,9 +221,10 @@ export async function onIssueCreatedFor(store: Store, jira: JiraPort, issueKey: 
     }
     const draft = await ticketDraft(store, jira, issueKey);
     const rec = draft?.vendorId ? await store.getVendor(draft.vendorId) : undefined;
-    if (draft?.newIban && rec) {
+    const accounts = draft?.newIban ? [draft.newIban] : draft?.otherIbans ?? [];
+    if (accounts.length && rec) {
       await safely(issueKey, 'suggestion', () => jira.setProperty(issueKey, SUGGEST_PROP, { supplier: rec.vendor.name }));
-      await comment(jira, issueKey, suggestNote(rec.vendor.name, maskIban(draft.newIban)));
+      await comment(jira, issueKey, suggestNote(rec.vendor.name, accounts.map(maskIban)));
       return { ok: false as const, message: `A new account for ${rec.vendor.name}: the panel offers to log it.` };
     }
   }
@@ -450,7 +451,7 @@ async function ticketDraft(store: Store, jira: JiraPort, issueKey: string): Prom
   const text = await safely(issueKey, 'text read', () => jira.getIssueText!(issueKey));
   if (!text) return undefined;
   const draft = draftFromText(text, vendors);
-  return draft.newIban ? draft : undefined;
+  return draft.newIban || draft.otherIbans ? draft : undefined;
 }
 
 /**
@@ -461,6 +462,19 @@ async function ticketDraft(store: Store, jira: JiraPort, issueKey: string): Prom
 export async function reportFromIssue(store: Store, jira: JiraPort, issueKey: string, form: ChangeForm, accountId: string, now: string, token: string = randomUUID()) {
   if (!issueKey || !(await jira.issueExists(issueKey))) return { ok: false as const, message: 'Open the ticket first.' };
   if ((await appIssue(store, jira, issueKey)).kind !== 'none') return { ok: false as const, message: 'The payment gate already tracks this issue.' };
+  // A supplier went on hold from this ticket, but taking the ticket in failed after it (a storage
+  // error): finish that with the request on hold, so its steps can be done here. Without this the hold
+  // could be neither finished nor rejected (second review, 10-dec). What is on hold counts, not the
+  // fields typed this time.
+  const held = (await store.listVendors()).find((v) => v.pending?.issueKey === issueKey);
+  if (held?.pending) {
+    const { request, verification } = held.pending;
+    await takeIn(store, jira, issueKey, { kind: 'request', request, by: verification.requestedBy });
+    const r = await onChangeRequest(store, issueKey, request, verification.requestedBy, now);
+    const noted = await safely(issueKey, 'status read', () => jira.getProperty(issueKey, STATUS_PROP));
+    if (r.ok && noted === undefined) await markHold(store, jira, issueKey, request, { ...r, fresh: true }, verification.requestedBy);
+    return { ok: true as const, view: await issueView(store, jira, issueKey, accountId) };
+  }
   const f = await requestFromForm(store, form, now, token);
   if (!f.ok) return f;
   // Hold first, then take the ticket in: if the hold is refused (another change was opened a moment

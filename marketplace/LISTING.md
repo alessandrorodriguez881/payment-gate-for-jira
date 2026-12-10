@@ -114,7 +114,7 @@ Not required, but Atlassian says a missing tab slows the review.
 
 ### Answers
 - **Where the app keeps data:** only in Atlassian. The app writes Jira issues, issue properties and comments, Forge storage (key-value store) and, only if someone presses "Set up demo", one Confluence page. It has no back end of its own and no egress: it sends no data outside Atlassian (Runs on Atlassian).
-- **Personal data it processes:** the Atlassian account IDs of the people who record each verification step, with the time; supplier contact details on file (email domains, phone numbers); bank accounts, which can be personal data when the supplier is a sole trader. The issue properties and comments that the app writes carry masked bank accounts only; the full account stays in Forge storage. The app reads the summary and description of each new issue to spot an account that differs from the one on file, and keeps nothing else from them.
+- **Personal data it processes:** the Atlassian account IDs of the people who record each verification step, with the time; supplier contact details on file (email domains, phone numbers); bank accounts, which can be personal data when the supplier is a sole trader. The issue properties and comments that the app writes carry masked bank accounts only; the full account stays in Forge storage. The app reads the summary and description of each new issue, and of an issue whose Payment gate panel someone opens, to spot an account that differs from the one on file, and keeps nothing else from them.
 - **Third parties and sub-processors:** none. Rovo is an Atlassian service. MCP clients are chosen by the customer, and the app's MCP tools stay off until a site admin turns them on.
 - **Who at the vendor can read customer data:** nobody. The app has no way to read a customer's storage. The app logs hold short technical lines (an issue key, the gate's result, or a short error that can include a supplier name), shown to the developer under Atlassian's rules for app logs.
 - **Retention:** until the customer deletes the data or uninstalls the app. After an uninstall, Atlassian deletes the app's storage under its Forge rules (🔬 check the period before submitting).
@@ -126,7 +126,7 @@ Not required, but Atlassian says a missing tab slows the review.
 ### Why each scope
 | Scope | Why the app needs it |
 |---|---|
-| `read:jira-work` | Read the bank-detail change requests and payment runs it checks, with the issue properties that link them to the gate; read the summary and description of new issues to spot an account not on file; find a project for the demo. |
+| `read:jira-work` | Read the bank-detail change requests and payment runs it checks, with the issue properties that link them to the gate; read the summary and description of new issues, and of an issue whose panel is opened, to spot an account not on file; find a project for the demo. |
 | `write:jira-work` | Create issues: a reported bank-detail change, a payment run made from a checked file, the demo issues. Write the gate's issue properties and comments (internal in Jira Service Management), with masked accounts only, and move an issue the app created to a done status once its change is verified or rejected. |
 | `storage:app` | Keep the supplier records, the verified and pending bank accounts, the verification steps, the payment runs and the daily limit of each agent. |
 | `read:space:confluence` | Find a space for the payment policy page. |

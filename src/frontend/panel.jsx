@@ -124,13 +124,14 @@ function DraftView({ view, onLogged }) {
   return (
     <Stack space="space.100">
       <SectionMessage appearance="information" title="Is this a request to change a supplier's bank details?">
-        <Text>This ticket has an account that is not on file. If a supplier asks to be paid there, log it here: the supplier goes on hold at once and the checks happen on this ticket. Other people do the call-back and the approval.</Text>
+        <Text>This ticket has {d.otherIbans ? 'accounts' : 'an account'} that {d.otherIbans ? 'are' : 'is'} not on file. If a supplier asks to be paid there, log it here: the supplier goes on hold at once and the checks happen on this ticket. Other people do the call-back and the approval.</Text>
       </SectionMessage>
       <Text><Strong>Filled in from the ticket: check every field.</Strong> {d.supplierWhy}</Text>
       <Label labelFor="tk-supplier">Supplier</Label>
       <Select inputId="tk-supplier" options={options} value={supplier} onChange={setSupplier} placeholder="Pick the supplier" />
       <Label labelFor="tk-iban">New IBAN in the request</Label>
       <Textfield id="tk-iban" defaultValue={iban} onChange={(e) => setIban(e.target.value)} />
+      {d.otherIbans && <Text>This ticket gives {d.otherIbans.length} accounts that are not on file: {d.otherIbans.join(', ')}. None is guessed: copy here the one the supplier asks to be paid to.</Text>}
       <Label labelFor="tk-email">Sent from (email address)</Label>
       <Textfield id="tk-email" defaultValue={email} onChange={(e) => setEmail(e.target.value)} placeholder="The address the email came from" />
       {d.senderWhy && <Text>{d.senderWhy}</Text>}

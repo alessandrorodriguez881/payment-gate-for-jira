@@ -262,11 +262,13 @@ function cleanPain001(t: string, keep: Set<number>, eol: string): string | undef
  */
 export function matchSuppliers(lines: FileLine[], states: VendorState[]): FileLine[] {
   // The most suspicious claim wins: an account rejected as fraud, then the new account of an open
-  // change, and only then a verified account. If two suppliers ever claimed the same account, the line
-  // would land on the one that blocks or holds it.
+  // change, then the verified account of a supplier on hold, and only then a verified account. Two
+  // suppliers can share a verified account (factoring, §2.7): the line lands on the one that blocks or
+  // holds it, never on the one that would pay (second review, 10-dec).
   const owner = (iban: string) =>
     states.find((s) => s.rejectedIbans.map(normalizeIban).includes(iban))
     ?? states.find((s) => s.pending && normalizeIban(s.pending.request.newIban) === iban)
+    ?? states.find((s) => s.pending && normalizeIban(s.vendor.verifiedIban) === iban)
     ?? states.find((s) => normalizeIban(s.vendor.verifiedIban) === iban);
   return lines.map((l) => (l.vendorId ? l : { ...l, vendorId: owner(l.iban)?.vendor.id ?? '' }));
 }

@@ -22,15 +22,20 @@ export const commentBody = (note: Note) => ({
 });
 
 export type Transition = { id: string; name: string; to?: { statusCategory?: { key?: string } } };
+// Never a cancel, a decline or a duplicate (in JSM the first transition into a done status can be
+// "Cancel request"), in the languages a Jira site is often set to.
+const NEGATIVE = /cancel|annul|anul|abbrech|stornier|declin|rechaz|rifiut|refus|ablehn|reject|won.?t|duplicate|duplicad|obsolete/i;
+const FINISHED = /resolve|resuel|risolt|résolu|complet|close|cerrad|chius|ferm|done|hecho|erledigt|fertig|terminad|finish|finaliz|abgeschlossen/i;
 /**
  * Where a finished change goes: "Done" if the workflow has it, else a transition into a done status
- * named like resolve, complete or close. Never a cancel or a decline (in JSM the first transition into
- * a done status can be "Cancel request"); with none, the issue stays where it is.
+ * named like resolve, complete or close (also "Hecho", "Erledigt"…), else the only one into a done
+ * status that is not a cancel (second review, 10-dec). With none, the issue stays where it is.
  */
 export function pickDoneTransition(transitions: Transition[] | undefined): Transition | undefined {
-  const done = (transitions ?? []).filter((t) => t.to?.statusCategory?.key === 'done');
+  const done = (transitions ?? []).filter((t) => t.to?.statusCategory?.key === 'done' && !NEGATIVE.test(t.name));
   return done.find((t) => /^\s*done\s*$/i.test(t.name))
-    ?? done.find((t) => /resolve|complete|close|done/i.test(t.name) && !/cancel|declin|won.?t|duplicate|reject|obsolete/i.test(t.name));
+    ?? done.find((t) => FINISHED.test(t.name))
+    ?? (done.length === 1 ? done[0] : undefined);
 }
 
 // Plain text from Atlassian Document Format: an email that reached Jira Service Management, or a

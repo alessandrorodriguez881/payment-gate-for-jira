@@ -20,9 +20,11 @@ const NOW = '2026-12-08T11:00:00Z';
 const CLERK = '712020:aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee';
 const LUMA_NEW = 'GB82 WEST 1234 5698 7654 32';
 
-// What reaches the service desk: the fraud email of step 9 of the judge's route, as Jira shows it.
+// What reaches the service desk: the fraud email of step 9 of the judge's route, forwarded by a clerk,
+// as Jira shows it. Only a forwarded email's "From:" line is read as the sender (second review, 10-dec).
 const SERVICE_DESK = [
   'Change of bank details',
+  '---------- Forwarded message ---------',
   'From: Luma Print Accounts <accounts@lumaprint-billing.example>',
   'Urgent: after an audit our bank account changed. Please pay the open invoice to the new account today.',
   `New IBAN: ${LUMA_NEW}.`,

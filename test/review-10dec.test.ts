@@ -122,8 +122,8 @@ test('a ticket\'s sender comes only from a "From:" line, never from a signature 
 
   // A forwarded email: the "From:" line at the start of a line is the sender (also "De:" and quoted).
   assert.equal(draftFromText(FORWARDED, VENDORS).senderEmail, 'accounts@lumaprint-billing.example');
-  assert.equal(draftFromText(`De: Luma Print <accounts@lumaprint-billing.example>\nIBAN ${LUMA_NEW}`, VENDORS).senderEmail, 'accounts@lumaprint-billing.example');
-  assert.equal(draftFromText(`> From: accounts@lumaprint-billing.example\nIBAN ${LUMA_NEW}`, VENDORS).senderEmail, 'accounts@lumaprint-billing.example');
+  assert.equal(draftFromText(`RV: Cambio de cuenta\nDe: Luma Print <accounts@lumaprint-billing.example>\nIBAN ${LUMA_NEW}`, VENDORS).senderEmail, 'accounts@lumaprint-billing.example');
+  assert.equal(draftFromText(`> Begin forwarded message:\n> From: accounts@lumaprint-billing.example\nIBAN ${LUMA_NEW}`, VENDORS).senderEmail, 'accounts@lumaprint-billing.example');
   // "from:" in the middle of a sentence is not a header.
   assert.equal(draftFromText(`Our new details, sent from: accounts@lumaprint.example. IBAN ${LUMA_NEW}`, VENDORS).senderEmail, undefined);
 });
@@ -133,20 +133,26 @@ test('a phone number stops at the end of its line', () => {
   assert.equal(d.phoneInRequest, '+34 912 345 678');
 });
 
-test('two accounts that are not on file: nothing is guessed, no draft and no suggestion', async () => {
+test('two accounts that are not on file: none is guessed; the form lists both and the comment names both, masked', async () => {
+  // Second review (10-dec): dropping the draft here made the ticket silent, and the panel said there
+  // was nothing to check. Now the person picks the account; the app still guesses none.
   const other = makeIban('DE', '999900029900000077');
   const text = `Luma Print invoice 2026-118. Pay to ${LUMA_NEW} or to ${other}.`;
-  assert.equal(draftFromText(text, VENDORS).newIban, undefined);
+  const d = draftFromText(text, VENDORS);
+  assert.equal(d.newIban, undefined);
+  assert.equal(d.otherIbans?.length, 2);
   const { store, jira } = await demoSite();
   const key = jira.ticket(text);
   await onIssueCreatedFor(store, jira, key, 'someone', NOW);
-  assert.equal(jira.issues.get(key)!.props[SUGGEST_PROP], undefined);
-  assert.equal(jira.issues.get(key)!.comments.length, 0);
+  assert.deepEqual(jira.issues.get(key)!.props[SUGGEST_PROP], { supplier: 'Luma Print S.r.l. (demo)' });
+  const said = plain(jira.issues.get(key)!.comments[0]);
+  assert.match(said, /2 accounts for Luma Print S\.r\.l\. \(demo\) that are not on file/);
+  assert.doesNotMatch(said, /WEST 1234 5698|999900029900000077/, 'masked: never a full account in a comment');
   const v = await issueView(store, jira, key, ACCOUNT);
-  assert.ok(v.kind === 'none' && !v.draft);
+  assert.ok(v.kind === 'none' && v.draft && !v.draft.newIban && v.draft.otherIbans?.length === 2);
 });
 
-test('the suggestion on a ticket is made once, even if Jira sends its event twice', async () => {
+test('the suggestion on a ticket is not made again when Jira sends its event a second time', async () => {
   const { store, jira } = await demoSite();
   const key = jira.ticket(FORWARDED);
   await onIssueCreatedFor(store, jira, key, 'someone', NOW);
@@ -155,7 +161,7 @@ test('the suggestion on a ticket is made once, even if Jira sends its event twic
   assert.equal(jira.issues.get(key)!.comments.length, 1);
 });
 
-test('the app\'s comments are internal in Jira Service Management, and a change never ends as "Cancel request"', () => {
+test('the comment body marks the app\'s comments internal (Jira Service Management), and a change never ends as "Cancel request"', () => {
   const body = commentBody([['Payment Gate: a note.']]);
   assert.deepEqual(body.properties, [{ key: 'sd.public.comment', value: { internal: true } }]);
   assert.equal(body.body.type, 'doc');
