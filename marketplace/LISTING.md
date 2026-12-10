@@ -18,7 +18,7 @@ Hold a supplier when its bank details change, verify by call-back, and block pay
 
 ### Summary (max 250)
 ```text
-When someone asks to change a supplier's bank account, Payment Gate puts the supplier on hold, lists the warning signs and asks for a call-back to the phone on file. People, Rovo and AI agents ask the same gate before they pay.
+Three defenses against fake bank-detail changes: a call-back to the phone on file, a second person's approval, and a payment file signed off by two people. The supplier waits on hold; people, Rovo and AI agents ask the same gate.
 ```
 
 ## Highlights (exactly 3)
@@ -42,12 +42,12 @@ The issue panel on a bank-detail change: why the supplier is on hold, the verifi
 
 ### Highlight 2 title (max 50)
 ```text
-Block a payment run that is not payable
+Check, then sign off the payment file
 ```
 
 ### Highlight 2 text (max 220)
 ```text
-Check a CSV or SEPA pain.001 payment file before it goes to the bank: every line gets PAY, HOLD or BLOCK. A workflow validator stops a payment run from moving to Done while any line is not payable.
+Check a CSV or SEPA pain.001 file before it goes to the bank: every line gets PAY, HOLD or BLOCK. Two different people approve the clean file and the app signs it; Verify before upload names any line changed later.
 ```
 
 ### Highlight 2 caption (max 220)

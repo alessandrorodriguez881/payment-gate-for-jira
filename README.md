@@ -3,6 +3,9 @@
 ### Changed bank details? The payment file waits
 
 **When a supplier's bank details change, the gate reads the warning signs, holds that supplier until the right, separate people have verified the change, and checks every line of the payment file before it goes to the bank.**
+
+**Three defenses:** a call-back to the phone number on file, never the one in the email; a second person's approval, never the requester's or the caller's (a risky change also needs a colleague who knows the supplier and two approvers); and a payment file approved by two different people and signed by the app, so "Verify before upload" names any line changed on the way to the bank.
+
 People, the Rovo agent and outside AI agents ask the same gate before they pay: PAY, HOLD, BLOCK or ESCALATE. In Jira, the app's workflow validator (one optional step below) stops the payment run while any line is not payable.
 
 **Why it matters:**
