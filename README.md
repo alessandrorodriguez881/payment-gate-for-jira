@@ -115,7 +115,7 @@ npm run bench
 
   Each signal cites its policy rule, linked to that section of the policy page in Confluence.
 - **Hold and verify:** every change needs a call-back to the phone number on file. Elevated changes also need two approvals and a confirmation from a colleague who works with the supplier. Separation of duties: the requester cannot call back, confirm or approve; the person who calls back cannot confirm or approve; two approvals need two different people. A second change for the same supplier while one is open is logged and not applied.
-- **One gate for every payer:** `can-pay` answers PAY, HOLD, BLOCK or ESCALATE. The same answer serves:
+- **One gate for every payer:** `can-pay` answers PAY, HOLD, BLOCK or ESCALATE. The same rules serve:
   - the Rovo agent, which the issue panel opens with one button ("Ask the Payment Gate agent in Rovo");
   - external AI agents, through the Atlassian MCP server (`rovo:mcp`);
   - a Jira workflow validator that stops a payment run from being released.
@@ -149,7 +149,7 @@ The news stories do not say how each payer checked the request. The replay shows
 | 3 public fraud cases from Spain, replayed | `test/real-cases.test.ts` | `npm test` |
 | 9 attacks on the signed file (look-alike accounts, another order, a copied line, a reused signature, totals), each passed | `test/signed-file-attacks.test.ts` | `npm test` |
 | 640 bench cases (200 invented suppliers, 400 legit changes, 4 fraud types × 60) | `src/bench/generate.ts` | `npm run bench` |
-| 97-100 % of look-alike and free-mail frauds get the extra steps (T1, T2, T4, three seeds) | [BENCH.md](BENCH.md) | `npm run bench` |
+| 97-100 % of look-alike and free-mail frauds get the extra steps (T1, T2, T4, three seeds). By design: a sender domain not on file is a high signal, so this mostly shows the rule works as written | [BENCH.md](BENCH.md) | `npm run bench` |
 | 1.8-4.5 % of legit changes get the extra steps | [BENCH.md](BENCH.md) | `npm run bench` |
 | 53-62 % when the supplier's real mailbox is hacked (T3) | [BENCH.md](BENCH.md) | `npm run bench` |
 
@@ -177,4 +177,4 @@ The news stories do not say how each payer checked the request. The replay shows
 
 ### Use of AI
 - **In the product:** rules make every decision. The Rovo agent only explains the decisions and cites the policy rule number (for example AP-POL-07 §2.1), and it never decides a payment. The app does not call Forge LLMs.
-- **In development:** built by Alessandro Lair with Claude Code (Anthropic). Claude Code wrote most of the code, the tests and the texts; Alessandro chose the problem and the idea, and made the main decisions: the scope, the name and what goes public.
+- **In development:** built by Alessandro Lair, with help from Claude Code (Anthropic). Alessandro chose the problem and the idea, and made the main decisions: the scope, the name and what goes public. Claude Code, an AI coding assistant, wrote most of the code, the tests and the texts under his direction.

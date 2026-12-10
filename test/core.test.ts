@@ -125,7 +125,7 @@ test('separation of duties: requester, caller-back and approvers must be differe
   }
 });
 
-test('a supplier who denies the change on the call-back rejects it, and that account is blocked for good', () => {
+test('a supplier who denies the change on the call-back rejects it, and that account is blocked', () => {
   const v = vendor('V-ACME');
   const st = changeStatus(v, requirementsFor('elevated'), {
     requestedBy: 'ap-clerk', callback: { by: 'treasury', phoneUsed: v.phoneOnFile, confirmed: false }, approvals: [],

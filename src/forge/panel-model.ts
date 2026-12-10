@@ -73,7 +73,7 @@ export function panelModel(rec: VendorRecord | undefined, viewer: string): Panel
     const rejected = /blocked/i.test(last?.event ?? '');
     return {
       headline: rejected
-        ? { tone: 'neutral', title: `${rec.vendor.name}: change rejected`, subtitle: 'The new account is blocked for good. Payments go to the account on file.' }
+        ? { tone: 'neutral', title: `${rec.vendor.name}: change rejected`, subtitle: 'The new account is blocked: only a new request with every check can lift that. Payments go to the account on file.' }
         : { tone: 'success', title: `${rec.vendor.name}: payable`, subtitle: `Payments go to ${maskIban(rec.vendor.verifiedIban)}. No open bank-detail change.` },
       signals: [], steps: [], actions: [], history,
     };
