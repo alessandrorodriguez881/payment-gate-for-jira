@@ -67,7 +67,7 @@ Node.js 24 or later (`npm install` only adds the Forge SDK; the rules and their 
 npm test
 npm run bench
 ```
-`npm test` runs 172 tests:
+`npm test` runs 178 tests:
 - `test/core.test.ts`: the rules, with planted cases;
 - `test/handlers.test.ts`: the demo story end to end, with an in-memory store;
 - `test/panel.test.ts`: what the issue panel shows each person. It only offers the steps the gate would accept from that person;
@@ -90,6 +90,7 @@ npm run bench
 - `test/real-cases.test.ts`: three public fraud cases from Spain (Copate, the Guardia Civil's five companies, Albacete), replayed with invented suppliers: a forged certificate or a look-alike address ticks no step, a hold does not expire, and an invoice that carries another account is blocked in the payment file, in the payment run and for an AI agent. A payment that went around the gate shows up in the bank's export of the payments sent (Spanish headers and amounts, as the bank writes them).
 - `test/jira-trail.test.ts`: the trail on the Jira issue (8-dec). A comment when the supplier goes on hold (why, with each warning sign and its policy rule, and what is missing), one per step (a demo persona by name, a person as a mention), the outcome, and the move to Done when the change is verified or rejected; a searchable status on the issue; one hold comment even when the form and Jira's event both arrive; a workflow without a "done" transition, or Jira refusing a comment, never blocks or undoes a step; "Set up demo" makes a new issue instead of reusing a closed one.
 - `test/from-ticket.test.ts`: an ordinary ticket becomes the request (8 and 9-dec). When Jira creates a ticket with a new account for one supplier, the app shows its panel there and says why in a comment, holding nothing; it marks no other ticket (no IBAN, an account on file, several suppliers, its own issues). The text of an email that reached the service desk gives a draft of the form (the supplier and why, the new IBAN, the sender, the phone); IBANs are read as people write them, and a wrong check digit is not one; an email with the old and the new account proposes the new one; when several suppliers fit, none is picked; opening the panel changes nothing; logging it holds the supplier on that same ticket, with no new issue, and the person who logged it is the requester; it refuses what the form refuses.
+- `test/shared-account.test.ts`: an account another supplier already has (10-dec). A fraud account rejected for one supplier and asked for another, or one account asked for two suppliers at once, makes even a routine-looking change elevated and names the other supplier, never the account; another supplier's verified account is a medium sign; a supplier's own rejected account is still counted once; the policy page has the rule (§2.7).
 
 `npm run bench` prints the bench table for three seeds. GitHub Actions runs the tests on every push (the badge at the top).
 
@@ -100,7 +101,8 @@ npm run bench
   - the Verification of Payee result;
   - big payments due soon;
   - pressure language, a new phone number and recent contact changes;
-  - orders aimed at the payer's AI assistant, or telling the reader to skip a check ("ignore the payment gate").
+  - orders aimed at the payer's AI assistant, or telling the reader to skip a check ("ignore the payment gate");
+  - an account another supplier already has: rejected as fraud for that supplier or asked for it at the same time (high), or its verified account (medium: a factoring company can explain it). A rejected fraud account cannot come back under another supplier's name (10-dec, in the code and the tests; next deployment).
 
   Each signal cites its policy rule, linked to that section of the policy page in Confluence.
 - **Hold and verify:** every change needs a call-back to the phone number on file. Elevated changes also need two approvals and a confirmation from a colleague who works with the supplier. Separation of duties: the requester cannot call back, confirm or approve; the person who calls back cannot confirm or approve; two approvals need two different people. A second change for the same supplier while one is open is logged and not applied.
@@ -134,7 +136,7 @@ The news stories do not say how each payer checked the request. The replay shows
 ### Where each number comes from
 | Number | Where it comes from | Check it yourself |
 |---|---|---|
-| 172 tests | `test/*.test.ts` | `npm test` |
+| 178 tests | `test/*.test.ts` | `npm test` |
 | 3 public fraud cases from Spain, replayed | `test/real-cases.test.ts` | `npm test` |
 | 9 attacks on the signed file (look-alike accounts, another order, a copied line, a reused signature, totals), each passed | `test/signed-file-attacks.test.ts` | `npm test` |
 | 640 bench cases (200 invented suppliers, 400 legit changes, 4 fraud types × 60) | `src/bench/generate.ts` | `npm run bench` |

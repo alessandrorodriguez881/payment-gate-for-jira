@@ -3,7 +3,7 @@
 // Claude) and the payment-run workflow validator: one gate, every path.
 import {
   canPay, changeStatus, detectSignals, requirementsFor, riskLevel, validatePaymentRun,
-  DEFAULT_POLICY, type Caller, type ChangeRequest, type PayDecision, type RunLine, type VendorState,
+  DEFAULT_POLICY, type Caller, type ChangeRequest, type PayDecision, type RunLine, type Signal, type VendorState,
 } from '../core/gate';
 import { maskIban, normalizeIban, oddAccountReason } from '../core/iban';
 import { CHANGE_REQUESTS, PAYMENTS, VENDORS } from '../core/demo-data';
@@ -18,6 +18,34 @@ export const toState = (r: VendorRecord): VendorState => ({
 });
 
 /** Trigger: a "bank detail change" request was created in Jira. Puts the supplier on hold. */
+/**
+ * The new account is already spoken for by another supplier (10-dec, §2.7): rejected as fraud there,
+ * the unverified new account of its open change, or its verified account. One account behind two
+ * suppliers is how a reused fraud account looks, and a rejected one must not come back under another
+ * name. Only the other supplier's name and issue are shown, never the account.
+ */
+async function accountOfAnotherSupplier(store: Store, vendorId: string, iban: string): Promise<Signal | undefined> {
+  const target = normalizeIban(iban);
+  let verifiedOf: string | undefined;
+  for (const r of await store.listVendors()) {
+    if (r.vendor.id === vendorId) continue;
+    if (r.rejectedIbans.some((x) => normalizeIban(x) === target)) {
+      return { code: 'ACCOUNT_OF_ANOTHER_SUPPLIER', severity: 'high', rule: '§2.7',
+        evidence: `This account was already rejected as suspected fraud for ${r.vendor.name}.` };
+    }
+    if (r.pending && normalizeIban(r.pending.request.newIban) === target) {
+      return { code: 'ACCOUNT_OF_ANOTHER_SUPPLIER', severity: 'high', rule: '§2.7',
+        evidence: `The same new account was requested for ${r.vendor.name} (${r.pending.issueKey}), and that change is not verified.` };
+    }
+    if (normalizeIban(r.vendor.verifiedIban) === target) verifiedOf ??= r.vendor.name;
+  }
+  if (verifiedOf) {
+    return { code: 'ACCOUNT_OF_ANOTHER_SUPPLIER', severity: 'medium', rule: '§2.7',
+      evidence: `This account is already the verified account of ${verifiedOf}. A factoring company or a group treasury can explain it; ask why.` };
+  }
+  return undefined;
+}
+
 export async function onChangeRequest(store: Store, issueKey: string, req: ChangeRequest, by: string, now: string) {
   const rec = await store.getVendor(req.vendorId);
   if (!rec) return { ok: false as const, message: `Unknown supplier ${req.vendorId}: nothing changed.` };
@@ -38,6 +66,8 @@ export async function onChangeRequest(store: Store, issueKey: string, req: Chang
     signals.unshift({ code: 'REJECTED_BEFORE', severity: 'high', rule: '§4.2',
       evidence: 'This account was already rejected as suspected fraud for this supplier.' });
   }
+  const elsewhere = await accountOfAnotherSupplier(store, req.vendorId, req.newIban);
+  if (elsewhere) signals.unshift(elsewhere);
   const requirements = requirementsFor(riskLevel(signals));
   const verification = { requestedBy: by, approvals: [] };
   const pending: PendingChange = {
