@@ -13,7 +13,7 @@ import { agentAccount } from './forge/caller';
 import { checkPaymentFile } from './forge/handlers';
 import { approveFile, approveRelease, releasesPage, verifyFile } from './forge/releases';
 import { decodeUpload } from './core/payment-file';
-import { adminOnly, adminStatus, appIssue, issueView, onIssueCreatedFor, recordStepFor, reportChange, reportFromIssue, runFromFile, samplePaymentFile, sampleSupplierCsv, setupSite, supplierChoices, takeIn, validateIssue } from './forge/site';
+import { adminOnly, adminStatus, appIssue, issueView, onIssueCreatedFor, recordStepFor, reportChange, reportFromIssue, runFromFile, samplePaymentFile, sampleSupplierCsv, setupSite, supplierChoices, tryItSite, takeIn, validateIssue } from './forge/site';
 import type { Step } from './forge/handlers';
 
 const store = new KvsStore();
@@ -73,7 +73,9 @@ resolver.define('recordStep', async ({ payload, context }: any) =>
 resolver.define('whoAmI', async ({ context }: any) => ({ admin: await adminStatus(jira, accountOf(context)) }));
 // Jira admins only (S2, 23-nov): checked here for the person calling, whatever the page shows.
 resolver.define('setupDemo', async ({ context }: any) =>
-  adminOnly(jira, accountOf(context), 'set up the demo', () => setupSite(store, jira, now(), confluence)));
+  adminOnly(jira, accountOf(context), 'set up the demo', () => setupSite(store, jira, now(), confluence, accountOf(context))));
+resolver.define('tryIt', async ({ context }: any) =>
+  adminOnly(jira, accountOf(context), 'set up the demo', () => tryItSite(store, jira, now(), confluence, accountOf(context))));
 resolver.define('listHeld', async () => ({ held: await listHeld(store), issues: await store.getDemoIssues() }));
 resolver.define('importSuppliers', async ({ payload, context }: any) =>
   adminOnly(jira, accountOf(context), 'import suppliers', () => importSuppliers(store, String(payload?.csv ?? '').slice(0, 200_000), accountOf(context), now())));

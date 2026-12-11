@@ -28,7 +28,7 @@ export interface PanelModel {
 // Demo personas (site.ts PERSONAS) and the app's own entries, by name instead of their ids.
 const NAMES: Record<string, string> = {
   'demo-ap-clerk': 'AP clerk (demo persona)', 'demo-treasury': 'Treasury (demo persona)',
-  'demo-controller': 'Controller (demo persona)', 'demo-cfo': 'CFO (demo persona)', setup: 'Set up demo',
+  'demo-controller': 'Controller (demo persona)', 'demo-cfo': 'CFO (demo persona)', setup: 'Demo setup',
 };
 // Atlassian account ids: "712020:<uuid>" / "557058:<uuid>", or the older 24 hex characters.
 const ACCOUNT_ID = /^(\d+:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}|[0-9a-f]{24})$/i;

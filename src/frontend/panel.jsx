@@ -10,7 +10,7 @@ const SEVERITY = { high: 'removed', medium: 'moved', low: 'default' };
 const DECISION = { PAY: 'success', HOLD: 'moved', BLOCK: 'removed', ESCALATE: 'inprogress' };
 // Lozenges keep their width next to long text (on the site they were cut to "wa...").
 const tag = xcss({ flexShrink: 0 });
-const card = xcss({ padding: 'space.100', borderRadius: 'border.radius', backgroundColor: 'color.background.neutral.subtle' });
+const card = xcss({ padding: 'space.100', borderRadius: 'radius.medium', backgroundColor: 'color.background.neutral.subtle' });
 
 const money = (n) => Number(n).toLocaleString('en-US');
 // "AP-POL-07 Supplier bank detail changes §3.2" → "§3.2"; linked to its section of the Confluence policy page when there is one.

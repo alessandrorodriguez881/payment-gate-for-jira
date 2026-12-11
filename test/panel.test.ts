@@ -83,7 +83,7 @@ test('steps and history name who did them: a real account by its Jira name, a de
   assert.deepEqual(who('5b10ac8d82e05b22cc7d4ef5'), { accountId: '5b10ac8d82e05b22cc7d4ef5' });
   assert.deepEqual(who('demo-treasury'), { name: 'Treasury (demo persona)' });
   assert.deepEqual(who('owner-v-acme'), { name: 'Colleague who works with the supplier (demo persona)' });
-  assert.deepEqual(who('setup'), { name: 'Set up demo' });
+  assert.deepEqual(who('setup'), { name: 'Demo setup' });
   assert.deepEqual(who('claude-ap-agent'), { name: 'claude-ap-agent' }, 'anything else is shown as it is');
 
   const s = await heldAcme();

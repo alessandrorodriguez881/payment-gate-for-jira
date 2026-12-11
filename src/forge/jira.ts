@@ -14,7 +14,8 @@ export interface IssueHit { id: string; key: string; summary: string; updated?: 
 export interface JiraPort {
   /** The project the demo writes into: key PAY if it exists, else the first software/business project. */
   findProject(): Promise<ProjectRef | undefined>;
-  createIssue(input: { project: ProjectRef; summary: string; description: string[]; properties: { key: string; value: unknown }[] }): Promise<string>;
+  /** assignee: an account id; if Jira will not assign that person in the project, the issue is made unassigned. */
+  createIssue(input: { project: ProjectRef; summary: string; description: string[]; properties: { key: string; value: unknown }[]; assignee?: string }): Promise<string>;
   issueExists(issueKey: string): Promise<boolean>;
   getProperty<T>(issueKey: string, prop: string): Promise<T | undefined>;
   /** Replaces an issue property (used to swap a full request or run for its masked marker). */
@@ -71,15 +72,21 @@ export class ForgeJira implements JiraPort {
     return undefined;
   }
 
-  async createIssue(input: { project: ProjectRef; summary: string; description: string[]; properties: { key: string; value: unknown }[] }) {
-    const res = await api.asApp().requestJira(route`/rest/api/3/issue`, {
+  async createIssue(input: { project: ProjectRef; summary: string; description: string[]; properties: { key: string; value: unknown }[]; assignee?: string }) {
+    const post = (assignee?: string) => api.asApp().requestJira(route`/rest/api/3/issue`, {
       method: 'POST',
       headers: { Accept: 'application/json', 'Content-Type': 'application/json' },
       body: JSON.stringify({
-        fields: { project: { id: input.project.id }, issuetype: { id: input.project.issueTypeId }, summary: input.summary, description: doc(input.description) },
+        fields: {
+          project: { id: input.project.id }, issuetype: { id: input.project.issueTypeId }, summary: input.summary, description: doc(input.description),
+          ...(assignee ? { assignee: { id: assignee } } : {}),
+        },
         properties: input.properties,
       }),
     });
+    let res = await post(input.assignee);
+    // A person who cannot be assigned in this project (no "Assignable user" permission): unassigned, then.
+    if (!res.ok && res.status === 400 && input.assignee) res = await post(undefined);
     if (!res.ok) throw new Error(`Jira issue creation failed (${res.status}): ${await res.text()}`);
     return ((await res.json()) as { key: string }).key;
   }

@@ -4,7 +4,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { MemoryStore } from '../src/forge/store.ts';
 import type { JiraPort, ProjectRef } from '../src/forge/jira.ts';
-import { adminOnly, adminStatus, issueView, onIssueCreatedFor, recordStepFor, setupSite, viewerFor, REQUEST_PROP, SITE_DEMO_REQUESTS } from '../src/forge/site.ts';
+import { adminOnly, adminStatus, issueView, onIssueCreatedFor, recordStepFor, setupSite, viewerFor, REQUEST_PROP, SITE_DEMO_REQUESTS, DEMO_HISTORY } from '../src/forge/site.ts';
 import { CHANGE_REQUESTS, VENDORS } from '../src/core/demo-data.ts';
 import { canPayTool, importSuppliers } from '../src/forge/handlers.ts';
 
@@ -52,7 +52,7 @@ test('without a Jira project, "Set up demo" says what to do and changes nothing'
 
 test('"Set up demo" creates the demo requests plus a payment run; the trigger puts those suppliers on hold', async () => {
   const { store, jira, issues } = await demoSite();
-  assert.equal(jira.issues.size, SITE_DEMO_REQUESTS.length + 1);
+  assert.equal(jira.issues.size, SITE_DEMO_REQUESTS.length + 1 + DEMO_HISTORY.length);
   for (const { req } of CHANGE_REQUESTS.filter((c) => SITE_DEMO_REQUESTS.includes(c.req.id))) {
     const issue = jira.issues.get(issues[req.id])!;
     assert.ok(!issue.summary.includes(req.newIban) && !issue.description.join(' ').includes(req.newIban), 'the full IBAN never appears in the issue text');
@@ -140,7 +140,7 @@ test('when the demo moves to a new project (PAY), "Set up demo" creates fresh is
   assert.ok(r.ok);
   if (!r.ok) return;
   assert.equal(r.reapplied.length, 0);
-  assert.equal(r.created.length, SITE_DEMO_REQUESTS.length + 1);
+  assert.equal(r.created.length, SITE_DEMO_REQUESTS.length + 1 + DEMO_HISTORY.length);
   assert.ok(r.created.every((k) => k.startsWith('PAYX-')));
   assert.notDeepEqual(r.issues, old);
 });

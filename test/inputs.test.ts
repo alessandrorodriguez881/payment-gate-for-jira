@@ -8,7 +8,7 @@ import {
   issueView, onIssueCreatedFor, reportChange, runFromFile, samplePaymentFile, setupSite, supplierChoices, REQUEST_PROP, RUN_PROP,
 } from '../src/forge/site.ts';
 import { checkPaymentFile, importSuppliers, recordStep, validateRun, NO_SUPPLIER } from '../src/forge/handlers.ts';
-import { validateIssue } from '../src/forge/site.ts';
+import { DEMO_HISTORY, validateIssue } from '../src/forge/site.ts';
 import { decodeUpload, parseAmount, parsePaymentFile } from '../src/core/payment-file.ts';
 import { makeIban } from '../src/core/iban.ts';
 import { VENDORS } from '../src/core/demo-data.ts';
@@ -208,7 +208,7 @@ test('S1: "Set up demo", the form and a payment file never put a full IBAN in a 
   for (const r of await store.listVendors()) { ibans.add(r.vendor.verifiedIban); if (r.pending) ibans.add(r.pending.request.newIban); }
   for (const rec of store.records.values()) if (rec.kind === 'run') for (const l of rec.lines) ibans.add(l.iban);
   assert.ok(ibans.size >= 8);
-  assert.equal(jira.issues.size, 7);
+  assert.equal(jira.issues.size, 7 + DEMO_HISTORY.length);   // + the work history (11-dec): no account in it
   for (const [key, issue] of jira.issues) for (const iban of ibans) assert.ok(!JSON.stringify(issue).includes(iban), `${key} shows ${iban}`);
 });
 

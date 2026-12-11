@@ -1,12 +1,13 @@
-// Global page "Payment gate": what is on hold, a form to report a bank-detail change, a payment file
-// checked before it goes to the bank and signed by two people (4-dec), the supplier import from the ERP,
-// and the judge's "Set up demo".
+// Global page "Payment gate". Tab "Start here" (11-dec; jury of 10-dec: "six tabs and a lot of text"): the
+// idea in one line, the three defenses, "Try it in 60 seconds" and what is on hold now. Then the form to
+// report a bank-detail change, the payment file in three numbered steps (checked, signed by two people,
+// verified before upload; 4-dec) and the supplier import from the ERP.
 import React, { useEffect, useState } from 'react';
 import ForgeReconciler, {
-  Box, Button, DynamicTable, FilePicker, Heading, Inline, Label, Link, Lozenge, SectionMessage, Select, Spinner, Stack,
-  Tab, TabList, TabPanel, Tabs, Text, TextArea, Textfield, User,
+  Badge, Box, Button, DynamicTable, FilePicker, Heading, Inline, Label, Link, Lozenge, SectionMessage, Select, Spinner, Stack,
+  Strong, Tab, TabList, TabPanel, Tabs, Text, TextArea, Textfield, User, xcss,
 } from '@forge/react';
-import { invoke } from '@forge/bridge';
+import { invoke, router } from '@forge/bridge';
 
 const LOZENGE = { PAY: 'success', HOLD: 'moved', BLOCK: 'removed', ESCALATE: 'inprogress' };
 const money = (n) => Number(n).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
@@ -25,7 +26,7 @@ const Held = ({ data }) => {
   }));
   if (data === undefined) return <Spinner label="Loading" />;
   if (data.error) return <SectionMessage appearance="error" title="Could not load the suppliers on hold"><Text>{data.error}</Text></SectionMessage>;
-  return rows.length ? <DynamicTable head={head} rows={rows} /> : <Text>No supplier is on hold. New here? Open the "Demo" tab and press "Set up demo", or import your suppliers.</Text>;
+  return rows.length ? <DynamicTable head={head} rows={rows} /> : <Text>No supplier is on hold. New here? Press "Try it in 60 seconds" above.</Text>;
 };
 
 const ReportChange = ({ onDone, version }) => {
@@ -56,9 +57,9 @@ const ReportChange = ({ onDone, version }) => {
   const options = (suppliers ?? []).map((s) => ({ label: s.openChange ? `${s.name} (open change ${s.openChange})` : s.name, value: s.id }));
   return (
     <Stack space="space.150">
-      <Text>Log a supplier's request for a new bank account here, before anyone changes the supplier record. The supplier goes on hold at once; other people do the call-back and the approval.</Text>
+      <Text>Log a supplier's request for a new bank account before anyone changes the supplier record. The supplier goes on hold at once.</Text>
       {suppliers === undefined ? <Spinner label="Loading suppliers" /> : !options.length
-        ? <Text>No suppliers yet: import them from your ERP or press "Set up demo".</Text>
+        ? <Text>No suppliers yet: press "Try it in 60 seconds" in "Start here", or import yours in "Suppliers".</Text>
         : (
           <Stack space="space.100" key={`form-${formKey}`}>
             <Label labelFor="rc-supplier">Supplier</Label>
@@ -138,7 +139,8 @@ const PaymentFile = ({ onApproved }) => {
   }));
   return (
     <Stack space="space.150">
-      <Text>Before a payment file goes to the bank, the gate checks every line: is it the verified account of a supplier that is not on hold? Paste or choose the file: SEPA pain.001 XML, or CSV (iban, amount, currency; supplier id optional).</Text>
+      <Heading size="small">1. Check the file</Heading>
+      <Text>Every line gets an answer before the file goes to the bank: is it the verified account of a supplier that is not on hold? SEPA pain.001 XML, or CSV (iban, amount, currency; supplier id optional).</Text>
       <Inline space="space.100">
         <Button onClick={() => sample('pain.001')}>Load a sample SEPA file</Button>
         <Button onClick={() => sample('csv')}>Load a sample CSV</Button>
@@ -146,7 +148,12 @@ const PaymentFile = ({ onApproved }) => {
       <FilePicker label="Payment file" description="CSV or pain.001 XML" onChange={onFile} />
       {fileName
         ? <Inline space="space.100" alignBlock="center"><Text>File chosen: {fileName}</Text><Button appearance="subtle" onClick={pasteInstead}>Paste a file instead</Button></Inline>
-        : <TextArea key={`file-${textKey}`} label="Payment file" placeholder="name;iban;amount;currency" defaultValue={text} minimumRows={6} onChange={(e) => onEdit(e.target.value)} />}
+        : (
+          <Stack space="space.050">
+            <Label labelFor="pay-file">Or paste it</Label>
+            <TextArea id="pay-file" key={`file-${textKey}`} placeholder="name;iban;amount;currency" defaultValue={text} minimumRows={6} onChange={(e) => onEdit(e.target.value)} />
+          </Stack>
+        )}
       <Box><Button appearance="primary" isDisabled={busy || !text.trim()} onClick={doCheck}>{busy ? 'Checking…' : 'Check the file'}</Button></Box>
       {check?.error && <SectionMessage appearance="error"><Text>{check.error}</Text></SectionMessage>}
       {check && !check.error && (
@@ -169,7 +176,7 @@ const PaymentFile = ({ onApproved }) => {
           )}
           {(check.ok || check.clean) && (
             <SectionMessage appearance="information" title="Before it goes to the bank: two people sign it">
-              <Text>On its way to the bank portal a file can still be changed (malware, an insider, a wrong copy). Approve it here (1 of 2); a second person approves it in "Sign for the bank" and the app signs it. Just before the upload, "Verify before upload", in that tab, says whether it is exactly the signed file.</Text>
+              <Text>On its way to the bank portal a file can still be changed (malware, an insider, a wrong copy). Approve it here (1 of 2); a second person approves it in step 2, below, and the app signs it. Just before the upload, step 3 says whether it is exactly the signed file.</Text>
             </SectionMessage>
           )}
           {(check.ok || check.clean) && <Box><Button appearance="primary" isDisabled={busy || approval?.ok} onClick={doApprove}>Approve the file for the bank (1 of 2)</Button></Box>}
@@ -177,8 +184,8 @@ const PaymentFile = ({ onApproved }) => {
             ? (
               <SectionMessage appearance={approval.already ? 'warning' : 'success'} title={approval.already ? `${approval.release.state === 'SIGNED' ? 'Already signed' : 'Already waiting'}: ${approval.release.id}` : `Approved (1 of 2): ${approval.release.id}`}>
                 <Text>{approval.already
-                  ? (approval.release.state === 'SIGNED' ? 'This exact file was already signed. Sending it to the bank again would pay the same suppliers twice.' : 'This exact file is already waiting for its second approval in the tab "Sign for the bank".')
-                  : 'Now a second, different person approves it in the tab "Sign for the bank".'}</Text>
+                  ? (approval.release.state === 'SIGNED' ? 'This exact file was already signed. Sending it to the bank again would pay the same suppliers twice.' : 'This exact file is already waiting for its second approval, in step 2 below.')
+                  : 'Now a second, different person approves it in step 2, below.'}</Text>
               </SectionMessage>
             )
             : <SectionMessage appearance="error" title="Not approved"><Text>{approval.message}</Text></SectionMessage>)}
@@ -226,7 +233,7 @@ const Verdict = ({ v }) => {
   if (v.verdict === 'STOPPED') return <SectionMessage appearance="error" title="This file was stopped at its second approval">{list(r.stopped, 's')}</SectionMessage>;
   if (v.verdict === 'BAD_SIGNATURE') return <SectionMessage appearance="error" title="The signature does not match: do not upload it"><Text>The record of release {r.id} does not match its signature. Tell your security team.</Text></SectionMessage>;
   if (v.verdict === 'UNKNOWN') {
-    return <SectionMessage appearance="error" title="No signed file looks like this one"><Text>Check it in "Check a payment file" and have two people approve it first.</Text>{list(v.lines, 'u')}</SectionMessage>;
+    return <SectionMessage appearance="error" title="No signed file looks like this one"><Text>Check it in step 1 and have two people approve it first.</Text>{list(v.lines, 'u')}</SectionMessage>;
   }
   return <SectionMessage appearance="error"><Text>{v.message}</Text></SectionMessage>;
 };
@@ -259,10 +266,11 @@ const SignForBank = ({ version }) => {
   const options = [{ label: 'You (your real account)', value: '' }, ...page.personas.map((p) => ({ label: p.label, value: p.id }))];
   return (
     <Stack space="space.200">
-      <Text>Files approved in "Check a payment file" wait here for a second, different person. The gate checks every line again, then the app signs the file with its own key. Keep the signature with the file: anyone with the public key at the bottom can check it.</Text>
+      <Heading size="small">2. A second person approves, and the app signs</Heading>
+      <Text>Files approved in step 1 wait here for a second, different person. The gate checks every line again, then the app signs the file with its own key. Keep the signature with the file: anyone with the public key at the bottom can check it.</Text>
       <Box><Button isDisabled={busy} onClick={load}>Refresh</Button></Box>
       {result && !result.ok && <SectionMessage appearance="error" title={result.stopped ? 'Stopped: not signed' : 'Not approved'}><Text>{result.message}</Text></SectionMessage>}
-      {!page.releases.length && <Text>No file for the bank yet. In "Check a payment file", check a file and press "Approve the file for the bank (1 of 2)".</Text>}
+      {!page.releases.length && <Text>No file waiting. In step 1, check a file and press "Approve the file for the bank (1 of 2)".</Text>}
       {page.releases.map((r) => (
         <Stack key={r.id} space="space.100">
           <Inline space="space.100" alignBlock="center"><Heading size="xsmall">{r.id}</Heading><Lozenge appearance={RELEASE[r.state][0]}>{RELEASE[r.state][1]}</Lozenge></Inline>
@@ -293,7 +301,7 @@ const SignForBank = ({ version }) => {
           )}
         </Stack>
       ))}
-      <Heading size="small">Verify before upload</Heading>
+      <Heading size="small">3. Verify just before upload</Heading>
       <Text>Paste a payment file just before you upload it to the bank portal. The gate says whether it is exactly a signed file and, if not, which line changed. Line endings do not count.</Text>
       <Label labelFor="verify-file">File to upload</Label>
       <TextArea id="verify-file" key={`v-${vKey}`} isMonospaced defaultValue={vText} minimumRows={5} onChange={(e) => setVText(e.target.value)} />
@@ -347,79 +355,141 @@ const ImportSuppliers = ({ onDone, admin }) => {
         : <SectionMessage appearance={imported.needsVerifiedChange.length || imported.rejected.length ? 'warning' : 'success'} title={`Created ${imported.created.length}, renamed ${imported.renamed.length}, unchanged ${imported.unchanged}`}>
             {imported.needsVerifiedChange.map((n) => <Text key={n.id}>{n.id}: the file has a different {n.fields.join(', ')}. Not applied: report it as a bank-detail change instead.</Text>)}
             {imported.rejected.map((r) => <Text key={r.line}>Line {r.line}: {r.reason}</Text>)}
-            {imported.created.length > 0 && <Text>Now try the gate on it: in "Check a payment file" its IBAN gets PAY. A bank-detail change you report for it holds it until other people verify it (the demo personas only act on the five demo suppliers).</Text>}
+            {imported.created.length > 0 && <Text>Now try the gate on it: in "Payment files" its IBAN gets PAY. A bank-detail change you report for it holds it until other people verify it (the demo personas only act on the five demo suppliers).</Text>}
           </SectionMessage>)}
+    </Stack>
+  );
+};
+
+// "Start here" (11-dec). One main action: "Try it in 60 seconds" sets up the demo and forwards a fraud
+// email to Jira as an ordinary ticket (site.ts, TRY_IT_TICKET); the judge opens it and logs it.
+const CARD = xcss({ borderRadius: 'radius.medium' });
+const DEFENSES = [
+  ['1', 'Call-back', 'to the number on file, never to the one in the email'],
+  ['2', 'Second approval', 'by someone other than the person who logged the request'],
+  ['3', 'Signed payment file', 'two people approve it, and it is checked again just before upload'],
+];
+
+const PolicyLine = ({ policy }) => {
+  if (!policy) return null;
+  if (policy.ok) return <Text>The policy is in Confluence: <Link href={policy.url} openNewTab>AP-POL-07 Supplier bank detail changes</Link>{policy.space ? ` (space ${policy.space})` : ''}. Every warning, hold and answer links to its section there.</Text>;
+  return <Text>Policy page in Confluence: not written. {policy.message} The gate works the same; its rule numbers just have no links.</Text>;
+};
+
+const Ready = ({ r }) => {
+  if (!r.ok) return <SectionMessage appearance="warning" title="Not done"><Text>{r.message}</Text></SectionMessage>;
+  if (r.ticket) {
+    return (
+      <Stack space="space.150">
+        <SectionMessage appearance="success" title={`Ready: ${r.ticket} is a fraud email forwarded to Jira`}>
+          <Text>1. Open <Link href={`/browse/${r.ticket}`}>{r.ticket}</Link>. Within seconds the app comments on it: an account for Luma Print that is not the one on file.</Text>
+          <Text>2. In the issue sidebar, open <Strong>Payment gate</Strong> (reload the issue if it is not there yet). The request is filled in from the email.</Text>
+          <Text>3. Set the bank's name check to <Strong>No match</Strong> and press <Strong>Log it and hold the supplier</Strong>.</Text>
+          <Text>Then, in the tab "Payment files", check this morning's file before it goes to the bank.</Text>
+          <PolicyLine policy={r.policy} />
+        </SectionMessage>
+        <Box><Button appearance="primary" onClick={() => router.navigate({ target: 'issue', issueKey: r.ticket })}>Open {r.ticket}</Button></Box>
+      </Stack>
+    );
+  }
+  return (
+    <SectionMessage appearance={r.ticketError ? 'warning' : 'success'} title={`Demo ready in project ${r.project}`}>
+      {r.ticketError && <Text>{r.ticketError}</Text>}
+      <Text>Created: {r.created.join(', ') || 'none'}. Reset: {r.reapplied.join(', ') || 'none'}. Open a request below, then its Payment gate panel.</Text>
+      <PolicyLine policy={r.policy} />
+    </SectionMessage>
+  );
+};
+
+const StartHere = ({ data, admin, onSetup }) => {
+  const [busy, setBusy] = useState(undefined); // 'tryIt' or 'setupDemo' while it runs
+  const [result, setResult] = useState(undefined);
+  const run = async (which) => {
+    setBusy(which); setResult(undefined);
+    try {
+      setResult(await invoke(which));
+      // The trigger puts the new requests on hold a few seconds after Jira creates them.
+      setTimeout(onSetup, 4000);
+    } catch (e) {
+      setResult({ ok: false, message: String(e) });
+    } finally {
+      setBusy(undefined);
+    }
+  };
+  const held = data?.held ?? [];
+  return (
+    <Stack space="space.300">
+      <Stack space="space.100">
+        <Heading size="medium">No payment to a new bank account until other people verify it</Heading>
+        <Text>When a supplier asks to change its bank details, Payment Gate puts that supplier on hold in Jira. People and AI agents ask the same gate before they pay.</Text>
+      </Stack>
+      <Stack space="space.100">
+        {DEFENSES.map(([n, title, text]) => (
+          <Inline key={n} space="space.100" alignBlock="center">
+            <Badge appearance="primary">{n}</Badge>
+            <Text><Strong>{title}</Strong> {text}</Text>
+          </Inline>
+        ))}
+      </Stack>
+      <Box backgroundColor="color.background.neutral" padding="space.300" xcss={CARD}>
+        <Stack space="space.150">
+          <Heading size="small">Try it in 60 seconds</Heading>
+          <Text>Invented suppliers, and a fraud email forwarded to Jira as an ordinary ticket. You open the ticket and log it.</Text>
+          {admin === false && <AdminOnly what="set up the demo" />}
+          <Box><Button appearance="primary" isDisabled={!!busy || admin === false} onClick={() => run('tryIt')}>{busy === 'tryIt' ? 'Setting up…' : 'Try it in 60 seconds'}</Button></Box>
+          {result && <Ready r={result} />}
+        </Stack>
+      </Box>
+      <Stack space="space.100">
+        <Inline space="space.100" alignBlock="center">
+          <Heading size="small">On hold now</Heading>
+          {data && !data.error && <Badge>{held.length}</Badge>}
+        </Inline>
+        <Held data={data} />
+      </Stack>
+      <Inline space="space.100" alignBlock="center">
+        <Button appearance="subtle" isDisabled={!!busy || admin === false} onClick={() => run('setupDemo')}>{busy === 'setupDemo' ? 'Resetting…' : 'Reset the demo (no new ticket)'}</Button>
+        <Text>Your own suppliers: tab "Suppliers".</Text>
+      </Inline>
     </Stack>
   );
 };
 
 const App = () => {
   const [data, setData] = useState(undefined);
-  const [busy, setBusy] = useState(false);
-  const [result, setResult] = useState(undefined);
 
   // true, false, or undefined while Jira has not answered (the first time, Forge asks for "Allow access" on the first click).
   const [admin, setAdmin] = useState(undefined);
   useEffect(() => { invoke('whoAmI').then((r) => setAdmin(r.admin)).catch(() => setAdmin(undefined)); }, []);
 
   const [version, setVersion] = useState(0); // tells the form to reload its supplier list
-  const [releases, setReleases] = useState(0); // tells "Sign for the bank" to reload after an approval
+  const [releases, setReleases] = useState(0); // tells step 2 of "Payment files" to reload after an approval
   const load = () => {
     setVersion((n) => n + 1);
     return invoke('listHeld').then(setData).catch((e) => setData({ held: [], error: String(e) }));
   };
   useEffect(() => { load(); }, []);
 
-  const setup = async () => {
-    setBusy(true);
-    try {
-      setResult(await invoke('setupDemo'));
-      // The trigger puts the new requests on hold a few seconds after Jira creates them.
-      setTimeout(load, 4000);
-    } catch (e) {
-      setResult({ ok: false, message: String(e) });
-    } finally {
-      setBusy(false);
-    }
-  };
-
   return (
-    <Stack space="space.200">
-      <Text>A bank-detail change puts the supplier on hold, with its warning signs, until the right, separate people verify it. Check every line of a payment file here, and have two people sign it before it goes to the bank. People and AI agents ask the same gate before they pay.</Text>
-      <Tabs id="payment-gate-tabs">
-        <TabList>
-          <Tab>Demo</Tab>
-          <Tab>On hold</Tab>
-          <Tab>Report a bank-detail change</Tab>
-          <Tab>Check a payment file</Tab>
-          <Tab>Sign for the bank</Tab>
-          <Tab>Import suppliers</Tab>
-        </TabList>
-        <TabPanel>
-          <Box paddingBlock="space.200">
-            <Stack space="space.150">
-              <Heading size="small">Try it with invented data</Heading>
-              <Text>Creates 5 invented suppliers and their payments, 3 bank-detail change requests (two frauds, one routine change) and a payment run, as Jira issues. Running it again resets the demo. Then try the other tabs on these suppliers.</Text>
-              {admin === false && <AdminOnly what="set up the demo" />}
-              <Box><Button appearance="primary" isDisabled={busy || admin === false} onClick={setup}>{busy ? 'Setting up…' : 'Set up demo'}</Button></Box>
-              {result && (
-                <SectionMessage appearance={result.ok ? 'success' : 'warning'} title={result.ok ? `Demo ready in project ${result.project}` : 'Not done'}>
-                  <Text>{result.ok ? `Created: ${result.created.join(', ') || 'none'}. Reset: ${result.reapplied.join(', ') || 'none'}.` : result.message}</Text>
-                  {result.ok && <Text>Next: tab On hold, then open a request's issue and its Payment gate panel.</Text>}
-                  {result.ok && result.policy?.ok && <Text>The policy is in Confluence: <Link href={result.policy.url} openNewTab>AP-POL-07 Supplier bank detail changes</Link>{result.policy.space ? ` (space ${result.policy.space})` : ''}. Every warning, hold and answer links to its section there.</Text>}
-                  {result.ok && result.policy && !result.policy.ok && <Text>Policy page in Confluence: not written. {result.policy.message} The gate works the same; its rule numbers just have no links.</Text>}
-                </SectionMessage>
-              )}
-            </Stack>
-          </Box>
-        </TabPanel>
-        <TabPanel><Box paddingBlock="space.200"><Held data={data} /></Box></TabPanel>
-        <TabPanel><Box paddingBlock="space.200"><ReportChange onDone={load} version={version} /></Box></TabPanel>
-        <TabPanel><Box paddingBlock="space.200"><PaymentFile onApproved={() => setReleases((n) => n + 1)} /></Box></TabPanel>
-        <TabPanel><Box paddingBlock="space.200"><SignForBank version={releases} /></Box></TabPanel>
-        <TabPanel><Box paddingBlock="space.200"><ImportSuppliers onDone={load} admin={admin} /></Box></TabPanel>
-      </Tabs>
-    </Stack>
+    <Tabs id="payment-gate-tabs">
+      <TabList>
+        <Tab>Start here</Tab>
+        <Tab>Report a change</Tab>
+        <Tab>Payment files</Tab>
+        <Tab>Suppliers</Tab>
+      </TabList>
+      <TabPanel><Box paddingBlock="space.200"><StartHere data={data} admin={admin} onSetup={load} /></Box></TabPanel>
+      <TabPanel><Box paddingBlock="space.200"><ReportChange onDone={load} version={version} /></Box></TabPanel>
+      <TabPanel>
+        <Box paddingBlock="space.200">
+          <Stack space="space.500">
+            <PaymentFile onApproved={() => setReleases((n) => n + 1)} />
+            <SignForBank version={releases} />
+          </Stack>
+        </Box>
+      </TabPanel>
+      <TabPanel><Box paddingBlock="space.200"><ImportSuppliers onDone={load} admin={admin} /></Box></TabPanel>
+    </Tabs>
   );
 };
 

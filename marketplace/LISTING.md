@@ -82,7 +82,7 @@ Payment Gate is a payment control for accounts payable in Jira. A fraudster pose
 - Payment files (CSV or SEPA pain.001) and payment runs are checked line by line.
 - Rules decide; language models only explain.
 
-It runs on Atlassian and sends no data outside it. Press "Set up demo" in the app to try it with invented suppliers.
+It runs on Atlassian and sends no data outside it. Press "Try it in 60 seconds" in the app to try it with invented suppliers.
 ```
 
 ### Release summary (max 80)
@@ -113,13 +113,13 @@ Payment Gate for Jira Cloud. Holds a supplier while a bank-detail change is veri
 Not required, but Atlassian says a missing tab slows the review.
 
 ### Answers
-- **Where the app keeps data:** only in Atlassian. The app writes Jira issues, issue properties and comments, Forge storage (key-value store) and, only if someone presses "Set up demo", one Confluence page. It has no back end of its own and no egress: it sends no data outside Atlassian (Runs on Atlassian).
+- **Where the app keeps data:** only in Atlassian. The app writes Jira issues, issue properties and comments, Forge storage (key-value store) and, only if someone sets up the demo, one Confluence page. It has no back end of its own and no egress: it sends no data outside Atlassian (Runs on Atlassian).
 - **Personal data it processes:** the Atlassian account IDs of the people who record each verification step, with the time; supplier contact details on file (email domains, phone numbers); bank accounts, which can be personal data when the supplier is a sole trader. The issue properties and comments that the app writes carry masked bank accounts only; the full account stays in Forge storage. The app reads the summary and description of each new issue, and of an issue whose Payment gate panel someone opens, to spot an account that differs from the one on file, and keeps nothing else from them. When a bank-detail change is open, the issue panel shows the person looking who else works with that supplier and the related issues and pages (from a Jira search and Atlassian's Teamwork Graph, read as that person, with only the supplier's name and Atlassian IDs sent), and keeps nothing from it.
 - **Third parties and sub-processors:** none. Rovo is an Atlassian service. MCP clients are chosen by the customer, and the app's MCP tools stay off until a site admin turns them on.
 - **Who at the vendor can read customer data:** nobody. The app has no way to read a customer's storage. The app logs hold short technical lines (an issue key, the gate's result, or a short error that can include a supplier name), shown to the developer under Atlassian's rules for app logs.
 - **Retention:** until the customer deletes the data or uninstalls the app. After an uninstall, Atlassian deletes the app's storage under its Forge rules (🔬 check the period before submitting).
 - **Data residency:** 🔬 check what Atlassian says for an app that only uses Forge storage, before answering.
-- **Authentication and authorization:** handled by Forge. The admin-only actions (supplier import, "Set up demo") are checked on the server as the person who pressed the button.
+- **Authentication and authorization:** handled by Forge. The admin-only actions (supplier import, setting up the demo) are checked on the server as the person who pressed the button.
 - **AI:** the app itself calls no language model. Rules decide; the Rovo agent (Atlassian's Rovo) only explains the gate's answer.
 - **Security contact:** [email removed].
 
@@ -131,7 +131,7 @@ Not required, but Atlassian says a missing tab slows the review.
 | `storage:app` | Keep the supplier records, the verified and pending bank accounts, the verification steps, the payment runs and the daily limit of each agent. |
 | `read:space:confluence` | Find a space for the payment policy page. |
 | `read:page:confluence` | Read the policy page, so each warning sign links to its section. |
-| `write:page:confluence` | Write the payment policy page when an admin presses "Set up demo". |
+| `write:page:confluence` | Write the payment policy page when an admin sets up the demo. |
 | `read:graph:user:atlassian` | Teamwork Graph, read-only and as the person looking: the people (account IDs) behind the comments and pages below, suggested in the issue panel as colleagues who work with a supplier whose bank-detail change is open. |
 | `read:graph:issue:jira` | Teamwork Graph: the Jira issues that name that supplier, found first with a Jira search. |
 | `read:graph:issue-comment:jira` | Teamwork Graph: who commented on those issues in the last 90 days. |
