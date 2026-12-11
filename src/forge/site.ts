@@ -11,16 +11,19 @@
 //    carries a random reference and masked accounts, so reading the issue through the REST API shows
 //    no full IBAN, and editing its data changes nothing the gate checks.
 import { randomUUID } from 'node:crypto';
-import { type ChangeRequest, type RunLine } from '../core/gate';
+import { type ChangeRequest, type RunLine, type Vendor } from '../core/gate';
 import { makeIban, maskIban, normalizeIban } from '../core/iban';
 import { CHANGE_REQUESTS, PAYMENTS, VENDORS } from '../core/demo-data';
-import { checkPaymentFile, gateRow, onChangeRequest, recordStep, setupDemo, toState, validateRun, withRuleLinks, type GateRow, type Step } from './handlers';
+import { checkPaymentFile, gateRow, NAME_IN_FILE, onChangeRequest, recordStep, setupDemo, toState, validateRun, withRuleLinks, type GateRow, type Step } from './handlers';
 import { policyLink } from '../core/policy-text';
 import { publishPolicyPage, type PolicyPageResult } from './policy-page';
 import type { ConfluencePort } from './confluence';
 import { panelModel, type PanelModel } from './panel-model';
 import type { JiraPort } from './jira';
-import { holdNote, notAppliedNote, stepNote, STATUS_PROP, SUGGEST_PROP, suggestNote, type IssueStatus, type Note } from './issue-notes';
+import {
+  EXPORT_PROP, exportNote, holdNote, notAppliedNote, stepNote, STATUS_PROP, SUGGEST_PROP, suggestNote,
+  type ExportLine, type ExportStatus, type IssueStatus, type Note,
+} from './issue-notes';
 import { draftFromText, type RequestDraft } from '../core/request-draft';
 import type { IssueRecord, Store } from './store';
 
@@ -223,6 +226,70 @@ async function markStep(jira: JiraPort, issueKey: string, r: StepResult, by: str
   await comment(jira, issueKey, stepNote(r.event, by, r.status, r.newAccount, closed));
 }
 
+/**
+ * Which new ordinary issues are a bank's export of the payments sent (11-dec): the summary names one, in
+ * any case, as "bank export", "payments sent" or "extracto" (what Spanish banks call it); whole words,
+ * with a space, dash or underscore between them, so "Extractor fan" is not one. The description is the
+ * export as the bank gives it: CSV, or SEPA pain.001 XML.
+ */
+export const BANK_EXPORT = /\b(?:bank[ _-]exports?|payments[ _-]sent|extractos?)\b/i;
+
+/** The export in an issue's text (its summary line, then its description), if the summary names one. */
+export function bankExportIn(text: string): string | undefined {
+  const nl = text.indexOf('\n');
+  if (!BANK_EXPORT.test(nl < 0 ? text : text.slice(0, nl))) return undefined;
+  return nl < 0 ? '' : text.slice(nl + 1);
+}
+
+/**
+ * The bank's export of the payments already sent, checked when it reaches Jira (11-dec; jury: "the app
+ * only advises; the ERP and the bank pay without asking it"). The gate is not connected to the ERP or the
+ * bank, so a payment made without asking it is not stopped: this is the check after the fact. Each
+ * morning an email rule or a clerk forwards the bank's export of yesterday's payments as an ordinary
+ * issue (BANK_EXPORT), and the trigger runs exactly what "Check a payment file" runs on the page
+ * (checkPaymentFile): the same reading, the same matching by account, the same answers. No new rule.
+ *
+ * A FLAGGED line is a payment line of the export that the gate does not answer PAY for: HOLD or BLOCK
+ * (ESCALATE is only for AI agents; this check runs as the person who created the issue). So: an account
+ * no supplier has, an account that is not the supplier's verified one, the new account of a change not
+ * verified yet, an account rejected as fraud, or any payment to a supplier on hold. Honestly:
+ *  - a payment to a supplier's VERIFIED account while that supplier is on hold is flagged too (HOLD):
+ *    the gate freezes every payment to a supplier whose bank-detail change is open. The money went to
+ *    the account on file, but it went out while the gate said wait; the comment says so on that line;
+ *  - the gate answers with what it knows when the export arrives, not when the payment was made: a change
+ *    verified overnight makes yesterday's payment to the new account PAY, and a supplier put on hold this
+ *    morning flags yesterday's payment to its verified account;
+ *  - a line the check cannot read is not flagged but listed as unreadable, and an export with one is
+ *    never called all clear.
+ * The trail stays on this issue and undoes nothing: one comment (masked accounts only) and EXPORT_PROP,
+ * searchable (JQL: paymentGateExport = FLAGGED), which also means "checked": once only.
+ */
+async function checkBankExport(store: Store, jira: JiraPort, issueKey: string, exported: string, by: string) {
+  if ((await safely(issueKey, 'export read', () => jira.getProperty(issueKey, EXPORT_PROP))) !== undefined) {
+    return { ok: false as const, message: 'This bank export was already checked.' };
+  }
+  const check = await checkPaymentFile(store, exported, by);
+  const vendors = new Map<string, Vendor>((await store.listVendors()).map((r) => [r.vendor.id, r.vendor]));
+  // checkPaymentFile gives its rows and its lines (full accounts) in the same order.
+  const flagged = check.rows.flatMap((r, i): ExportLine[] => {
+    if (r.decision === 'PAY') return [];
+    const v = r.vendorId ? vendors.get(r.vendorId) : undefined;
+    const named = r.supplier.endsWith(NAME_IN_FILE) ? r.supplier.slice(0, -NAME_IN_FILE.length) : r.vendorId || undefined;
+    return [{
+      line: r.line, supplier: v?.name, nameInFile: v ? undefined : named, account: r.account, amount: r.amount, currency: r.currency,
+      decision: r.decision, reason: r.reason, rule: r.rule,
+      onVerifiedAccount: !!v && r.decision === 'HOLD' && normalizeIban(check.lines[i].iban) === normalizeIban(v.verifiedIban),
+    }];
+  });
+  const status: ExportStatus = {
+    state: flagged.length ? 'FLAGGED' : check.rejected.length ? 'UNREADABLE' : 'CLEAR',
+    payments: check.rows.length, flagged: flagged.length, unreadable: check.rejected.length,
+  };
+  await safely(issueKey, 'export status', () => jira.setProperty(issueKey, EXPORT_PROP, status));
+  await comment(jira, issueKey, exportNote(status, flagged, check.rejected));
+  return { ok: false as const, message: `Bank export checked: ${status.flagged} of ${status.payments} payments flagged, ${status.unreadable} line(s) unreadable.` };
+}
+
 export async function onIssueCreatedFor(store: Store, jira: JiraPort, issueKey: string, creator: string, now: string) {
   const it = await appIssue(store, jira, issueKey, true);
   if (it.kind === 'request') {
@@ -251,7 +318,11 @@ export async function onIssueCreatedFor(store: Store, jira: JiraPort, issueKey: 
     if ((await safely(issueKey, 'suggestion read', () => jira.getProperty(issueKey, SUGGEST_PROP))) !== undefined) {
       return { ok: false as const, message: 'The panel already offers to log this ticket.' };
     }
-    const draft = await ticketDraft(store, jira, issueKey);
+    // The bank's export of the payments sent (11-dec): checked after the fact, never offered as a request.
+    const text = jira.getIssueText ? await safely(issueKey, 'text read', () => jira.getIssueText!(issueKey)) : undefined;
+    const exported = text === undefined ? undefined : bankExportIn(text);
+    if (exported !== undefined) return checkBankExport(store, jira, issueKey, exported, creator);
+    const draft = await ticketDraft(store, jira, issueKey, { text });
     const rec = draft?.vendorId ? await store.getVendor(draft.vendorId) : undefined;
     const accounts = draft?.newIban ? [draft.newIban] : draft?.otherIbans ?? [];
     if (accounts.length && rec) {
@@ -500,12 +571,13 @@ export async function reportChange(store: Store, jira: JiraPort, form: ChangeFor
 /**
  * The draft the panel offers on an ordinary ticket (an email to the service desk, a ticket opened by
  * hand) whose text has an IBAN that is not on file: the form, filled in from the ticket (8-dec).
+ * `read`: what the trigger already read (its text is undefined if that read failed: one try, as before).
  */
-async function ticketDraft(store: Store, jira: JiraPort, issueKey: string): Promise<RequestDraft | undefined> {
+async function ticketDraft(store: Store, jira: JiraPort, issueKey: string, read?: { text: string | undefined }): Promise<RequestDraft | undefined> {
   if (!jira.getIssueText) return undefined;
   const vendors = (await store.listVendors()).map((r) => r.vendor);
   if (!vendors.length) return undefined;
-  const text = await safely(issueKey, 'text read', () => jira.getIssueText!(issueKey));
+  const text = read ? read.text : await safely(issueKey, 'text read', () => jira.getIssueText!(issueKey));
   if (!text) return undefined;
   const draft = draftFromText(text, vendors);
   return draft.newIban || draft.otherIbans ? draft : undefined;
@@ -577,18 +649,24 @@ export function sampleSupplierCsv(): string {
   ].join('\n');
 }
 
+// The samples' names and accounts: invented demo data only.
+const demoVendor = (id: string) => VENDORS.find((x) => x.id === id)!;
+const demoName = (id: string) => demoVendor(id).name.replace(' (demo)', '');
+/** Acme's new account from the classic fraud request (CR-1), which "Set up demo" leaves unverified. */
+const ACME_FRAUD = CHANGE_REQUESTS.find((c) => c.req.id === 'CR-1')!.req.newIban;
+/** An account that is in no supplier record, paid under Orbis's name: as if someone had edited the ERP. */
+const NO_SUPPLIER_ACCOUNT = makeIban('FR', '99990' + '08880' + '00000000888' + '88');
+
 /** A sample payment file built from the demo data, so a judge can try the check in one click. */
 export function samplePaymentFile(format: 'csv' | 'pain.001'): string {
-  const v = (id: string) => VENDORS.find((x) => x.id === id)!;
-  const name = (id: string) => v(id).name.replace(' (demo)', '');
-  const fraud = CHANGE_REQUESTS.find((c) => c.req.id === 'CR-1')!.req.newIban;
+  const v = demoVendor;
+  const name = demoName;
   const lines = [
     { name: name('V-BLUE'), iban: v('V-BLUE').verifiedIban, amount: '12900.00' },
     { name: name('V-LUMA'), iban: v('V-LUMA').verifiedIban, amount: '3150.00' },
     { name: name('V-NORD'), iban: v('V-NORD').verifiedIban, amount: '6400.00' },
-    { name: name('V-ACME'), iban: fraud, amount: '48250.00' },
-    // Orbis, but to an account that is in no supplier record: as if someone had edited the ERP.
-    { name: name('V-ORBI'), iban: makeIban('FR', '99990' + '08880' + '00000000888' + '88'), amount: '22000.00' },
+    { name: name('V-ACME'), iban: ACME_FRAUD, amount: '48250.00' },
+    { name: name('V-ORBI'), iban: NO_SUPPLIER_ACCOUNT, amount: '22000.00' },
   ];
   if (format === 'csv') return ['name;iban;amount;currency', ...lines.map((l) => `${l.name};${l.iban};${l.amount};EUR`)].join('\n');
   const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;');
@@ -610,6 +688,21 @@ export function samplePaymentFile(format: 'csv' | 'pain.001'): string {
     '    </PmtInf>',
     '  </CstmrCdtTrfInitn>',
     '</Document>',
+  ].join('\n');
+}
+
+/**
+ * A bank's export of the payments sent, for judges (11-dec): one line per case, from the demo data. After
+ * "Set up demo": Bluewave's verified account (PAY), Acme's new account from a change nobody verified
+ * (flagged: HOLD) and an account no supplier has (flagged: BLOCK). It is the description of an issue
+ * whose summary says "Bank export" (README, "the bank's export").
+ */
+export function sampleBankExport(): string {
+  return [
+    'Date;Beneficiary;IBAN;Amount;Currency;Reference;Status',
+    `2026-12-10;${demoName('V-BLUE')};${demoVendor('V-BLUE').verifiedIban};12900.00;EUR;BW-2291;Executed`,
+    `2026-12-10;${demoName('V-ACME')};${ACME_FRAUD};48250.00;EUR;ACME-117;Executed`,
+    `2026-12-10;${demoName('V-ORBI')};${NO_SUPPLIER_ACCOUNT};22000.00;EUR;OR-88;Executed`,
   ].join('\n');
 }
 

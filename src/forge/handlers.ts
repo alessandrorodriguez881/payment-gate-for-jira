@@ -251,6 +251,9 @@ export const NO_SUPPLIER = 'No supplier on file has this account: a new supplier
 /** One line of a payment run or payment file, as the page and the issue panel show it. */
 export type GateRow = { line?: number; vendorId: string; supplier: string; amount: number; currency?: string; account: string; decision: PayDecision['decision']; reason: string; rule: string; ruleUrl?: string };
 
+/** After the name a file gives a line that matches no supplier: "Acme Supplies S.L. (name in the file)". */
+export const NAME_IN_FILE = ' (name in the file)';
+
 /** Adds the link to each row's rule on the Confluence policy page, when there is one. */
 export async function withRuleLinks<T extends { rule: string }>(store: Store, rows: T[]): Promise<(T & { ruleUrl?: string })[]> {
   const page = await store.getPolicyPage();
@@ -265,7 +268,7 @@ export function gateRow(state: VendorState | undefined, l: RunLine & { line?: nu
   const odd = l.vendorId ? undefined : oddAccountReason(typed);
   return {
     line: l.line, vendorId: l.vendorId,
-    supplier: state?.vendor.name ?? (l.name ? `${l.name} (name in the file)` : l.vendorId || 'Unknown'),
+    supplier: state?.vendor.name ?? (l.name ? `${l.name}${NAME_IN_FILE}` : l.vendorId || 'Unknown'),
     amount: l.amount, currency: l.currency, account: d.account, decision: d.decision,
     reason: l.vendorId ? d.reasons[0] : odd ?? NO_SUPPLIER, rule: odd ? `${DEFAULT_POLICY.id} §1.2` : d.rule,
   };

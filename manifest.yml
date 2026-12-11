@@ -61,6 +61,14 @@ modules:
         - path: risk
           type: string
           searchAlias: paymentGateRisk
+    # A bank's export of the payments sent, checked when it reached Jira (11-dec): paymentGateExport = FLAGGED.
+    - key: payment-gate-export-search
+      entityType: issue
+      propertyKey: payment-gate-export
+      values:
+        - path: state
+          type: string
+          searchAlias: paymentGateExport
   rovo:agent:
     - key: payment-gate-agent
       name: Payment Gate

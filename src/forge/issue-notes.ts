@@ -3,6 +3,8 @@
 // outcome. Plain data, so the tests read it without Forge: each paragraph is a list of pieces, text or
 // a person (an Atlassian account becomes a mention; a demo persona is written by name).
 import { DEFAULT_POLICY, type ChangeStatus, type RiskLevel, type Signal } from '../core/gate';
+import { maskAccountsIn } from '../core/iban';
+import { sectionOf } from '../core/policy-text';
 import { who } from './panel-model';
 
 export type Piece = string | { mention: string };
@@ -58,6 +60,72 @@ export function suggestNote(supplier: string, newAccounts: string[]): Note {
     [`${HEAD}this ticket gives ${what}. Nothing is held yet.`],
     ['If it is a bank-detail change, open the Payment gate panel of this issue: the form is filled in from this ticket. Check it, then log it to hold the supplier.'],
   ];
+}
+
+/**
+ * The bank's export of the payments already sent, checked when it reached Jira as an ordinary issue
+ * (11-dec, site.ts: checkBankExport). The result on that issue, for Jira search (JQL:
+ * paymentGateExport = FLAGGED): counts only, never an account. Like SUGGEST_PROP, it also says the
+ * export was checked, so a repeated event writes nothing twice. The gate never reads it to decide.
+ */
+export const EXPORT_PROP = 'payment-gate-export';
+export type ExportState = 'FLAGGED' | 'CLEAR' | 'UNREADABLE';
+export type ExportStatus = { state: ExportState; payments: number; flagged: number; unreadable: number };
+
+/**
+ * One flagged line of a bank export, as the comment shows it. `supplier`: the gate's own record, none
+ * when no supplier is on file; `nameInFile`: what the export calls the payee; `account`: masked already.
+ * `onVerifiedAccount`: paid to the verified account of a supplier on hold (site.ts says why it is flagged).
+ */
+export type ExportLine = {
+  line?: number; supplier?: string; nameInFile?: string; account: string; amount: number; currency?: string;
+  decision: string; reason: string; rule: string; onVerifiedAccount?: boolean;
+};
+
+const LISTED = 50;   // lines listed in one comment; a longer export says how many more
+const money = (n: number) => n.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+const count = (n: number, one: string) => `${n} ${n === 1 ? one : `${one}s`}`;
+/** Text quoted from the export (a name, a cell in a reason): any account in it masked, then cut short. */
+const quoted = (s: string, max: number) => { const m = maskAccountsIn(s); return m.length > max ? `${m.slice(0, max - 3)}...` : m; };
+/** The rule as the other comments cite it: "(AP-POL-07 §1.2)". */
+const cite = (rule: string) => { const s = sectionOf(rule); return `(${s ? `${POLICY} §${s}` : rule})`; };
+
+function flaggedLine(l: ExportLine): string {
+  const payee = l.supplier ?? (l.nameInFile ? `no supplier (the export says ${quoted(l.nameInFile, 80)})` : 'no supplier');
+  const amount = `${money(l.amount)}${l.currency ? ` ${quoted(l.currency, 12)}` : ''}`;
+  const held = l.onVerifiedAccount ? ' It went to the verified account on file, while the supplier was on hold.' : '';
+  return `• ${l.line !== undefined ? `Line ${l.line}: ` : ''}${payee}, ${l.account}, ${amount}: ${l.decision}. ${l.reason} ${cite(l.rule)}${held}`;
+}
+
+/**
+ * The comment on a bank export: how many payments are flagged, then each with the supplier (or "no
+ * supplier"), the masked account, the amount, the gate's answer and its reason with the policy rule; then
+ * the lines it could not read, as the page lists them. With neither, one line: every payment went to an
+ * account the gate cleared. Every piece goes through maskAccountsIn, so no full account reaches Jira,
+ * even one the export quotes in a name or a cell.
+ */
+export function exportNote(s: ExportStatus, flagged: ExportLine[], unreadable: { line: number; reason: string }[]): Note {
+  if (!s.flagged && !s.unreadable) return [[`${HEAD}bank export checked: every payment (${s.payments}) went to an account the gate cleared.`]];
+  const note: Note = [];
+  const list = <T>(items: T[], show: (x: T) => string, max: number) => {
+    for (const x of items.slice(0, max)) note.push([show(x)]);
+    if (items.length > max) note.push([`And ${items.length - max} more: paste this export in the app's page (tab Payment files) to see every line.`]);
+  };
+  if (s.flagged) {
+    note.push([`${HEAD}bank export checked. ${s.flagged} of ${count(s.payments, 'payment')} flagged: the gate does not clear ${s.flagged === 1 ? 'it' : 'them'} (its answer is not PAY).`]);
+    list(flagged, flaggedLine, LISTED);
+  }
+  if (s.unreadable) {
+    const lines = `${count(s.unreadable, 'line')} could not be read, so ${s.unreadable === 1 ? 'it was' : 'they were'} not checked:`;
+    const read = s.payments === 1 ? 'the payment it could read went to an account' : `the ${s.payments} payments it could read went to accounts`;
+    note.push([s.flagged ? lines
+      : s.payments ? `${HEAD}bank export checked: ${read} the gate cleared, but ${lines}`
+      : `${HEAD}this bank export could not be read, so no payment in it was checked:`]);
+    list(unreadable, (r) => `• Line ${r.line}: ${quoted(r.reason, 240)}`, 20);
+    if (!s.payments) note.push(['The description must hold only the export, as the bank gives it: CSV with an IBAN and an amount column, or SEPA pain.001 XML.']);
+  }
+  if (s.flagged) note.push(['These payments have already left the bank: the gate cannot stop or undo them. Check each one now: call the supplier on the number on file, and ask the bank whether it can recall the payment.']);
+  return note.map((p) => p.map((x) => (typeof x === 'string' ? maskAccountsIn(x) : x)));
 }
 
 /** A change the gate did not apply (another change is open, or the supplier is unknown). */

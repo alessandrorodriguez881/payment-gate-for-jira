@@ -87,3 +87,54 @@ export function maskIban(raw: string): string {
   const iban = normalizeIban(raw);
   return iban.length <= 4 ? iban : `${iban.slice(0, 2)}•• •••• ${iban.slice(-4)}`;
 }
+
+/**
+ * Text the app did not write but quotes in a Jira comment, such as a name or a cell from a bank's export
+ * (11-dec), with every account in it masked as maskIban does. Invisible characters, which could split an
+ * account, are dropped first, and full-width characters read as plain ones. Errs on the side of masking:
+ * a reference that only looks like an account is masked too.
+ */
+export function maskAccountsIn(text: string): string {
+  const s = text.normalize('NFKC').replace(/\p{Cf}/gu, '').replace(/\p{Cc}/gu, ' ');
+  let out = '';
+  let done = 0;
+  for (let i = 0; i < s.length; i++) {
+    const end = accountEnd(s, i);
+    if (end === undefined) continue;
+    out += s.slice(done, i) + maskIban(s.slice(i, end));
+    done = end;
+    i = end - 1;
+  }
+  return out + s.slice(done);
+}
+
+/**
+ * Where the account that starts at s[i] ends, if one does there. Either an IBAN: two letters and two
+ * digits together, then letters and digits with spaces, dashes or dots between them, at least 12
+ * characters and 8 digits (every IBAN has more), ending at that country's length when the table knows
+ * it, so the next word or account is not swallowed. Or at least 10 digits with spaces or dashes between
+ * them, as an IBAN written with its country apart. Words, amounts ("125,000.00") and dates are neither.
+ */
+function accountEnd(s: string, i: number): number | undefined {
+  const iban = /^[A-Za-z]{2}\d{2}/.test(s.slice(i, i + 4));
+  if (!iban && !/\d/.test(s[i])) return undefined;
+  const take = iban ? /[A-Za-z0-9]/ : /\d/;
+  const sep = iban ? /[\s.-]/ : /[\s-]/;
+  const max = iban ? IBAN_LENGTH[s.slice(i, i + 2).toUpperCase()] ?? 34 : Infinity;
+  let n = 0;
+  let digits = 0;
+  let end = i;
+  for (let j = i; j < s.length && n < max;) {
+    if (take.test(s[j])) {
+      n++;
+      if (/\d/.test(s[j])) digits++;
+      end = ++j;
+      continue;
+    }
+    let k = j;
+    while (k < s.length && sep.test(s[k])) k++;
+    if (k === j || k >= s.length || !take.test(s[k])) break;
+    j = k;
+  }
+  return (iban ? n >= 12 && digits >= 8 : digits >= 10) ? end : undefined;
+}
