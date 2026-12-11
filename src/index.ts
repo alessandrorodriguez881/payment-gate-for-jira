@@ -5,6 +5,8 @@ import api, { route } from '@forge/api';
 import { KvsStore } from './forge/kvs-store';
 import { ForgeJira } from './forge/jira';
 import { ForgeConfluence } from './forge/confluence';
+import { ForgeTeamworkGraph } from './forge/teamwork-graph';
+import { supplierContext } from './forge/supplier-context';
 import { publishPolicyPage } from './forge/policy-page';
 import { canPayInput, canPayTool, explainHold, importSuppliers, listHeld } from './forge/handlers';
 import { agentAccount } from './forge/caller';
@@ -17,9 +19,13 @@ import type { Step } from './forge/handlers';
 const store = new KvsStore();
 const jira = new ForgeJira();
 const confluence = new ForgeConfluence();
+const graph = new ForgeTeamworkGraph();
 const now = () => new Date().toISOString();
 const accountOf = (context: any, payload?: any): string =>
   context?.principal?.accountId ?? context?.accountId ?? payload?.context?.accountId ?? 'unknown-agent';
+/** The site's cloud id: in the resolver's context, or in its installContext (ari:cloud:jira::site/<cloudId>). */
+const cloudIdOf = (context: any): string | undefined =>
+  (typeof context?.cloudId === 'string' && context.cloudId) || /site\/([0-9a-f-]+)$/i.exec(String(context?.installContext ?? ''))?.[1] || undefined;
 
 /** trigger avi:jira:created:issue */
 export async function onIssueCreated(event: any) {
@@ -58,6 +64,10 @@ const resolver = new Resolver();
 const fileText = (payload: any) => decodeUpload(String(payload?.text ?? ''));
 resolver.define('getView', async ({ payload, context }: any) =>
   issueView(store, jira, context?.extension?.issue?.key, accountOf(context), payload?.actingAs));
+// What the team already knows about the supplier (11-dec): read-only, time-boxed, asked after getView, so
+// the gate's own view never waits for Jira's search or Teamwork Graph.
+resolver.define('getContext', async ({ payload, context }: any) =>
+  supplierContext(store, jira, graph, context?.extension?.issue?.key, accountOf(context), { cloudId: cloudIdOf(context), ask: payload?.ask === true }));
 resolver.define('recordStep', async ({ payload, context }: any) =>
   recordStepFor(store, jira, context?.extension?.issue?.key, payload?.step as Step, accountOf(context), now(), payload?.actingAs));
 resolver.define('whoAmI', async ({ context }: any) => ({ admin: await adminStatus(jira, accountOf(context)) }));

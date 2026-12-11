@@ -1,6 +1,6 @@
 # Payment Gate: privacy policy
 
-Last updated: 10 December 2026
+Last updated: 11 December 2026
 
 Payment Gate is a Forge app for Jira, published by Alessandro Lair ("we"). It puts a supplier's payments on hold while a change of bank details is verified, and it blocks a payment run in Jira when one of its lines is not payable.
 
@@ -16,6 +16,7 @@ On your Atlassian site, the app:
 
 - **reads and writes Jira issues.** It creates issues when someone reports a bank-detail change in the app, turns a checked payment file into a payment run, or presses "Set up demo". On the issues it tracks, it adds comments (why the supplier is on hold, each verification step with the person who recorded it, and the result) and, when a change is verified or rejected, moves an issue it created to a done status if the workflow allows it. In Jira Service Management these comments are internal: the customer who wrote the ticket does not see them. The data it keeps on an issue (issue properties) and its comments carry masked bank accounts only: when a full account number arrives in an issue property, the app moves it to its storage and leaves the masked one.
 - **reads the summary and description of each new Jira issue, and of an issue when someone opens its Payment gate panel**, only to look for a bank account that differs from the one on file for one of your suppliers. If it finds one, it adds a comment to that issue, with the account masked, and a marker that shows the app's panel there. It keeps nothing else from that text.
+- **when a bank-detail change is open, looks up what your team already knows about that supplier, as the person viewing the issue:** a Jira search for issues whose text names the supplier, with their assignees and reporters, and, through Atlassian's Teamwork Graph, who commented on those issues and that person's Confluence pages about the supplier with who contributed to them. It sends only the supplier's name to the Jira search and only Atlassian IDs of issues, pages and people to Teamwork Graph, never a bank account. It shows the result only to that person, who sees only what they are allowed to see, and keeps nothing from it.
 - **keeps in its app storage** (Forge storage, hosted by Atlassian):
   - for each supplier: the name, the email domains and phone number on file, the verified bank account and any pending change;
   - the verification steps recorded on a change, with the Atlassian account ID of the person who recorded each step and the time;

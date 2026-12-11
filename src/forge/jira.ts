@@ -6,6 +6,11 @@ import { adfText, commentBody, pickDoneTransition, type Transition } from './adf
 
 export interface ProjectRef { id: string; key: string; name: string; issueTypeId: string }
 
+/** A Jira account as a search returns it: accountType "atlassian" is a person; "app" and "customer" are not. */
+export interface JiraAccount { accountId: string; accountType?: string; active?: boolean }
+/** One issue of a Jira search, with what the supplier context needs (11-dec). id is the numeric one. */
+export interface IssueHit { id: string; key: string; summary: string; updated?: string; assignee?: JiraAccount; reporter?: JiraAccount }
+
 export interface JiraPort {
   /** The project the demo writes into: key PAY if it exists, else the first software/business project. */
   findProject(): Promise<ProjectRef | undefined>;
@@ -28,7 +33,16 @@ export interface JiraPort {
   isClosed?(issueKey: string): Promise<boolean>;
   /** The summary and description as plain text (an ordinary ticket the panel can turn into a request). */
   getIssueText?(issueKey: string): Promise<string | undefined>;
+  /**
+   * The issues a JQL search finds, as the person looking (asUser), so they get only the issues they may
+   * see in Jira. Read-only: the supplier context in the issue panel (11-dec, supplier-context.ts).
+   */
+  searchIssues?(jql: string, max: number): Promise<IssueHit[]>;
 }
+
+type RawAccount = { accountId?: string; accountType?: string; active?: boolean } | null | undefined;
+const account = (a: RawAccount): JiraAccount | undefined =>
+  a?.accountId ? { accountId: a.accountId, accountType: a.accountType, active: a.active } : undefined;
 
 const doc = (paragraphs: string[]) => ({
   type: 'doc', version: 1,
@@ -136,5 +150,17 @@ export class ForgeJira implements JiraPort {
     const body = (await res.json()) as { fields?: { summary?: string; description?: unknown } };
     const description = typeof body.fields?.description === 'string' ? body.fields.description : adfText(body.fields?.description);
     return `${body.fields?.summary ?? ''}\n${description}`.trim();
+  }
+
+  // As the person (asUser): the panel must not show issues they cannot open. The first time, Forge may
+  // ask them to "Allow access"; the supplier context handles that (supplier-context.ts).
+  async searchIssues(jql: string, max: number) {
+    const res = await api.asUser().requestJira(route`/rest/api/3/search/jql?jql=${jql}&fields=summary,updated,assignee,reporter&maxResults=${max}`, { headers: { Accept: 'application/json' } });
+    if (!res.ok) throw new Error(`Jira search failed (${res.status})`);
+    const body = (await res.json()) as { issues?: { id?: string | number; key?: string; fields?: { summary?: string; updated?: string; assignee?: RawAccount; reporter?: RawAccount } }[] };
+    return (body.issues ?? []).flatMap((i): IssueHit[] => (i.id !== undefined && i.key ? [{
+      id: String(i.id), key: i.key, summary: i.fields?.summary ?? '', updated: i.fields?.updated,
+      assignee: account(i.fields?.assignee), reporter: account(i.fields?.reporter),
+    }] : []));
   }
 }

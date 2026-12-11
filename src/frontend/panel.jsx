@@ -22,7 +22,31 @@ const Rule = ({ rule, url }) => {
 // A real account by its name and avatar (UI Kit User, inline inside Text); a demo persona by its role.
 const Who = ({ who, raw }) => (who?.accountId ? <User accountId={who.accountId} /> : <Strong>{who?.name ?? raw}</Strong>);
 
-function ChangeView({ view, onStep, busy, actingAs, setActingAs }) {
+// What the team already knows about the supplier (11-dec): people and related work from a Jira search and
+// Teamwork Graph, read as the person looking. Read-only suggestions: the steps above stay the gate's.
+function TeamContext({ ctx, onAsk }) {
+  if (ctx === undefined) return <Spinner size="small" label="Looking for what the team knows about this supplier" />;
+  if (ctx.kind === 'failed') return <Text size="small" color="color.text.subtlest">Teamwork Graph had nothing on this supplier yet.</Text>;
+  if (ctx.kind !== 'context') return null;
+  return (
+    <Stack space="space.050">
+      <Heading size="small">{`What the team knows about ${ctx.short}`}</Heading>
+      <Text size="small" color="color.text.subtlest">From Jira and Teamwork Graph, only what you can see. Suggestions only: the steps above follow the gate's rules.</Text>
+      {ctx.people.length > 0 && <Text><Strong>{`People who work with ${ctx.short}`}</Strong>{ctx.hint ? ` · ${ctx.hint}` : ''}</Text>}
+      {ctx.people.map((p, i) => (
+        <Text key={`p-${i}`}>{p.you ? <Strong>You</Strong> : <Who who={p.who} />} · {p.reason}{p.note ? ` · ${p.note}` : ''}</Text>
+      ))}
+      {ctx.related.length > 0 && <Text><Strong>Related work, newest first</Strong></Text>}
+      {ctx.related.map((r, i) => (
+        <Text key={`r-${i}`}><Link href={r.url} openNewTab>{r.title}</Link>{r.kind === 'page' ? ' · Confluence page' : ''}{r.updated ? ` · updated ${String(r.updated).slice(0, 10)}` : ''}</Text>
+      ))}
+      {ctx.note && <Text size="small" color="color.text.subtlest">{ctx.note}</Text>}
+      {ctx.needsConsent && <Box><Button appearance="subtle" onClick={onAsk}>Allow access</Button></Box>}
+    </Stack>
+  );
+}
+
+function ChangeView({ view, onStep, busy, actingAs, setActingAs, context, onAsk }) {
   const m = view.model;
   const options = [{ label: 'You (your real account)', value: '' }, ...view.personas.map((p) => ({ label: p.label, value: p.id }))];
   return (
@@ -81,6 +105,8 @@ function ChangeView({ view, onStep, busy, actingAs, setActingAs }) {
           ))}
         </Stack>
       )}
+
+      {m.steps.length > 0 && <TeamContext ctx={context} onAsk={onAsk} />}
 
       {m.history.length > 0 && (
         <Stack space="space.050">
@@ -188,6 +214,18 @@ const App = () => {
     invoke('getView', { actingAs }).then(setView).catch((e) => setMessage(String(e)));
   }, [actingAs]);
 
+  // The supplier's context, once the gate's view is on screen: it never delays or changes that view.
+  const [context, setContext] = useState(undefined);
+  const isChange = view?.kind === 'change';
+  // Read again after a step (the newest history line changes), so "did the call-back" shows at once.
+  const lastStep = isChange ? JSON.stringify(view.model.history[0] ?? null) : '';
+  useEffect(() => {
+    if (!isChange) return;
+    invoke('getContext', {}).then(setContext).catch(() => setContext({ kind: 'failed' }));
+  }, [isChange, lastStep]);
+  // "Allow access": the resolver passes Forge's consent request on, so Forge can ask the person once.
+  const askConsent = () => invoke('getContext', { ask: true }).then(setContext).catch(() => undefined);
+
   const onStep = async (step) => {
     setBusy(true);
     try {
@@ -205,7 +243,7 @@ const App = () => {
   return (
     <Stack space="space.200">
       {message && <SectionMessage appearance="warning"><Text>{message}</Text></SectionMessage>}
-      {view.kind === 'change' && <ChangeView view={view} onStep={onStep} busy={busy} actingAs={actingAs} setActingAs={setActingAs} />}
+      {view.kind === 'change' && <ChangeView view={view} onStep={onStep} busy={busy} actingAs={actingAs} setActingAs={setActingAs} context={context} onAsk={askConsent} />}
       {view.kind === 'run' && <RunView view={view} />}
       {view.kind === 'change' && <AskRovo prompt={`Can we pay supplier ${view.vendorId} now? If not, what is still missing?`} />}
       {view.kind === 'run' && <AskRovo prompt="Which suppliers are on hold right now, and what is still missing for each?" />}

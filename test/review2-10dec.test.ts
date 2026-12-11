@@ -4,7 +4,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { MemoryStore } from '../src/forge/store.ts';
-import { ForgeJira, type JiraPort, type ProjectRef } from '../src/forge/jira.ts';
+import type { JiraPort, ProjectRef } from '../src/forge/jira.ts';
 import type { Note } from '../src/forge/issue-notes.ts';
 import { STATUS_PROP } from '../src/forge/issue-notes.ts';
 import { pickDoneTransition } from '../src/forge/adf.ts';
@@ -120,7 +120,10 @@ test('a payment line with no supplier, to an account two suppliers share, lands 
   assert.equal(line.vendorId, 'V-NORD', 'the held supplier, so the line is held; before, Acme, and it paid');
 });
 
-test('the real Jira adapter posts the app\'s comments as internal and closes through "Resolve", never "Cancel request"', async () => {
+// The real adapter needs the Forge SDK (npm install); without it (GitHub Actions installs nothing) this test is skipped.
+const sdk = await import('@forge/api').then(() => true, () => false);
+test('the real Jira adapter posts the app\'s comments as internal and closes through "Resolve", never "Cancel request"', { skip: sdk ? false : 'needs npm install (@forge/api)' }, async () => {
+  const { ForgeJira } = await import('../src/forge/jira.ts');
   const calls: { path: string; method: string; body?: string }[] = [];
   const g = globalThis as unknown as { __forge_fetch__?: unknown };
   const before = g.__forge_fetch__;

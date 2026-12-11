@@ -71,7 +71,7 @@ export function ibansIn(text: string): string[] {
   return out;
 }
 
-const coreName = (name: string) => {
+export const coreName = (name: string) => {
   let n = name.trim();
   for (let k = 0; k < 3; k++) n = n.replace(LEGAL, '').trim();
   return n;

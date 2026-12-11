@@ -178,3 +178,9 @@ permissions:
     - read:space:confluence
     - read:page:confluence
     - write:page:confluence
+    # Teamwork Graph (11-dec), read-only, for the supplier context in the issue panel: the issues found,
+    # their comments and authors, and the Confluence pages about the supplier with their contributors.
+    - read:graph:user:atlassian
+    - read:graph:issue:jira
+    - read:graph:issue-comment:jira
+    - read:graph:page:confluence
