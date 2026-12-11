@@ -91,7 +91,10 @@ const quoted = (s: string, max: number) => { const m = maskAccountsIn(s); return
 const cite = (rule: string) => { const s = sectionOf(rule); return `(${s ? `${POLICY} §${s}` : rule})`; };
 
 function flaggedLine(l: ExportLine): string {
-  const payee = l.supplier ?? (l.nameInFile ? `no supplier (the export says ${quoted(l.nameInFile, 80)})` : 'no supplier');
+  // With a supplier, nameInFile is there only when the export names the payment as someone else (11-dec).
+  const payee = l.supplier
+    ? `${l.supplier}${l.nameInFile ? ` (the export says ${quoted(l.nameInFile, 80)})` : ''}`
+    : l.nameInFile ? `no supplier (the export says ${quoted(l.nameInFile, 80)})` : 'no supplier';
   const amount = `${money(l.amount)}${l.currency ? ` ${quoted(l.currency, 12)}` : ''}`;
   const held = l.onVerifiedAccount ? ' It went to the verified account on file, while the supplier was on hold.' : '';
   return `• ${l.line !== undefined ? `Line ${l.line}: ` : ''}${payee}, ${l.account}, ${amount}: ${l.decision}. ${l.reason} ${cite(l.rule)}${held}`;

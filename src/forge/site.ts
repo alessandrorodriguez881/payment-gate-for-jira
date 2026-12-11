@@ -288,7 +288,7 @@ async function checkBankExport(store: Store, jira: JiraPort, issueKey: string, c
     const v = r.vendorId ? vendors.get(r.vendorId) : undefined;
     const named = r.supplier.endsWith(NAME_IN_FILE) ? r.supplier.slice(0, -NAME_IN_FILE.length) : r.vendorId || undefined;
     return [{
-      line: r.line, supplier: v?.name, nameInFile: v ? undefined : named, account: r.account, amount: r.amount, currency: r.currency,
+      line: r.line, supplier: v?.name, nameInFile: v ? r.named : named, account: r.account, amount: r.amount, currency: r.currency,
       decision: r.decision, reason: r.reason, rule: r.rule,
       onVerifiedAccount: !!v && r.decision === 'HOLD' && normalizeIban(check.lines[i].iban) === normalizeIban(v.verifiedIban),
     }];

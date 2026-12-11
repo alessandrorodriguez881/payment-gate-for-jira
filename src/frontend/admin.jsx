@@ -130,7 +130,7 @@ const PaymentFile = ({ onApproved }) => {
     key: `r${i}`,
     cells: [
       { key: 'Line', content: String(r.line ?? i + 1) },
-      { key: 'Supplier', content: r.supplier },
+      { key: 'Supplier', content: r.named ? `${r.supplier} (the file says "${r.named}")` : r.supplier },
       { key: 'Amount', content: r.currency ? `${money(r.amount)} ${r.currency}` : money(r.amount) },
       { key: 'Account', content: r.account },
       { key: 'Gate', content: <Lozenge appearance={LOZENGE[r.decision] ?? 'default'}>{r.decision}</Lozenge> },

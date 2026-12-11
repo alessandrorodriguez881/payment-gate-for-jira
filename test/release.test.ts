@@ -113,6 +113,8 @@ test('verify: the fraudster account slipped into line 1 is named, with what the 
   assert.equal(v.changes!.length, 1);
   assert.match(v.changes![0], /^Line 1 \(Bluewave Cloud Ltd \(demo\)\): the account is not the approved one: LT•• •••• 0666 instead of IE/);
   assert.ok(v.lines!.some((l) => /HOLD/.test(l)));
+  // The gate goes by the account (Acme's unverified new one) and says the file's name too (11-dec).
+  assert.ok(v.lines!.some((l) => l.startsWith('Line 1 (Acme Supplies S.L. (demo), named "Bluewave Cloud Ltd" in the file): HOLD.')), v.lines!.join(' | '));
 });
 
 test('verify: a changed amount, a missing payment and a change outside the payments are each named', async () => {

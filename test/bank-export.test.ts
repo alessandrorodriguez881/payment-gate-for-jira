@@ -11,7 +11,7 @@ import type { JiraPort, ProjectRef } from '../src/forge/jira.ts';
 import type { Note } from '../src/forge/issue-notes.ts';
 import { EXPORT_PROP, STATUS_PROP, SUGGEST_PROP } from '../src/forge/issue-notes.ts';
 import { BANK_EXPORT, TRY_IT_TICKET, appIssue, bankExportIn, issueView, onIssueCreatedFor, sampleBankExport, samplePaymentFile, setupSite } from '../src/forge/site.ts';
-import { checkPaymentFile, NO_SUPPLIER } from '../src/forge/handlers.ts';
+import { checkPaymentFile, namedOtherwise, NO_SUPPLIER } from '../src/forge/handlers.ts';
 import { CHANGE_REQUESTS, VENDORS } from '../src/core/demo-data.ts';
 import { makeIban, maskAccountsIn, maskIban, normalizeIban } from '../src/core/iban.ts';
 import { ibansIn } from '../src/core/request-draft.ts';
@@ -376,4 +376,23 @@ test('the sample export for judges: after "Set up demo", 1 PAY and 2 flagged, on
   assert.match(c, /Line 4: no supplier \(the export says Orbis Facility Services\), FR•• •••• 8888, 22,000\.00 EUR: BLOCK\./);
   assert.doesNotMatch(c, /Bluewave/);
   assertMasked(c, accounts);
+});
+
+test('a line named as one supplier that pays another supplier\'s account says both names, here and on the Payment files page (11-dec)', async () => {
+  const { store, jira } = await demoSite();
+  // Loose on purpose: a bank's spelling of the same supplier is not "another name".
+  assert.equal(namedOtherwise('ACME SUPPLIES SL', 'Acme Supplies S.L. (demo)'), false);
+  assert.equal(namedOtherwise('LUMA PRINT SRL', 'Luma Print S.r.l. (demo)'), false);
+  assert.equal(namedOtherwise('Bluewave Cloud Ltd', 'Acme Supplies S.L. (demo)'), true);
+  assert.equal(namedOtherwise(undefined, 'Acme Supplies S.L. (demo)'), false);
+  const text = ['name;iban;amount;currency', `Bluewave Cloud Ltd;${ACME_FRAUD};48250.00;EUR`, `ACME SUPPLIES SL;${v('V-ACME').verifiedIban};1200.00;EUR`].join('\n');
+  const check = await checkPaymentFile(store, text, JUDGE);
+  assert.equal(check.rows[0].supplier, 'Acme Supplies S.L. (demo)');
+  assert.equal(check.rows[0].named, 'Bluewave Cloud Ltd');
+  assert.equal(check.rows[1].named, undefined, 'the same supplier, spelled by the bank');
+  const key = jira.ticket('Bank export 10-Dec-2026', text);
+  await onIssueCreatedFor(store, jira, key, JUDGE, NOW);
+  const [c] = comments(jira, key);
+  assert.match(c, /Line 2: Acme Supplies S\.L\. \(demo\) \(the export says Bluewave Cloud Ltd\), LT•• •••• 0666, 48,250\.00 EUR: HOLD\./);
+  assert.doesNotMatch(c, /the export says ACME/);
 });

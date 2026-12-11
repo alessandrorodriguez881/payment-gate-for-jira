@@ -10,6 +10,7 @@ import { CHANGE_REQUESTS, PAYMENTS, VENDORS } from '../core/demo-data';
 import { planImport } from '../core/supplier-import';
 import { cleanPaymentFile, matchSuppliers, parseAmount, parsePaymentFile } from '../core/payment-file';
 import { policyLink } from '../core/policy-text';
+import { coreName } from '../core/request-draft';
 import { MandateBusy, type PendingChange, type Store, type VendorRecord } from './store';
 
 export const toState = (r: VendorRecord): VendorState => ({
@@ -249,10 +250,27 @@ export async function validateRun(store: Store, lines: RunLine[], releasedBy: st
 export const NO_SUPPLIER = 'No supplier on file has this account: a new supplier, or an account someone slipped into the file.';
 
 /** One line of a payment run or payment file, as the page and the issue panel show it. */
-export type GateRow = { line?: number; vendorId: string; supplier: string; amount: number; currency?: string; account: string; decision: PayDecision['decision']; reason: string; rule: string; ruleUrl?: string };
+export type GateRow = {
+  line?: number; vendorId: string; supplier: string; amount: number; currency?: string; account: string; decision: PayDecision['decision']; reason: string; rule: string; ruleUrl?: string;
+  /** The name the file gives the line, when it is another supplier's: the account says who it pays, the name does not (11-dec). */
+  named?: string;
+};
 
 /** After the name a file gives a line that matches no supplier: "Acme Supplies S.L. (name in the file)". */
 export const NAME_IN_FILE = ' (name in the file)';
+
+const folded = (s: string) => coreName(s).normalize('NFKD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
+/**
+ * Whether a file names a line as someone other than the supplier its account belongs to. Loose on
+ * purpose (legal form, case, accents and "(demo)" aside, and the same first word is enough), so a
+ * bank's "ACME SUPPLIES SL" is still Acme: it only adds the file's name to what the gate says.
+ */
+export function namedOtherwise(nameInFile: string | undefined, supplier: string): boolean {
+  const a = folded(nameInFile ?? '');
+  const b = folded(supplier);
+  if (!a || !b) return false;
+  return a !== b && !a.startsWith(`${b} `) && !b.startsWith(`${a} `) && a.split(' ')[0] !== b.split(' ')[0];
+}
 
 /** Adds the link to each row's rule on the Confluence policy page, when there is one. */
 export async function withRuleLinks<T extends { rule: string }>(store: Store, rows: T[]): Promise<(T & { ruleUrl?: string })[]> {
@@ -266,11 +284,13 @@ export function gateRow(state: VendorState | undefined, l: RunLine & { line?: nu
   const d = canPay(state, typed, l.amount, caller);
   // A look-alike account matches no supplier: saying so is clearer than "no supplier has this account".
   const odd = l.vendorId ? undefined : oddAccountReason(typed);
+  const named = state && l.name && namedOtherwise(l.name, state.vendor.name) ? l.name.trim().slice(0, 120) : undefined;
   return {
     line: l.line, vendorId: l.vendorId,
     supplier: state?.vendor.name ?? (l.name ? `${l.name}${NAME_IN_FILE}` : l.vendorId || 'Unknown'),
     amount: l.amount, currency: l.currency, account: d.account, decision: d.decision,
     reason: l.vendorId ? d.reasons[0] : odd ?? NO_SUPPLIER, rule: odd ? `${DEFAULT_POLICY.id} §1.2` : d.rule,
+    ...(named ? { named } : {}),
   };
 }
 

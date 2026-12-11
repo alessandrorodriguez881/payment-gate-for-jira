@@ -21,7 +21,7 @@ export const SECOND_APPROVERS = PERSONAS.filter((p) => p.id === 'demo-treasury' 
 const FRAUD = CHANGE_REQUESTS.find((c) => c.req.id === 'CR-1')!.req.newIban;
 // Forge keeps at most 240 KiB per stored value: the file, its payments and the signature must fit.
 const MAX_TEXT = 120_000;
-const rowNote = (r: GateRow) => `Line ${r.line ?? '?'} (${r.supplier}): ${r.decision}. ${r.reason}`;
+const rowNote = (r: GateRow) => `Line ${r.line ?? '?'} (${r.supplier}${r.named ? `, named "${r.named}" in the file` : ''}): ${r.decision}. ${r.reason}`;
 
 /** The site's key, made the first time a file is signed, under the gate's lock: two first signatures cannot make two keys. */
 export async function signingKey(store: Store): Promise<SigningKey> {
