@@ -125,14 +125,18 @@ const PaymentFile = ({ onApproved }) => {
     catch (e) { setApproval({ ok: false, message: String(e) }); } finally { setBusy(false); }
   };
 
-  const head = { cells: ['Line', 'Supplier', 'Amount', 'Account', 'Gate', 'Why'].map((c) => ({ key: c, content: c })) };
+  // Column widths in % of the table, and no line break inside an amount or a masked account: at a
+  // laptop's 1,360 px they wrapped ("12,900.00 / EUR", "IE•• •••• / 0003"), 11-dec.
+  const WIDTH = { Line: 5, Supplier: 21, Amount: 13, Account: 13, Gate: 8, Why: 40 };
+  const nb = (s) => String(s).replace(/ /g, ' ');
+  const head = { cells: ['Line', 'Supplier', 'Amount', 'Account', 'Gate', 'Why'].map((c) => ({ key: c, content: c, width: WIDTH[c] })) };
   const rows = (check?.rows ?? []).map((r, i) => ({
     key: `r${i}`,
     cells: [
       { key: 'Line', content: String(r.line ?? i + 1) },
       { key: 'Supplier', content: r.named ? `${r.supplier} (the file says "${r.named}")` : r.supplier },
-      { key: 'Amount', content: r.currency ? `${money(r.amount)} ${r.currency}` : money(r.amount) },
-      { key: 'Account', content: r.account },
+      { key: 'Amount', content: nb(r.currency ? `${money(r.amount)} ${r.currency}` : money(r.amount)) },
+      { key: 'Account', content: nb(r.account) },
       { key: 'Gate', content: <Lozenge appearance={LOZENGE[r.decision] ?? 'default'}>{r.decision}</Lozenge> },
       { key: 'Why', content: <Text>{r.reason}{r.ruleUrl ? <> <Link href={r.ruleUrl} openNewTab>(policy {String(r.rule).replace(/^.*(§\d+\.\d+)$/, '$1')})</Link></> : ''}</Text> },
     ],
