@@ -227,26 +227,39 @@ async function markStep(jira: JiraPort, issueKey: string, r: StepResult, by: str
 }
 
 /**
- * Which new ordinary issues are a bank's export of the payments sent (11-dec): the summary names one, in
- * any case, as "bank export", "payments sent" or "extracto" (what Spanish banks call it); whole words,
- * with a space, dash or underscore between them, so "Extractor fan" is not one. The description is the
- * export as the bank gives it: CSV, or SEPA pain.001 XML.
+ * The words that name a bank's export of the payments sent (11-dec), in any case: "bank export",
+ * "payments sent" or "extracto" (what Spanish banks call it); whole words, with a space, dash or
+ * underscore between them, so "Extractor fan" is not one. The description is the export as the bank
+ * gives it: CSV, or SEPA pain.001 XML.
  */
 export const BANK_EXPORT = /\b(?:bank[ _-]exports?|payments[ _-]sent|extractos?)\b/i;
+/** The same words opening the summary, after the "Fwd:", "Fw:" or "RV:" of a forwarded email, if any. */
+export const BANK_EXPORT_FIRST = new RegExp(`^\\s*(?:(?:fwd?|rv)\\s*:\\s*)*${BANK_EXPORT.source}`, 'i');
+/** What the issue panel shows on a bank export the trigger checked, instead of the bank-detail-change form. */
+export const BANK_EXPORT_NOTE = "This issue is a bank export: the gate's check is in its comment.";
 
-/** The export in an issue's text (its summary line, then its description), if the summary names one. */
-export function bankExportIn(text: string): string | undefined {
+/**
+ * The export in an issue's text (its summary line, then its description), if the summary names one.
+ * `first`: the summary opens with the words, so the issue is an export whatever its description holds.
+ * A summary that only mentions them ("Why were no payments sent?") makes an export only when at least
+ * one payment line of the description can be read (onIssueCreatedFor); otherwise the ticket is ordinary.
+ */
+export function bankExportIn(text: string): { description: string; first: boolean } | undefined {
   const nl = text.indexOf('\n');
-  if (!BANK_EXPORT.test(nl < 0 ? text : text.slice(0, nl))) return undefined;
-  return nl < 0 ? '' : text.slice(nl + 1);
+  const summary = nl < 0 ? text : text.slice(0, nl);
+  if (!BANK_EXPORT.test(summary)) return undefined;
+  return { description: nl < 0 ? '' : text.slice(nl + 1), first: BANK_EXPORT_FIRST.test(summary) };
 }
+
+/** What "Check a payment file" gives for a file (handlers.ts). */
+type FileCheck = Awaited<ReturnType<typeof checkPaymentFile>>;
 
 /**
  * The bank's export of the payments already sent, checked when it reaches Jira (11-dec; jury: "the app
  * only advises; the ERP and the bank pay without asking it"). The gate is not connected to the ERP or the
  * bank, so a payment made without asking it is not stopped: this is the check after the fact. Each
  * morning an email rule or a clerk forwards the bank's export of yesterday's payments as an ordinary
- * issue (BANK_EXPORT), and the trigger runs exactly what "Check a payment file" runs on the page
+ * issue (bankExportIn), and the trigger runs exactly what "Check a payment file" runs on the page
  * (checkPaymentFile): the same reading, the same matching by account, the same answers. No new rule.
  *
  * A FLAGGED line is a payment line of the export that the gate does not answer PAY for: HOLD or BLOCK
@@ -264,11 +277,10 @@ export function bankExportIn(text: string): string | undefined {
  * The trail stays on this issue and undoes nothing: one comment (masked accounts only) and EXPORT_PROP,
  * searchable (JQL: paymentGateExport = FLAGGED), which also means "checked": once only.
  */
-async function checkBankExport(store: Store, jira: JiraPort, issueKey: string, exported: string, by: string) {
+async function checkBankExport(store: Store, jira: JiraPort, issueKey: string, check: FileCheck) {
   if ((await safely(issueKey, 'export read', () => jira.getProperty(issueKey, EXPORT_PROP))) !== undefined) {
     return { ok: false as const, message: 'This bank export was already checked.' };
   }
-  const check = await checkPaymentFile(store, exported, by);
   const vendors = new Map<string, Vendor>((await store.listVendors()).map((r) => [r.vendor.id, r.vendor]));
   // checkPaymentFile gives its rows and its lines (full accounts) in the same order.
   const flagged = check.rows.flatMap((r, i): ExportLine[] => {
@@ -319,9 +331,12 @@ export async function onIssueCreatedFor(store: Store, jira: JiraPort, issueKey: 
       return { ok: false as const, message: 'The panel already offers to log this ticket.' };
     }
     // The bank's export of the payments sent (11-dec): checked after the fact, never offered as a request.
+    // An export when the summary opens with its words, or names them and a payment line can be read;
+    // otherwise ("Why were no payments sent?") it is an ordinary ticket, exactly as before.
     const text = jira.getIssueText ? await safely(issueKey, 'text read', () => jira.getIssueText!(issueKey)) : undefined;
-    const exported = text === undefined ? undefined : bankExportIn(text);
-    if (exported !== undefined) return checkBankExport(store, jira, issueKey, exported, creator);
+    const named = text === undefined ? undefined : bankExportIn(text);
+    const check = named ? await checkPaymentFile(store, named.description, creator) : undefined;
+    if (named && check && (named.first || check.rows.length > 0)) return checkBankExport(store, jira, issueKey, check);
     const draft = await ticketDraft(store, jira, issueKey, { text });
     const rec = draft?.vendorId ? await store.getVendor(draft.vendorId) : undefined;
     const accounts = draft?.newIban ? [draft.newIban] : draft?.otherIbans ?? [];
@@ -432,7 +447,7 @@ async function setupIn(store: Store, jira: JiraPort, project: NonNullable<Awaite
 export type RunRow = GateRow;
 
 export type IssueView =
-  | { kind: 'none'; note?: string; draft?: RequestDraft; suppliers?: { id: string; name: string; openChange?: string }[] }
+  | { kind: 'none'; note?: string; bankExport?: string; draft?: RequestDraft; suppliers?: { id: string; name: string; openChange?: string }[] }
   | { kind: 'change'; vendorId: string; demo: boolean; personas: { id: string; label: string }[]; actingAs?: string; model: PanelModel; policyUrl?: string }
   | { kind: 'run'; ok: boolean; rows: RunRow[]; policyUrl?: string; note?: string };
 
@@ -474,6 +489,10 @@ export async function issueView(store: Store, jira: JiraPort, issueKey: string, 
     return { kind: 'run', ok: !note && rows.every((r) => r.decision === 'PAY'), rows: await withRuleLinks(store, rows), policyUrl: (await store.getPolicyPage())?.url, note };
   }
   if (it.kind === 'copy') return { kind: 'none', note: copyNote(it.of) };
+  // A bank export the trigger checked (11-dec): its result is the comment, and no bank-detail-change form.
+  if ((await safely(issueKey, 'export read', () => jira.getProperty(issueKey, EXPORT_PROP))) !== undefined) {
+    return { kind: 'none', bankExport: BANK_EXPORT_NOTE };
+  }
   const draft = await ticketDraft(store, jira, issueKey);
   return draft ? { kind: 'none', draft, suppliers: await supplierChoices(store) } : { kind: 'none' };
 }

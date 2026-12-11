@@ -248,7 +248,8 @@ const App = () => {
       {view.kind === 'change' && <AskRovo prompt={`Can we pay supplier ${view.vendorId} now? If not, what is still missing?`} />}
       {view.kind === 'run' && <AskRovo prompt="Which suppliers are on hold right now, and what is still missing for each?" />}
       {view.kind === 'none' && view.draft && <DraftView view={view} onLogged={(v) => { setMessage(undefined); setView(v); }} />}
-      {view.kind === 'none' && !view.draft && (view.note
+      {view.kind === 'none' && view.bankExport && <SectionMessage appearance="information" title="Bank export"><Text>{view.bankExport}</Text></SectionMessage>}
+      {view.kind === 'none' && !view.draft && !view.bankExport && (view.note
         ? <SectionMessage appearance="warning" title="Not checked on this issue"><Text>{view.note}</Text></SectionMessage>
         : <Text>This issue is not a bank-detail change or a payment run, so the payment gate has nothing to check here. If a supplier asks in this ticket to be paid to a new account, put the new IBAN in the description and open this panel again: it fills in the request for you.</Text>)}
     </Stack>

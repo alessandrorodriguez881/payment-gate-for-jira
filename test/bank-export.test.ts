@@ -10,7 +10,7 @@ import { MemoryStore } from '../src/forge/store.ts';
 import type { JiraPort, ProjectRef } from '../src/forge/jira.ts';
 import type { Note } from '../src/forge/issue-notes.ts';
 import { EXPORT_PROP, STATUS_PROP, SUGGEST_PROP } from '../src/forge/issue-notes.ts';
-import { BANK_EXPORT, TRY_IT_TICKET, appIssue, bankExportIn, onIssueCreatedFor, sampleBankExport, samplePaymentFile, setupSite } from '../src/forge/site.ts';
+import { BANK_EXPORT, TRY_IT_TICKET, appIssue, bankExportIn, issueView, onIssueCreatedFor, sampleBankExport, samplePaymentFile, setupSite } from '../src/forge/site.ts';
 import { checkPaymentFile, NO_SUPPLIER } from '../src/forge/handlers.ts';
 import { CHANGE_REQUESTS, VENDORS } from '../src/core/demo-data.ts';
 import { makeIban, maskAccountsIn, maskIban, normalizeIban } from '../src/core/iban.ts';
@@ -177,7 +177,7 @@ test("an ordinary ticket, a bank-detail change sent by email and the app's own i
     assert.ok(!BANK_EXPORT.test(s), s);
   }
   assert.equal(bankExportIn('Laptop for the new hire\nThe bank export is attached.'), undefined, 'the description does not count');
-  assert.equal(bankExportIn('Bank export 10-Dec-2026'), '', 'an export issue with no description: an empty export');
+  assert.deepEqual(bankExportIn('Bank export 10-Dec-2026'), { description: '', first: true }, 'an export issue with no description: an empty export');
 
   const { store, jira } = await demoSite();
   const laptop = jira.ticket('Laptop for the new hire', 'A 14-inch laptop, please.');
@@ -196,6 +196,66 @@ test("an ordinary ticket, a bank-detail change sent by email and the app's own i
     await onIssueCreatedFor(store, jira, k, JUDGE, LATER);
     assert.equal(jira.issues.get(k)!.props[EXPORT_PROP], undefined, k);
     assert.equal(jira.issues.get(k)!.comments.length, n, k);
+  }
+});
+
+test('a summary that opens with the words (after Fwd:, Fw: or RV:) makes an export; one that only mentions them needs a payment line the check can read', async () => {
+  for (const s of ['Bank export 10-Dec-2026', 'payments sent 10/12', 'EXTRACTO de pagos', 'Fwd: Bank export 10-Dec-2026', 'FW: Payments sent', 'RV: Extracto de pagos', 'Fwd: Fwd:bank-export']) {
+    assert.equal(bankExportIn(`${s}\nx`)?.first, true, s);
+  }
+  for (const s of ['Why were no payments sent?', "Yesterday's bank export", 'Re: Bank export 10-Dec-2026', '[EXTERNAL] Extracto de pagos']) {
+    assert.equal(bankExportIn(`${s}\nx`)?.first, false, s);
+  }
+
+  const { store, jira } = await demoSite();
+  const nothing = (k: string) => assert.deepEqual([jira.issues.get(k)!.props, jira.issues.get(k)!.comments], [{}, []], k);
+  // Only mentioned, and nothing the check can read: an ordinary ticket, exactly as before.
+  const why = jira.ticket('Why were no payments sent?', 'The supplier says it has not been paid since Monday. Can someone check?');
+  assert.equal(message(await onIssueCreatedFor(store, jira, why, JUDGE, NOW)), 'Not a bank-detail change request.');
+  nothing(why);
+  const noAmounts = jira.ticket('Re: Bank export 10-Dec-2026', ['Date;Beneficiary;Account number;Total paid', '2026-12-10;Bluewave Cloud Ltd;12345678;12900.00'].join('\n'));
+  assert.equal(message(await onIssueCreatedFor(store, jira, noAmounts, JUDGE, NOW)), 'Not a bank-detail change request.');
+  nothing(noAmounts);
+  // One with a new account for a supplier gets the same suggestion as before, and no export check.
+  const email = jira.ticket('Why were no payments sent?', TRY_IT_TICKET.description.join('\n'));
+  await onIssueCreatedFor(store, jira, email, JUDGE, NOW);
+  assert.deepEqual(jira.issues.get(email)!.props, { [SUGGEST_PROP]: { supplier: 'Luma Print S.r.l. (demo)' } });
+  assert.equal(comments(jira, email).length, 1);
+  assert.match(comments(jira, email)[0], /this ticket gives an account for Luma Print S\.r\.l\. \(demo\) that is not the one on file/);
+
+  // Only mentioned, over payment lines the check reads: an export.
+  const told = jira.ticket("Yesterday's bank export, as the bank sent it", sampleBankExport());
+  assert.match(message(await onIssueCreatedFor(store, jira, told, JUDGE, NOW)), /2 of 3 payments flagged/);
+  assert.deepEqual(jira.issues.get(told)!.props[EXPORT_PROP], { state: 'FLAGGED', payments: 3, flagged: 2, unreadable: 0 });
+  // Opening with the words, after a forward's prefix: an export whatever it holds, so an unreadable one says so.
+  const empty = jira.ticket('Fwd: Bank export 10-Dec-2026', '');
+  await onIssueCreatedFor(store, jira, empty, JUDGE, NOW);
+  assert.match(comments(jira, empty)[0], /^Payment Gate: this bank export could not be read/);
+  assert.equal((jira.issues.get(empty)!.props[EXPORT_PROP] as { state: string }).state, 'UNREADABLE');
+  const rv = jira.ticket('RV: Extracto de pagos 10/12/2026', EXTRACTO);
+  assert.match(message(await onIssueCreatedFor(store, jira, rv, JUDGE, NOW)), /3 of 4 payments flagged/);
+});
+
+test('an export never also gets the bank-detail-change suggestion, and its panel shows a note instead of the form', async () => {
+  const { store, jira } = await demoSite();
+  // One payment to Acme's new account, tab-separated (so the draft reads its IBAN too): on an ordinary
+  // ticket, the gate offers to log it as a bank-detail change.
+  const oneLine = ['name\tiban\tamount\tcurrency', `Acme Supplies S.L.\t${ACME_FRAUD}\t48250.00\tEUR`].join('\n');
+  const asked = jira.ticket('Question about an Acme payment', oneLine);
+  assert.equal(message(await onIssueCreatedFor(store, jira, asked, JUDGE, NOW)), 'A new account for Acme Supplies S.L. (demo): the panel offers to log it.');
+  const offered = await issueView(store, jira, asked, JUDGE);
+  assert.ok(offered.kind === 'none' && offered.draft?.vendorId === 'V-ACME' && offered.bankExport === undefined, 'there, the panel offers the form');
+
+  for (const summary of ['Bank export 10-Dec-2026', "Acme: yesterday's bank export"]) {
+    const key = jira.ticket(summary, oneLine);
+    assert.match(message(await onIssueCreatedFor(store, jira, key, JUDGE, NOW)), /1 of 1 payments? flagged/, summary);
+    await onIssueCreatedFor(store, jira, key, JUDGE, LATER);   // and when Jira sends the event again
+    const t = jira.issues.get(key)!;
+    assert.equal(t.props[SUGGEST_PROP], undefined, summary);
+    assert.equal(t.comments.length, 1, summary);
+    assert.match(comments(jira, key)[0], /^Payment Gate: bank export checked\. 1 of 1 payment flagged/);
+    assert.doesNotMatch(comments(jira, key)[0], /ticket gives an account|panel offers/);
+    assert.deepEqual(await issueView(store, jira, key, JUDGE), { kind: 'none', bankExport: "This issue is a bank export: the gate's check is in its comment." }, summary);
   }
 });
 
