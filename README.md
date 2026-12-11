@@ -6,7 +6,7 @@
 
 **Three defenses:** a call-back to the phone number on file, never the one in the email; a second person's approval, never the requester's or the caller's (a risky change also needs a colleague who knows the supplier and two approvers); and a payment file approved by two different people and signed by the app, so "Verify before upload" names any line changed on the way to the bank.
 
-People, the Rovo agent and outside AI agents ask the same gate before they pay: PAY, HOLD, BLOCK or ESCALATE. In Jira, the app's workflow validator (one optional step below) stops the payment run while any line is not payable.
+**Built for the AI agents that will pay invoices too:** people, the Rovo agent and outside AI agents over MCP ask the same gate before they pay, and get PAY, HOLD, BLOCK or ESCALATE with the reasons. Words never approve a payment: orders for an AI assistant hidden in an email are a warning sign, and an agent above its daily mandate gets ESCALATE, so a person must release the payment. In Jira, the app's workflow validator (one optional step below) stops the payment run while any line is not payable.
 
 **Why it matters:**
 - Business email compromise affected 74% of US organizations in 2025 ([AFP survey, 2026](https://www.financialprofessionals.org/about/learn-more/press-releases/Details/over-75-percent-of-us-firms-experienced-payments-fraud-in-2025-while-ai-adoption-for-fraud-mitigation-lags)), and the supplier variant works the same in Europe.
