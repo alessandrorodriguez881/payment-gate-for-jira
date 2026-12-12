@@ -2,7 +2,7 @@
 // goes through canPay(). A bank-detail change puts the supplier ON HOLD until the
 // policy's verification steps are done by the right, separate people.
 // Rules decide; Rovo only explains. Everything here is deterministic and testable.
-import { checkIban, ibanCountry, maskIban, normalizeIban, oddAccountReason } from './iban';
+import { checkIban, ibanCountry, ibanProblem, maskIban, normalizeIban, oddAccountReason } from './iban';
 import { classifySender } from './domain';
 
 export type Severity = 'high' | 'medium' | 'low';
@@ -92,7 +92,7 @@ export function detectSignals(
   const iban = checkIban(req.newIban);
   if (!iban.ok) {
     out.push({ code: 'IBAN_INVALID', severity: 'high', rule: '§2.2',
-      evidence: `New IBAN fails the ${iban.reason} check: likely a typo or a fake.` });
+      evidence: ibanProblem(iban) });
   }
   const newCountry = ibanCountry(req.newIban);
   if (newCountry && newCountry !== vendor.country) {

@@ -67,7 +67,7 @@ const ReportChange = ({ onDone, version }) => {
             <Label labelFor="rc-iban">New IBAN in the request</Label>
             <Textfield id="rc-iban" onChange={(e) => setIban(e.target.value)} placeholder="DE89 3704 0044 0532 0130 00" />
             <Label labelFor="rc-email">Sent from (email address)</Label>
-            <Textfield id="rc-email" onChange={(e) => setEmail(e.target.value)} placeholder="accounts@supplier.com" />
+            <Textfield id="rc-email" onChange={(e) => setEmail(e.target.value)} placeholder="accounts@supplier.example" />
             <Label labelFor="rc-message">Text of the request</Label>
             <TextArea id="rc-message" onChange={(e) => setMessage(e.target.value)} placeholder="Paste the email or letter" />
             <Label labelFor="rc-phone">Phone number in the request (optional)</Label>
@@ -470,6 +470,7 @@ const App = () => {
   const [releases, setReleases] = useState(0); // tells step 2 of "Payment files" to reload after an approval
   const load = () => {
     setVersion((n) => n + 1);
+    setReleases((n) => n + 1); // after a reset, step 2 must not offer a file that is gone (12-dec)
     return invoke('listHeld').then(setData).catch((e) => setData({ held: [], error: String(e) }));
   };
   useEffect(() => { load(); }, []);

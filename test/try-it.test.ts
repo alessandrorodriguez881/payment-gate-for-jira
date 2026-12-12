@@ -191,8 +191,56 @@ test('a reset after a logged "Try it" ticket: that ticket leaves the ON_HOLD sea
   assert.equal((t.props[STATUS_PROP] as { state: string }).state, 'NOT_APPLIED');
   assert.equal(t.comments.length, before + 1);
   assert.match(plain(t.comments[t.comments.length - 1]), /the demo was reset, so this change to Luma Print S\.r\.l\. \(demo\) is no longer on hold/);
+  // It points to what works: the panel of a released ticket no longer offers to log it (execution review, 12-dec).
+  assert.match(plain(t.comments[t.comments.length - 1]), /press "Try it in 60 seconds" on the app's page: it makes a fresh ticket/);
   assert.equal(onHold().length, 3, 'the three demo requests, held again by the reset');
   const again = await setupSite(store, jira, NOW, undefined, JUDGE);
   if (!again.ok) throw new Error('setup failed');
   assert.deepEqual(again.released, [], 'nothing stale the second time');
+});
+
+test('on a request the judge logged, the AP clerk persona is not offered: it did not log it (execution review, 12-dec)', async () => {
+  const { store, jira, ticket } = await tryIt();
+  await onIssueCreatedFor(store, jira, ticket, 'app-account', NOW);
+  const view = await issueView(store, jira, ticket, JUDGE);
+  if (view.kind !== 'none' || !view.draft) throw new Error('no draft');
+  const d = view.draft;
+  const form = { vendorId: d.vendorId!, newIban: d.newIban!, senderEmail: d.senderEmail!, message: d.message, phoneInRequest: d.phoneInRequest, vopResult: 'no_match' as const };
+  const long = await reportFromIssue(store, jira, ticket, { ...form, senderEmail: `${'a'.repeat(250)}@x.example` }, JUDGE, NOW);
+  assert.equal(long.ok, false, 'an address longer than 254 characters is refused');
+  if (!long.ok) assert.match(long.message, /too long/);
+  assert.equal((await reportFromIssue(store, jira, ticket, form, JUDGE, NOW)).ok, true);
+
+  const mine = await issueView(store, jira, ticket, JUDGE);
+  if (mine.kind !== 'change') throw new Error('no change view');
+  assert.ok(!mine.personas.some((p) => p.id === 'demo-ap-clerk'), 'no "AP clerk (logged the request)" on a request the judge logged');
+  assert.deepEqual(mine.model.actions, [], 'the judge logged it: no call-back and no approval for them');
+  const asClerk = await issueView(store, jira, ticket, JUDGE, 'demo-ap-clerk');
+  if (asClerk.kind !== 'change') throw new Error('no change view');
+  assert.equal(asClerk.actingAs, undefined, 'a stale AP clerk choice falls back to the real account');
+  assert.deepEqual(asClerk.model.actions, []);
+  const asTreasury = await issueView(store, jira, ticket, JUDGE, 'demo-treasury');
+  if (asTreasury.kind !== 'change') throw new Error('no change view');
+  assert.ok(asTreasury.model.actions.some((a) => a.label === 'Supplier confirmed the change on the call-back'));
+});
+
+test('the only colleague who works with a supplier is not offered the call-back, so the change can still be confirmed or rejected (execution review, 12-dec)', async () => {
+  const store = new MemoryStore();
+  const jira = new FakeJira();
+  const r = await setupSite(store, jira, NOW, undefined, JUDGE);
+  if (!r.ok) throw new Error('setup failed');
+  const key = (await store.getVendor('V-ACME'))!.pending!.issueKey;
+  const asColleague = await issueView(store, jira, key, JUDGE, 'demo-owner');
+  if (asColleague.kind !== 'change') throw new Error('no change view');
+  const labels = asColleague.model.actions.map((a) => a.label);
+  assert.ok(!labels.includes('Supplier confirmed the change on the call-back'), labels.join(' | '));
+  assert.ok(labels.includes('I did not expect this change'), 'the colleague can still say no');
+  assert.match(asColleague.model.steps[0].whyNot ?? '', /only colleague on file/);
+  const asTreasury = await issueView(store, jira, key, JUDGE, 'demo-treasury');
+  if (asTreasury.kind !== 'change') throw new Error('no change view');
+  assert.ok(asTreasury.model.actions.some((a) => a.label === 'Supplier confirmed the change on the call-back'));
+  const asClerk = await issueView(store, jira, key, JUDGE, 'demo-ap-clerk');
+  if (asClerk.kind !== 'change') throw new Error('no change view');
+  assert.ok(asClerk.personas.some((p) => p.id === 'demo-ap-clerk'), 'on the demo requests the AP clerk did log them');
+  assert.equal(asClerk.actingAs, 'demo-ap-clerk');
 });

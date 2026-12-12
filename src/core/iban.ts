@@ -2,11 +2,13 @@
 // Pure functions, no dependencies, so they run the same in Forge and in local tests.
 
 // Official IBAN lengths (SWIFT IBAN registry) for the countries used in the demo data
-// plus the main SEPA countries. Unknown countries are reported, not guessed.
+// and every SEPA country. Unknown countries are reported, not guessed.
 const IBAN_LENGTH: Record<string, number> = {
   AT: 20, BE: 16, BG: 22, CH: 21, CY: 28, CZ: 24, DE: 22, DK: 18, EE: 20, ES: 24,
   FI: 18, FR: 27, GB: 22, GR: 27, HR: 21, HU: 28, IE: 22, IT: 27, LT: 20, LU: 20,
   LV: 21, MT: 31, NL: 18, NO: 15, PL: 28, PT: 25, RO: 24, SE: 24, SI: 19, SK: 24,
+  // The rest of SEPA (12-dec; execution review: a valid IBAN from Monaco was reported as a fake).
+  AD: 24, GI: 23, IS: 26, LI: 21, MC: 27, SM: 27, VA: 22,
 };
 
 export type IbanCheck =
@@ -17,7 +19,8 @@ export type IbanCheck =
 // space never hides a rejected account (fresh-eyes review, 24-nov). Other symbols stay, so a malformed
 // account is still reported as malformed.
 export function normalizeIban(raw: string): string {
-  return raw.replace(/[\s\-.\u200B-\u200D\u2060\uFEFF]/g, '').toUpperCase();
+  // A leading "IBAN" or "IBAN:" is a label, not part of the account (12-dec). No country code is "IB".
+  return raw.replace(/[\s\-.\u200B-\u200D\u2060\uFEFF]/g, '').toUpperCase().replace(/^IBAN:?/, '');
 }
 
 /**
@@ -53,6 +56,15 @@ function mod97(digits: string): number {
     remainder = Number(String(remainder) + digits.slice(i, i + 7)) % 97;
   }
   return remainder;
+}
+
+/** What is wrong with an IBAN, for a person (12-dec: the panel showed the internal code "unknown_country"). */
+export function ibanProblem(c: IbanCheck): string {
+  if (c.ok) return '';
+  if (c.reason === 'format') return 'New IBAN is not written like an IBAN (two letters, two check digits, then the account): likely a typo or a fake.';
+  if (c.reason === 'unknown_country') return `New IBAN starts with "${c.country}", a country the gate has no IBAN rules for, so it cannot be checked: treat it as a typo or a fake until the bank confirms it.`;
+  if (c.reason === 'length') return `New IBAN has ${c.iban.length} characters, but a ${c.country} IBAN has ${IBAN_LENGTH[c.country ?? '']}: likely a typo or a fake.`;
+  return 'New IBAN fails its check digits (mod 97): likely a typo or a fake.';
 }
 
 export function checkIban(raw: string): IbanCheck {

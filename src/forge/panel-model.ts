@@ -85,7 +85,13 @@ export function panelModel(rec: VendorRecord | undefined, viewer: string): Panel
 
   const callbackStep = (confirmed: boolean): Step => ({ kind: 'callback', phoneUsed: phone, confirmed });
   const steps: PanelStep[] = [];
-  const cbWhy = v.callback ? undefined : trial(rec, viewer, callbackStep(true));
+  // The only colleague on file keeps the colleague step: had they done the call-back too, nobody could
+  // confirm, and the change would stay on hold for good (execution review, 12-dec).
+  const soleColleague = p.requirements.ownerConfirmation && !v.ownerConfirmation && rec.owners.length > 0
+    && rec.owners.includes(viewer) && rec.owners.every((o) => o === viewer || o === v.requestedBy);
+  const cbWhy = v.callback ? undefined : soleColleague
+    ? 'You are the only colleague on file who works with this supplier: you confirm the change in the next step, so someone else does the call-back.'
+    : trial(rec, viewer, callbackStep(true));
   steps.push({ label: `Call back the supplier on the number on file (${phone})`, done: !!v.callback, by: v.callback?.by, byWho: v.callback ? who(v.callback.by) : undefined, youCan: !v.callback && !cbWhy, whyNot: cbWhy });
 
   if (p.requirements.ownerConfirmation) {

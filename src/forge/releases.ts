@@ -88,7 +88,7 @@ export async function approveFile(store: Store, text: string, by: string, now: s
  */
 export async function approveRelease(store: Store, id: string, accountId: string, now: string, actingAs?: string) {
   const r = await store.getRelease(id);
-  if (!r) return { ok: false as const, message: 'No file for the bank has this reference.' };
+  if (!r) return { ok: false as const, message: 'This file is no longer here: the demo was reset, or the file was checked again. Check the payment file again in step 1.' };
   if (r.state !== 'WAITING') {
     return { ok: false as const, message: r.state === 'SIGNED' ? 'This file is already signed.' : 'This file was stopped. Check the payment file again and approve it again.' };
   }

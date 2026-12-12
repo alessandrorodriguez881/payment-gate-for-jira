@@ -114,7 +114,7 @@ test('a second bank-detail change does not wipe the open one: logged, not applie
   await setupDemo(s, NOW);
   await onChangeRequest(s, 'AP-101', cr('CR-1'), 'ap-clerk', NOW);
   await recordStep(s, 'V-ACME', { kind: 'callback', phoneUsed: acme.phoneOnFile, confirmed: true }, 'treasury-1', NOW);
-  const second = await onChangeRequest(s, 'AP-109', { ...cr('CR-1'), id: 'CR-9', newIban: 'GB33BUKB20201555555555' }, 'ap-clerk', NOW);
+  const second = await onChangeRequest(s, 'AP-109', { ...cr('CR-1'), id: 'CR-9', newIban: 'GB62DEMO00000012345678' }, 'ap-clerk', NOW);
   assert.equal(second.ok, false);
   if (!second.ok) assert.match(second.message, /already has an open bank-detail change \(AP-101\)/);
   const rec = (await s.getVendor('V-ACME'))!;

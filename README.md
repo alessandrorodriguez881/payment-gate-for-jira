@@ -85,7 +85,7 @@ Node.js 24 or later (`npm install` only adds the Forge SDK; the rules and their 
 npm test
 npm run bench
 ```
-`npm test` runs 223 tests:
+`npm test` runs 230 tests:
 - `test/core.test.ts`: the rules, with planted cases;
 - `test/handlers.test.ts`: the demo story end to end, with an in-memory store;
 - `test/panel.test.ts`: what the issue panel shows each person. It only offers the steps the gate would accept from that person;
@@ -113,6 +113,7 @@ npm run bench
 - `test/review2-10dec.test.ts`: a second fresh-eyes review the same day (10-dec). Only a forwarded email's "From:" line gives the sender, and from it the address in < >, never one shown in the name before it; in a reply, the quoted "From:" of the real supplier is ignored, so the look-alike domain stays a warning sign; a hold whose ticket could not be taken in is finished from that ticket; a payment line with no supplier, to an account two suppliers share, lands on the one on hold; the real Jira adapter posts the comments as internal and never picks "Cancel request"; "Hecho" or "Erledigt" also close a finished change. Five of the six fail on the code before; the sixth covers the adapter, which the first review's test did not reach.
 - `test/teamwork-context.test.ts`: the context from Teamwork Graph (11-dec), against a fake graph and a fake Jira search. The people are ranked and each says why (the colleague list first, then whoever the gate would take the confirmation from); apps, service-desk customers and the request itself are left out; an error, an empty answer, a missing scope or Forge's request for consent shows the colleague list on file and a quiet note; a call that never answers costs at most the time box; on a site with one user the related work still shows; Jira gets only the supplier's name and the graph only IDs; PAY, HOLD, BLOCK and ESCALATE, the panel's buttons and app storage are the same with it or without it. The real adapters are checked against Forge's own fetch: only IDs, as the person, and a query shape the graph refuses is tried once in its other shape.
 - `test/try-it.test.ts`: "Try it in 60 seconds" (11-dec). The ticket it makes is an ordinary one, so the gate treats it like any other: a comment, the form filled in from the email, and nothing held until a person logs it; then the 6 warning signs and the sample file with Luma's line waiting. The demo's work history is assigned to the person who set it up, made once, and optional.
+- `test/review-12dec.test.ts` and the last two tests of `test/try-it.test.ts`: what an execution review (12-dec) found, each now fixed: a demo persona offered a step its label said it could not do, the only colleague of a supplier could spend themselves on the call-back and leave the change stuck, IBANs from the rest of SEPA (Monaco, Liechtenstein…) read as fakes, and a CSV saved by Excel on Windows lost its accents;
 - `test/bank-export.test.ts`: the bank's export of the payments sent, checked when it reaches Jira (11-dec). An ordinary issue whose summary opens with an export's words (also after "Fwd:", "Fw:" or "RV:"), or names them over a payment line the check can read (a Spanish bank's CSV, or SEPA), gets one comment: each payment the gate does not answer PAY for, with the supplier or "no supplier", the masked account, the amount, the answer, the reason and its policy rule, and a payment to the verified account of a supplier on hold says so; or one line when every payment went to an account the gate cleared. The issue gets a searchable state, and the gate's storage stays as it was. No full IBAN reaches a comment, not even one the export quotes in a name, an amount or a currency; Jira sending the event twice writes nothing twice; a summary that only mentions the words over nothing readable ("Why were no payments sent?"), an ordinary ticket, a bank-detail change sent by email and the app's own issues are not exports, and get what they got before; an export never also gets the bank-detail-change suggestion, and its panel shows a note instead of the form; Jira refusing the comment, the property or the text throws nothing; an unreadable export, or line, is listed as the page lists it and never called all clear; the sample export (the one in this README) gives 1 PAY and 2 flagged after "Set up demo".
 
 `npm run bench` prints the bench table for three seeds. GitHub Actions runs the tests on every push (the badge at the top).
@@ -173,11 +174,11 @@ The news stories do not say how each payer checked the request. The replay shows
 ### Where each number comes from
 | Number | Where it comes from | Check it yourself |
 |---|---|---|
-| 223 tests | `test/*.test.ts` | `npm test` |
+| 230 tests | `test/*.test.ts` | `npm test` |
 | 3 public fraud cases from Spain, replayed | `test/real-cases.test.ts` | `npm test` |
 | 9 attacks on the signed file (look-alike accounts, another order, a copied line, a reused signature, totals), each passed | `test/signed-file-attacks.test.ts` | `npm test` |
 | 640 bench cases (200 invented suppliers, 400 legit changes, 4 fraud types × 60) | `src/bench/generate.ts` | `npm run bench` |
-| 97-100 % of look-alike and free-mail frauds get the extra steps (T1, T2, T4, three seeds). By design: a sender domain not on file is a high signal, so this mostly shows the rule works as written | [BENCH.md](BENCH.md) | `npm run bench` |
+| 96.7-100 % (58 to 60 of 60) of look-alike and free-mail frauds get the extra steps (T1, T2, T4, three seeds). By design: a sender domain not on file is a high signal, so this mostly shows the rule works as written | [BENCH.md](BENCH.md) | `npm run bench` |
 | 1.8-4.5 % of legit changes get the extra steps | [BENCH.md](BENCH.md) | `npm run bench` |
 | 53-62 % when the supplier's real mailbox is hacked (T3) | [BENCH.md](BENCH.md) | `npm run bench` |
 

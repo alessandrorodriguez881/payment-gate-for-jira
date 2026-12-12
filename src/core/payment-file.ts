@@ -277,9 +277,15 @@ export function matchSuppliers(lines: FileLine[], states: VendorState[]): FileLi
  * The payment file arrives pasted as text, or from the file picker as a data URL or as base64.
  * Bare base64 is decoded only when it is one unbroken block (a pasted CSV always has line breaks).
  */
+/** UTF-8 when the bytes are UTF-8; otherwise Windows-1252, as Excel saves a CSV on Windows (12-dec: "Caf\uFFFD M\uFFFDller"). */
+function textOf(bytes: Buffer): string {
+  try { return new TextDecoder('utf-8', { fatal: true }).decode(bytes); } catch { /* not UTF-8 */ }
+  try { return new TextDecoder('windows-1252').decode(bytes); } catch { return bytes.toString('latin1'); }
+}
+
 export function decodeUpload(raw: string, max = 500_000): string {
   const m = raw.match(/^data:[^,]*;base64,(.*)$/s);
   const b64 = m ? m[1] : raw.length >= 16 && raw.length % 4 === 0 && /^[A-Za-z0-9+/]+={0,2}$/.test(raw) ? raw : undefined;
-  const text = b64 !== undefined ? Buffer.from(b64, 'base64').toString('utf8') : raw;
+  const text = b64 !== undefined ? textOf(Buffer.from(b64, 'base64')) : raw;
   return text.slice(0, max);
 }

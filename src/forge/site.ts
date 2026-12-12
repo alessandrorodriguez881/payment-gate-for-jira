@@ -129,6 +129,9 @@ export const PERSONAS = [
 
 const DEMO_VENDORS = new Set(VENDORS.map((v) => v.id));
 
+/** The personas the panel offers on a demo request: the AP clerk only where it logged the request. */
+const personasFor = (requestedBy?: string) => PERSONAS.filter((p) => p.id !== 'demo-ap-clerk' || requestedBy === undefined || requestedBy === 'demo-ap-clerk');
+
 /**
  * The requests "Set up demo" opens in Jira: the classic fraud (Acme), the quiet fraud (Orbis) and a
  * routine legit change (Nordlicht). Bluewave and Luma stay payable on purpose, so the payment run and
@@ -170,9 +173,12 @@ export const DEMO_HISTORY = [
 ];
 
 /** The id the gate sees: the real account, or an invented persona on an invented supplier. */
-export function viewerFor(accountId: string, vendorId: string | undefined, actingAs?: string): string {
+export function viewerFor(accountId: string, vendorId: string | undefined, actingAs?: string, requestedBy?: string): string {
   if (!actingAs || !vendorId || !DEMO_VENDORS.has(vendorId)) return accountId;
   if (!PERSONAS.some((p) => p.id === actingAs)) return accountId;
+  // The AP clerk persona logged the demo requests. On a request someone else logged (Luma, from "Try it"),
+  // it would be one more person labelled "logged the request" (execution review, 12-dec).
+  if (actingAs === 'demo-ap-clerk' && requestedBy !== undefined && requestedBy !== 'demo-ap-clerk') return accountId;
   return actingAs === 'demo-owner' ? `owner-${vendorId.toLowerCase()}` : actingAs;
 }
 
@@ -463,7 +469,7 @@ async function releaseStaleHolds(store: Store, jira: JiraPort, keep: string[]): 
     if (prop?.state !== 'ON_HOLD') continue;
     const status: IssueStatus = { state: 'NOT_APPLIED', supplier: prop.supplier, ...(prop.risk ? { risk: prop.risk } : {}) };
     await safely(h.key, 'status', () => jira.setProperty(h.key, STATUS_PROP, status));
-    await comment(jira, h.key, [[`Payment Gate: the demo was reset, so this change to ${prop.supplier} is no longer on hold. To try it again, log it once more from this issue's Payment gate panel.`]]);
+    await comment(jira, h.key, [[`Payment Gate: the demo was reset, so this change to ${prop.supplier} is no longer on hold. To try it again, press "Try it in 60 seconds" on the app's page: it makes a fresh ticket.`]]);
     released.push(h.key);
   }
   return released;
@@ -485,7 +491,8 @@ export async function issueView(store: Store, jira: JiraPort, issueKey: string, 
   if (vendorId !== undefined) {
     const rec = await store.getVendor(vendorId);
     const demo = DEMO_VENDORS.has(vendorId);
-    const viewer = viewerFor(accountId, vendorId, actingAs);
+    const requestedBy = rec?.pending?.verification.requestedBy;
+    const viewer = viewerFor(accountId, vendorId, actingAs, requestedBy);
     let model = panelModel(rec, viewer);
     // If the supplier's open change is another issue, show its state but offer no buttons here: a step
     // pressed on this issue would be refused (fresh-eyes review, 21-nov).
@@ -498,7 +505,7 @@ export async function issueView(store: Store, jira: JiraPort, issueKey: string, 
     // Each warning sign links to its section of the policy page in Confluence, once it exists.
     const page = await store.getPolicyPage();
     if (page) model = { ...model, signals: model.signals.map((s) => ({ ...s, ruleUrl: policyLink(page, s.rule) })) };
-    return { kind: 'change', vendorId, demo, personas: demo ? [...PERSONAS] : [], actingAs: viewer === accountId ? undefined : actingAs, model, policyUrl: page?.url };
+    return { kind: 'change', vendorId, demo, personas: demo ? personasFor(requestedBy) : [], actingAs: viewer === accountId ? undefined : actingAs, model, policyUrl: page?.url };
   }
   const lines = it.kind === 'run' || it.kind === 'legacy-run' ? it.lines : undefined;
   if (lines) {
@@ -544,7 +551,7 @@ export async function recordStepFor(store: Store, jira: JiraPort, issueKey: stri
   if (rec?.pending?.issueKey !== issueKey) return { ok: false as const, message: 'This request is no longer the open change for this supplier.' };
   // Never trust the button: only a step the panel offers this viewer is recorded. The panel offers
   // a step only if the gate's own rules accept it from this person (panel-model.ts).
-  const viewer = viewerFor(accountId, vendorId, actingAs);
+  const viewer = viewerFor(accountId, vendorId, actingAs, rec?.pending?.verification.requestedBy);
   const offered = panelModel(rec, viewer).actions.some((a) => JSON.stringify(a.step) === JSON.stringify(step));
   if (!offered) return { ok: false as const, message: 'This step is not available to you on this request.' };
   const r = await recordStep(store, vendorId, step, viewer, now);
@@ -575,6 +582,7 @@ async function requestFromForm(store: Store, form: ChangeForm, now: string, toke
   const newIban = normalizeIban(String(form.newIban ?? ''));
   if (!/^[A-Z]{2}[0-9A-Z]{6,32}$/.test(newIban)) return { ok: false as const, message: 'Write the new IBAN from the request (country code first, for example DE89...).' };
   const senderEmail = String(form.senderEmail ?? '').trim();
+  if (senderEmail.length > 254) return { ok: false as const, message: 'That email address is too long: an address has at most 254 characters.' };
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(senderEmail)) return { ok: false as const, message: 'Write the email address the request came from.' };
   const message = String(form.message ?? '').trim().slice(0, 2000);
   if (!message) return { ok: false as const, message: 'Paste the text of the request (the email or letter).' };

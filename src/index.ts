@@ -44,7 +44,8 @@ export async function explainHoldAction(payload: any) {
   return explainHold(store, payload?.vendorId);
 }
 export async function listHeldAction(payload: any) {
-  return (await listHeld(store)).slice(0, Number(payload?.limit) || 20);
+  const n = Math.trunc(Number(payload?.limit));
+  return (await listHeld(store)).slice(0, n > 0 ? n : 20);
 }
 
 /** jira:workflowValidator: the payment run cannot be released while any line is not payable. */
