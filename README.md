@@ -85,7 +85,7 @@ Node.js 24 or later (`npm install` only adds the Forge SDK; the rules and their 
 npm test
 npm run bench
 ```
-`npm test` runs 222 tests:
+`npm test` runs 223 tests:
 - `test/core.test.ts`: the rules, with planted cases;
 - `test/handlers.test.ts`: the demo story end to end, with an in-memory store;
 - `test/panel.test.ts`: what the issue panel shows each person. It only offers the steps the gate would accept from that person;
@@ -173,7 +173,7 @@ The news stories do not say how each payer checked the request. The replay shows
 ### Where each number comes from
 | Number | Where it comes from | Check it yourself |
 |---|---|---|
-| 222 tests | `test/*.test.ts` | `npm test` |
+| 223 tests | `test/*.test.ts` | `npm test` |
 | 3 public fraud cases from Spain, replayed | `test/real-cases.test.ts` | `npm test` |
 | 9 attacks on the signed file (look-alike accounts, another order, a copied line, a reused signature, totals), each passed | `test/signed-file-attacks.test.ts` | `npm test` |
 | 640 bench cases (200 invented suppliers, 400 legit changes, 4 fraud types × 60) | `src/bench/generate.ts` | `npm run bench` |
