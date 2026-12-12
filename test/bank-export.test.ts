@@ -364,8 +364,8 @@ test('the sample export for judges: after "Set up demo", 1 PAY and 2 flagged, on
   assert.deepEqual(accounts.map((a) => demo.has(a)), [true, true, false]);
   assert.ok(accountsIn(samplePaymentFile('csv')).includes(accounts[2]), "the third is the sample payment file's account that no supplier has");
 
-  // As the README says: an issue with the summary "Bank export 10-Dec-2026" and this description.
-  const readme = readFileSync(new URL('../README.md', import.meta.url), 'utf8');
+  // As the README's full route says (docs/ROUTE.md since 12-dec): an issue with the summary "Bank export 10-Dec-2026" and this description.
+  const readme = ['../README.md', '../docs/ROUTE.md', '../docs/FEATURES.md'].map((f) => readFileSync(new URL(f, import.meta.url), 'utf8')).join('\n');
   for (const line of sample.split('\n')) assert.ok(readme.includes(line), `README: ${line}`);
   const key = jira.ticket('Bank export 10-Dec-2026', sample);
   await onIssueCreatedFor(store, jira, key, JUDGE, NOW);
