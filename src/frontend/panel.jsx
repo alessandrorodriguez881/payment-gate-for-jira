@@ -1,7 +1,7 @@
 // Issue panel (UI Kit). It only renders what the resolver returns; every rule lives in the backend.
 import React, { useEffect, useState } from 'react';
 import ForgeReconciler, {
-  Box, Button, DynamicTable, Heading, Inline, Label, Link, Lozenge, SectionMessage, Select, Spinner, Stack, Strong, Text, TextArea, Textfield, User, xcss,
+  Box, Button, Heading, Inline, Label, Link, Lozenge, SectionMessage, Select, Spinner, Stack, Strong, Text, TextArea, Textfield, User, xcss,
 } from '@forge/react';
 import { invoke, rovo } from '@forge/bridge';
 
@@ -173,15 +173,11 @@ function DraftView({ view, onLogged }) {
   );
 }
 
+// One line per payment, not a five-column table: the issue sidebar is too narrow for one (execution
+// review, 12-dec: amounts and accounts broke over three lines and "Why" was cut off on the right).
+const nb = (s) => String(s).replace(/ /g, '\u00a0');
+
 function RunView({ view }) {
-  const head = { cells: [{ key: 's', content: 'Supplier' }, { key: 'a', content: 'Amount' }, { key: 'c', content: 'Account' }, { key: 'd', content: 'Gate' }, { key: 'r', content: 'Why' }] };
-  const rows = view.rows.map((r, i) => ({
-    key: `row-${i}`,
-    cells: [
-      { key: 's', content: r.supplier }, { key: 'a', content: r.currency ? `${money(r.amount)} ${r.currency}` : money(r.amount) }, { key: 'c', content: r.account },
-      { key: 'd', content: <Lozenge appearance={DECISION[r.decision]}>{r.decision}</Lozenge> }, { key: 'r', content: <Text>{r.reason} <Rule rule={r.rule} url={r.ruleUrl} /></Text> },
-    ],
-  }));
   const blocked = view.rows.filter((r) => r.decision !== 'PAY').length;
   return (
     <Stack space="space.200">
@@ -189,7 +185,16 @@ function RunView({ view }) {
       <SectionMessage appearance={view.ok ? 'success' : 'error'} title={view.ok ? 'This payment run can be released' : blocked === 0 ? 'Release blocked: make this run again from the payment file' : `Release blocked: ${blocked} of ${view.rows.length} lines are not payable`}>
         <Text>Jira runs this same check (a workflow validator) when someone moves the run to Done, so a blocked run cannot be closed by mistake.</Text>
       </SectionMessage>
-      <DynamicTable head={head} rows={rows} />
+      {view.rows.map((r, i) => (
+        <Stack key={`row-${i}`} space="space.050">
+          <Inline space="space.100" alignBlock="center" shouldWrap>
+            <Lozenge appearance={DECISION[r.decision]}>{r.decision}</Lozenge>
+            <Text><Strong>{r.line ? `Line ${r.line}: ` : ''}{r.supplier}</Strong>{r.named ? ` (the file says "${r.named}")` : ''}</Text>
+          </Inline>
+          <Text>{nb(r.currency ? `${money(r.amount)} ${r.currency}` : money(r.amount))} to {nb(r.account)}</Text>
+          <Text>{r.reason} <Rule rule={r.rule} url={r.ruleUrl} /></Text>
+        </Stack>
+      ))}
     </Stack>
   );
 }
