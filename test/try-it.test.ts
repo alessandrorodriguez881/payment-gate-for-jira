@@ -6,7 +6,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { MemoryStore } from '../src/forge/store.ts';
-import type { JiraPort, ProjectRef } from '../src/forge/jira.ts';
+import type { IssueHit, JiraPort, ProjectRef } from '../src/forge/jira.ts';
 import type { Note } from '../src/forge/issue-notes.ts';
 import { STATUS_PROP, SUGGEST_PROP } from '../src/forge/issue-notes.ts';
 import { DEMO_HISTORY, TRY_IT_TICKET, appIssue, issueView, onIssueCreatedFor, reportFromIssue, samplePaymentFile, setupSite, tryItSite } from '../src/forge/site.ts';
@@ -39,6 +39,7 @@ class FakeJira implements JiraPort {
   async isAdmin() { return true; }
   async addComment(k: string, note: Note) { this.issues.get(k)!.comments.push(note); }
   async getIssueText(k: string) { return this.issues.get(k)?.text; }
+  searchIssues?: (jql: string, max: number) => Promise<IssueHit[]>;
 }
 
 const plain = (n: Note) => n.map((p) => p.map((x) => (typeof x === 'string' ? x : '@')).join('')).join('\n');
@@ -166,4 +167,32 @@ test('the work history is optional: if Jira refuses it, "Set up demo" still work
   const map = await store.getDemoIssues();
   assert.equal(map[DEMO_HISTORY[0].id], undefined);
   assert.ok(map[DEMO_HISTORY[1].id]);
+});
+
+test('a reset after a logged "Try it" ticket: that ticket leaves the ON_HOLD search with one comment, and the demo requests stay held (12-dec)', async () => {
+  const { store, jira, ticket } = await tryIt();
+  await onIssueCreatedFor(store, jira, ticket, 'app-account', NOW);
+  const view = await issueView(store, jira, ticket, JUDGE);
+  if (view.kind !== 'none' || !view.draft) throw new Error('no draft');
+  const d = view.draft;
+  const logged = await reportFromIssue(store, jira, ticket, {
+    vendorId: d.vendorId!, newIban: d.newIban!, senderEmail: d.senderEmail!, message: d.message, phoneInRequest: d.phoneInRequest, vopResult: 'no_match',
+  }, JUDGE, NOW);
+  assert.equal(logged.ok, true);
+  const onHold = () => [...jira.issues].filter(([, m]) => (m.props[STATUS_PROP] as { state?: string } | undefined)?.state === 'ON_HOLD').map(([k]) => k);
+  const searched: string[] = [];
+  jira.searchIssues = async (jql: string) => { searched.push(jql); return onHold().map((key, i) => ({ id: String(i + 1), key, summary: '' })); };
+  const before = jira.issues.get(ticket)!.comments.length;
+  const r = await setupSite(store, jira, NOW, undefined, JUDGE);
+  if (!r.ok) throw new Error('setup failed');
+  assert.deepEqual(searched, ['paymentGateState = ON_HOLD ORDER BY key ASC']);
+  assert.deepEqual(r.released, [ticket]);
+  const t = jira.issues.get(ticket)!;
+  assert.equal((t.props[STATUS_PROP] as { state: string }).state, 'NOT_APPLIED');
+  assert.equal(t.comments.length, before + 1);
+  assert.match(plain(t.comments[t.comments.length - 1]), /the demo was reset, so this change to Luma Print S\.r\.l\. \(demo\) is no longer on hold/);
+  assert.equal(onHold().length, 3, 'the three demo requests, held again by the reset');
+  const again = await setupSite(store, jira, NOW, undefined, JUDGE);
+  if (!again.ok) throw new Error('setup failed');
+  assert.deepEqual(again.released, [], 'nothing stale the second time');
 });

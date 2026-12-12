@@ -439,9 +439,34 @@ async function setupIn(store: Store, jira: JiraPort, project: NonNullable<Awaite
     if (key) { map[h.id] = key; created.push(key); }
   }
   await store.putDemoIssues(map);
+  const released = await releaseStaleHolds(store, jira, [...created, ...reapplied]);
   // The policy page in Confluence: optional, it never makes the setup fail.
   const policy: PolicyPageResult | undefined = confluence ? await publishPolicyPage(store, confluence, now) : undefined;
-  return { ok: true as const, project: project.key, created, reapplied, issues: map, policy };
+  return { ok: true as const, project: project.key, created, reapplied, released, issues: map, policy };
+}
+
+/**
+ * After a reset, a ticket logged before (from "Try it") still said ON_HOLD although the reset wiped its
+ * change, so `paymentGateState = ON_HOLD` listed suppliers that were not on hold (12-dec). Any issue the
+ * search finds that is no longer the evidence of a change on hold gets NOT_APPLIED and one comment. As
+ * the person who pressed the button; without the search (or if it fails) nothing changes.
+ */
+async function releaseStaleHolds(store: Store, jira: JiraPort, keep: string[]): Promise<string[]> {
+  if (!jira.searchIssues) return [];
+  const hits = await safely('setup', 'stale holds', () => jira.searchIssues!('paymentGateState = ON_HOLD ORDER BY key ASC', 50));
+  if (!hits?.length) return [];
+  const held = new Set((await store.listVendors()).flatMap((v) => (v.pending && v.pending.status.state === 'ON_HOLD' ? [v.pending.issueKey] : [])));
+  const released: string[] = [];
+  for (const h of hits) {
+    if (keep.includes(h.key) || held.has(h.key)) continue;
+    const prop = await safely(h.key, 'status read', () => jira.getProperty<IssueStatus>(h.key, STATUS_PROP));
+    if (prop?.state !== 'ON_HOLD') continue;
+    const status: IssueStatus = { state: 'NOT_APPLIED', supplier: prop.supplier, ...(prop.risk ? { risk: prop.risk } : {}) };
+    await safely(h.key, 'status', () => jira.setProperty(h.key, STATUS_PROP, status));
+    await comment(jira, h.key, [[`Payment Gate: the demo was reset, so this change to ${prop.supplier} is no longer on hold. To try it again, log it once more from this issue's Payment gate panel.`]]);
+    released.push(h.key);
+  }
+  return released;
 }
 
 export type RunRow = GateRow;

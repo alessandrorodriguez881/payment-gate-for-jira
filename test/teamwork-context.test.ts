@@ -282,12 +282,15 @@ test('time-boxed: a graph or a Jira search that never answers costs at most the 
 
 test('no bank data leaves the app: Jira gets the supplier\'s name only, the graph gets IDs only', async () => {
   const { store, jira, key } = await kiteSite([BOB]);
+  // The setup's own search for tickets still marked ON_HOLD (12-dec): no supplier data in it either.
+  const setup = jira.searches.splice(0);
+  assert.ok(setup.every((q) => q === 'paymentGateState = ON_HOLD ORDER BY key ASC'), setup.join(' | '));
   jira.hits = kiteHits(key);
   const graph = kiteGraph();
   await supplierContext(store, jira, graph, key, VIEWER, { cloudId: CLOUD });
   assert.deepEqual(jira.searches, ['text ~ "\\"Kite Freight\\"" ORDER BY updated DESC']);
   assert.deepEqual(graph.sent, [`ari:cloud:identity::user/${VIEWER}`, issueAri('10011'), issueAri('10010'), issueAri('10009'), PAGE1]);
-  const sent = [...jira.searches, ...graph.sent].join('\n');
+  const sent = [...setup, ...jira.searches, ...graph.sent].join('\n');
   for (const secret of [KITE_NEW, KITE_ON_FILE, 'DEMO', '0707', '0606', '+31', 'kitefreight', '@']) {
     assert.ok(!sent.includes(secret), `"${secret}" was sent`);
   }
