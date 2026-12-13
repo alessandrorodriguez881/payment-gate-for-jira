@@ -6,6 +6,8 @@
 //   node scripts/judge-manifest.mjs --lint     strip it, run `forge lint`, put manifest.yml back
 //   node scripts/judge-manifest.mjs --deploy   strip it, deploy to PRODUCTION, put it back
 //                                              (only with Alessandro's yes: it is what judges get)
+//                                              Extra flags go to `forge deploy`, e.g. `--approve MAJOR_VERSION_RULE`
+//                                              when new scopes make it a major version (13-dec).
 // manifest.yml in the repo always keeps `dev-check`, so the development site stays checkable.
 import { readFileSync, writeFileSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
@@ -63,7 +65,7 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
     writeFileSync('manifest.yml', judgeManifest(original));
     status = mode === '--lint'
       ? forge(['lint'])
-      : forge(['deploy', '--non-interactive', '-e', 'production']);
+      : forge(['deploy', '--non-interactive', '-e', 'production', ...process.argv.slice(3)]);
   } finally {
     writeFileSync('manifest.yml', original);
     console.log('manifest.yml restored (dev-check kept for the development site).');
