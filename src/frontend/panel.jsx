@@ -31,7 +31,7 @@ function TeamContext({ ctx, onAsk }) {
   return (
     <Stack space="space.050">
       <Heading size="small">{`What the team knows about ${ctx.short}`}</Heading>
-      <Text size="small" color="color.text.subtlest">From Jira and Teamwork Graph, only what you can see. Suggestions only: the steps above follow the gate's rules.</Text>
+      <Text size="small" color="color.text.subtlest">From Jira and Teamwork Graph, only what you can see. Suggestions only: they never tick a step.</Text>
       {ctx.people.length > 0 && <Text><Strong>{`People who work with ${ctx.short}`}</Strong>{ctx.hint ? ` · ${ctx.hint}` : ''}</Text>}
       {ctx.people.map((p, i) => (
         <Text key={`p-${i}`}>{p.you ? <Strong>You</Strong> : <Who who={p.who} />} · {p.reason}{p.note ? ` · ${p.note}` : ''}</Text>
@@ -49,29 +49,18 @@ function TeamContext({ ctx, onAsk }) {
 function ChangeView({ view, onStep, busy, actingAs, setActingAs, context, onAsk }) {
   const m = view.model;
   const options = [{ label: 'You (your real account)', value: '' }, ...view.personas.map((p) => ({ label: p.label, value: p.id }))];
+  const done = m.steps.filter((s) => s.done).length;
+  // Order (design review, 13-dec): status, why, what is still missing, who acts, the buttons. The demo
+  // personas sit next to the buttons they change, not between the status and the reasons.
   return (
     <Stack space="space.200">
       <SectionMessage title={m.headline.title} appearance={TONE[m.headline.tone]}>
         <Text>{m.headline.subtitle}</Text>
       </SectionMessage>
 
-      {view.demo && (
-        <Box xcss={card}>
-          <Stack space="space.050">
-            <Text><Strong>Demo personas.</Strong> Invented roles, so one account can show separation of duties. Real suppliers ignore this.</Text>
-            <Select
-              inputId="acting-as"
-              options={options}
-              value={options.find((o) => o.value === (actingAs ?? '')) ?? options[0]}
-              onChange={(o) => setActingAs(o?.value || undefined)}
-            />
-          </Stack>
-        </Box>
-      )}
-
       {m.signals.length > 0 && (
         <Stack space="space.100">
-          <Heading size="small">Why it is on hold</Heading>
+          <Heading size="small">{`Why it is on hold: ${m.signals.length} warning sign${m.signals.length === 1 ? '' : 's'}`}</Heading>
           {m.signals.map((s, i) => (
             <Inline key={i} space="space.100" alignBlock="start">
               <Box xcss={tag}><Lozenge appearance={SEVERITY[s.severity]}>{s.severity}</Lozenge></Box>
@@ -83,15 +72,30 @@ function ChangeView({ view, onStep, busy, actingAs, setActingAs, context, onAsk 
 
       {m.steps.length > 0 && (
         <Stack space="space.100">
-          <Heading size="small">Verification steps</Heading>
+          <Heading size="small">{`Before any payment: ${done} of ${m.steps.length} steps done`}</Heading>
           {m.steps.map((s, i) => (
             <Inline key={i} space="space.100" alignBlock="start">
               <Box xcss={tag}><Lozenge appearance={s.done ? 'success' : s.youCan ? 'inprogress' : 'default'}>{s.done ? 'done' : s.youCan ? 'you can' : 'waiting'}</Lozenge></Box>
               <Text>{s.label}{s.by ? <> · by <Who who={s.byWho} raw={s.by} /></> : ''}{!s.done && s.whyNot ? ` · ${s.whyNot}` : ''}</Text>
             </Inline>
           ))}
-          {m.phoneOnFile && <Text>Phone on file for the call-back: <Strong>{m.phoneOnFile}</Strong>. Never use a number from the request.</Text>}
+          {m.phoneOnFile && <Text>Call back on <Strong>{m.phoneOnFile}</Strong>, the number on file: never one from the request.</Text>}
         </Stack>
+      )}
+
+      {view.demo && m.steps.length > 0 && (
+        <Box xcss={card}>
+          <Stack space="space.050">
+            <Label labelFor="acting-as">Demo personas: act as</Label>
+            <Select
+              inputId="acting-as"
+              options={options}
+              value={options.find((o) => o.value === (actingAs ?? '')) ?? options[0]}
+              onChange={(o) => setActingAs(o?.value || undefined)}
+            />
+            <Text size="small" color="color.text.subtlest">Invented roles, so one account can show separation of duties. Real suppliers ignore them.</Text>
+          </Stack>
+        </Box>
       )}
 
       {m.actions.length > 0 && (
@@ -110,8 +114,8 @@ function ChangeView({ view, onStep, busy, actingAs, setActingAs, context, onAsk 
 
       {m.history.length > 0 && (
         <Stack space="space.050">
-          <Heading size="small">History</Heading>
-          {m.history.map((h, i) => <Text key={i}>{h.at.slice(0, 16).replace('T', ' ')} UTC · {h.event} · <Who who={h.who} raw={h.by} /></Text>)}
+          <Heading size="xsmall">History</Heading>
+          {m.history.map((h, i) => <Text key={i} size="small" color="color.text.subtle">{h.at.slice(0, 16).replace('T', ' ')} UTC · {h.event} · <Who who={h.who} raw={h.by} /></Text>)}
         </Stack>
       )}
     </Stack>
@@ -150,21 +154,23 @@ function DraftView({ view, onLogged }) {
   return (
     <Stack space="space.100">
       <SectionMessage appearance="information" title="Is this a request to change a supplier's bank details?">
-        <Text>This ticket has {d.otherIbans ? 'accounts' : 'an account'} that {d.otherIbans ? 'are' : 'is'} not on file. If a supplier asks to be paid there, log it here: the supplier goes on hold at once and the checks happen on this ticket. Other people do the call-back and the approval.</Text>
+        <Text>This ticket gives {d.otherIbans ? 'accounts' : 'an account'} not on file. If a supplier asks to be paid there, log it: the supplier goes on hold at once, and other people verify the change on this ticket.</Text>
       </SectionMessage>
-      <Text><Strong>Filled in from the ticket: check every field.</Strong> {d.supplierWhy}</Text>
+      <Text><Strong>Filled in from the ticket: check every field.</Strong></Text>
       <Label labelFor="tk-supplier">Supplier</Label>
       <Select inputId="tk-supplier" options={options} value={supplier} onChange={setSupplier} placeholder="Pick the supplier" />
+      {d.supplierWhy && <Text size="small" color="color.text.subtle">{d.supplierWhy}</Text>}
       <Label labelFor="tk-iban">New IBAN in the request</Label>
       <Textfield id="tk-iban" defaultValue={iban} onChange={(e) => setIban(e.target.value)} />
       {d.otherIbans && <Text>This ticket gives {d.otherIbans.length} accounts that are not on file: {d.otherIbans.join(', ')}. None is guessed: copy here the one the supplier asks to be paid to.</Text>}
+      {/* Next to the account it checks (design review, 13-dec): before, it was the last field. */}
+      <Label labelFor="tk-vop">Your bank's name check for this account (Verification of Payee, optional)</Label>
+      <Select inputId="tk-vop" options={VOP} value={vop} onChange={setVop} />
       <Label labelFor="tk-email">Sent from (email address)</Label>
       <Textfield id="tk-email" defaultValue={email} onChange={(e) => setEmail(e.target.value)} placeholder="The address the email came from" />
-      {d.senderWhy && <Text>{d.senderWhy}</Text>}
+      {d.senderWhy && <Text size="small" color="color.text.subtle">{d.senderWhy}</Text>}
       <Label labelFor="tk-phone">Phone number in the request (optional)</Label>
       <Textfield id="tk-phone" defaultValue={phone} onChange={(e) => setPhone(e.target.value)} placeholder="Never used for the call-back" />
-      <Label labelFor="tk-vop">Verification of Payee result from your bank (optional)</Label>
-      <Select inputId="tk-vop" options={VOP} value={vop} onChange={setVop} />
       <Label labelFor="tk-message">Text of the request</Label>
       <TextArea id="tk-message" defaultValue={message} onChange={(e) => setMessage(e.target.value)} minimumRows={3} />
       {error && <SectionMessage appearance="error" title="Not logged"><Text>{error}</Text></SectionMessage>}

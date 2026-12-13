@@ -144,7 +144,7 @@ const PaymentFile = ({ onApproved }) => {
   return (
     <Stack space="space.150">
       <Heading size="small">1. Check the file</Heading>
-      <Text>Every line gets an answer before the file goes to the bank: is it the verified account of a supplier that is not on hold? SEPA pain.001 XML, or CSV (iban, amount, currency; supplier id optional).</Text>
+      <Text>Every line gets an answer before the file goes to the bank. SEPA pain.001 XML, or CSV (iban, amount, currency; supplier id optional).</Text>
       <Inline space="space.100">
         <Button onClick={() => sample('pain.001')}>Load a sample SEPA file</Button>
         <Button onClick={() => sample('csv')}>Load a sample CSV</Button>
@@ -169,18 +169,18 @@ const PaymentFile = ({ onApproved }) => {
           {rows.length > 0 && <DynamicTable head={head} rows={rows} />}
           {check.clean && (
             <SectionMessage appearance="success" title={`The file for the bank: only the ${check.clean.payments} payment(s) that can be paid`}>
-              <Text>The same file without the lines that must wait{check.format === 'pain.001' ? ', with its totals (NbOfTxs, CtrlSum) updated' : ''}. Select it all in the box below (Ctrl+A), copy it into a new {check.format === 'csv' ? '.csv' : '.xml'} file and send that file to the bank instead of the original. The other lines go once a person clears them.</Text>
+              <Text>The same file without the lines that must wait{check.format === 'pain.001' ? ', totals updated' : ''}. Send this one to the bank instead of the original; the other lines go once a person clears them.</Text>
             </SectionMessage>
           )}
           {check.clean && (
             <Stack space="space.050">
-              <Label labelFor="clean-file">File for the bank (PAY lines only)</Label>
+              <Label labelFor="clean-file">{`File for the bank (PAY lines only): click in the box, Ctrl+A and Ctrl+C, and save it as a ${check.format === 'csv' ? '.csv' : '.xml'} file`}</Label>
               <TextArea id="clean-file" isReadOnly isMonospaced value={check.clean.text} minimumRows={6} maxHeight="16rem" />
             </Stack>
           )}
           {(check.ok || check.clean) && (
             <SectionMessage appearance="information" title="Before it goes to the bank: two people sign it">
-              <Text>On its way to the bank portal a file can still be changed (malware, an insider, a wrong copy). Approve it here (1 of 2); a second person approves it in step 2, below, and the app signs it. Just before the upload, step 3 says whether it is exactly the signed file.</Text>
+              <Text>A file can still change on its way to the bank portal (malware, an insider, a wrong copy). Approve it here (1 of 2); a second person approves it in step 2 and the app signs it. Step 3 checks it just before upload.</Text>
             </SectionMessage>
           )}
           {(check.ok || check.clean) && <Box><Button appearance="primary" isDisabled={busy || approval?.ok} onClick={doApprove}>Approve the file for the bank (1 of 2)</Button></Box>}
@@ -271,7 +271,7 @@ const SignForBank = ({ version }) => {
   return (
     <Stack space="space.200">
       <Heading size="small">2. A second person approves, and the app signs</Heading>
-      <Text>Files approved in step 1 wait here for a second, different person. The gate checks every line again, then the app signs the file with its own key. Keep the signature with the file: anyone with the public key at the bottom can check it.</Text>
+      <Text>Files approved in step 1 wait here for a second, different person. The gate checks every line again, then the app signs the file with its own key.</Text>
       <Box><Button isDisabled={busy} onClick={load}>Refresh</Button></Box>
       {result && !result.ok && <SectionMessage appearance="error" title={result.stopped ? 'Stopped: not signed' : 'Not approved'}><Text>{result.message}</Text></SectionMessage>}
       {!page.releases.length && <Text>No file waiting. In step 1, check a file and press "Approve the file for the bank (1 of 2)".</Text>}
@@ -306,7 +306,7 @@ const SignForBank = ({ version }) => {
         </Stack>
       ))}
       <Heading size="small">3. Verify just before upload</Heading>
-      <Text>Paste a payment file just before you upload it to the bank portal. The gate says whether it is exactly a signed file and, if not, which line changed. Line endings do not count.</Text>
+      <Text>Paste the file just before you upload it to the bank portal: the gate says whether it is exactly a signed file and, if not, which line changed.</Text>
       <Label labelFor="verify-file">File to upload</Label>
       <TextArea id="verify-file" key={`v-${vKey}`} isMonospaced defaultValue={vText} minimumRows={5} onChange={(e) => setVText(e.target.value)} />
       <Box><Button appearance="primary" isDisabled={busy || !vText.trim()} onClick={() => verify(vText)}>{busy ? 'Checking…' : 'Verify'}</Button></Box>
