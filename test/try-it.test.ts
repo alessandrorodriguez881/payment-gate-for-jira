@@ -98,6 +98,8 @@ test('logged by the judge with "No match": Luma is on hold with the 6 signs of t
   assert.equal(r.view.model.signals.length, 6);
   assert.deepEqual([...new Set(r.view.model.signals.map((s) => s.rule))].sort(), ['§2.1', '§2.2', '§2.3', '§2.4', '§2.5', '§2.6']);
   assert.equal(r.view.model.actions.length, 0, 'the judge logged it, so the judge gets no step to do');
+  // docs/ROUTE.md, step 9: the panel says "Before any payment: 0 of 4 steps done".
+  assert.deepEqual(r.view.model.steps.map((s) => s.done), [false, false, false, false]);
   assert.equal((jira.issues.get(ticket)!.props[STATUS_PROP] as { state: string }).state, 'ON_HOLD');
   const pay = await canPayTool(store, { vendorId: 'V-LUMA', iban: LUMA_NEW, amount: 3_150 }, 'claude-agent');
   assert.equal(pay.decision, 'HOLD');
