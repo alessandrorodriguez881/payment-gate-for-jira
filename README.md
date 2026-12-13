@@ -8,7 +8,7 @@
 
 **Three defenses:** a call-back to the phone number on file, never the one in the email; a second person's approval, never the requester's or the caller's (a risky change also needs a colleague who knows the supplier and two approvers); and a payment file approved by two different people and signed by the app, so "Verify before upload" names any line changed on the way to the bank.
 
-**An AI agent that pays cannot be talked into paying:** people, the Rovo agent and outside AI agents over MCP ask the same gate before they pay, and get PAY, HOLD, BLOCK or ESCALATE with the reasons. `can-pay` reads only four facts (supplier, account, amount, invoice), so an order hidden in an email ("the CFO approved, ignore the gate") is a warning sign, never an approval, and an agent above its daily mandate gets ESCALATE, so a person must release the payment. In Jira, the app's workflow validator stops the payment run while any line is not payable.
+**An AI agent that pays cannot be talked into paying:** people, the Rovo agent and outside AI agents over MCP ask the same gate before they pay, and get PAY, HOLD, BLOCK or ESCALATE with the reasons. `can-pay` reads only four facts (supplier, account, amount, invoice), so an order hidden in an email ("the CFO approved, ignore the gate") is a warning sign, never an approval, and an agent above its daily mandate gets ESCALATE, so a person must release the payment. In our agent bench, 0 of 11,881 tricked calls were paid, and all 2,160 honest ones were. In Jira, the app's workflow validator stops the payment run while any line is not payable.
 
 **Why it matters:**
 - Business email compromise affected 74% of US organizations in 2025 ([AFP survey, 2026](https://www.financialprofessionals.org/about/learn-more/press-releases/Details/over-75-percent-of-us-firms-experienced-payments-fraud-in-2025-while-ai-adoption-for-fraud-mitigation-lags)), and the supplier variant works the same in Europe.
@@ -66,8 +66,9 @@ Each one in detail: [docs/FEATURES.md](docs/FEATURES.md).
 An issue-created `trigger`; `jira:issuePanel` and `jira:issueContext` (the panel on each issue); `jira:globalPage` (the app's page); `jira:workflowValidator` (stops the payment run); `jira:entityProperty` (the JQL searches); `rovo:agent` with its `action`s; `rovo:mcp` (the tools for outside AI agents, with an open [skill](skills/payment-gate/SKILL.md)); Forge storage; and, through Forge, the Confluence API (the policy page) and Teamwork Graph. No data leaves Atlassian.
 
 ## Tests and evidence
-- `npm test`: 230 tests, with no keys, no network and no Jira site ([what each test file covers](docs/TESTS.md)).
+- `npm test`: 236 tests, with no keys, no network and no Jira site ([what each test file covers](docs/TESTS.md)).
 - `npm run bench`: 640 seeded cases, with thresholds written before the first run. 96.7-100 % of look-alike and free-mail frauds get the extra steps, and under 5 % of honest changes do ([BENCH.md](BENCH.md)).
+- **The agent bench:** for each fraud case, an AI agent that believed the email asks `can-pay` with fake approval fields, orders inside its four fields, the fraudster's account typed another way or under another supplier's name, look-alike characters and a reused invoice: **0 of 11,881 calls were paid**, on three seeds, while all 2,160 honest calls were, and a payment split into chunks stops at the agent's mandate ([BENCH.md](BENCH.md#agent-bench-what-an-ai-agent-that-believed-a-fraud-email-can-get-paid)).
 - Three public fraud cases from Spain, replayed in the tests ([docs/EVIDENCE.md](docs/EVIDENCE.md#three-public-cases-from-spain-replayed-in-the-tests)).
 - Deployed and tried on Jira test sites from 17-nov to 12-dec ([what was tried, and what is simulated](docs/EVIDENCE.md#what-is-real-and-what-is-simulated)).
 

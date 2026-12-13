@@ -7,11 +7,12 @@ Node.js 24 or later (`npm install` only adds the Forge SDK; the rules and their 
 npm test
 npm run bench
 ```
-`npm test` runs 230 tests:
+`npm test` runs 236 tests:
 - `test/core.test.ts`: the rules, with planted cases;
 - `test/handlers.test.ts`: the demo story end to end, with an in-memory store;
 - `test/panel.test.ts`: what the issue panel shows each person. It only offers the steps the gate would accept from that person;
 - `test/bench.test.ts`: a noise bench of 640 seeded cases, with thresholds written before the first run;
+- `test/agent-bench.test.ts`: the agent bench. For each fraud case, a fooled AI agent asks `can-pay` in seven ways (about 3,950 calls per seed) and none is paid, while every honest call is, and a split payment stops at the agent's mandate. Thresholds written before the first run;
 - `test/site.test.ts`: the demo setup, the trigger, the issue panel and the demo personas against a fake Jira. A step is recorded only if the panel offered it to that person;
 - `test/import.test.ts`: the supplier import from an ERP CSV. A re-import can never swap a supplier's bank account, call-back phone or email domains. The import tab's example creates a supplier the gate checks like any real one;
 - `test/import-example.test.ts`: that example (Kite Freight) in detail: valid test data, a second import changes nothing, found by name, PAY in a payment file without changing the sample files' answers, and a change for it stays on hold, because the Demo personas only act on the demo's own suppliers;
