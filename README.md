@@ -79,7 +79,7 @@ Each one in detail: [docs/FEATURES.md](docs/FEATURES.md).
 An issue-created `trigger`; `jira:issuePanel` and `jira:issueContext` (the panel on each issue); `jira:globalPage` (the app's page); `jira:workflowValidator` (stops the payment run); `jira:entityProperty` (the JQL searches); `rovo:agent` with its `action`s; `rovo:mcp` (the tools for outside AI agents, with an open [skill](skills/payment-gate/SKILL.md)); Forge storage; and, through Forge, the Confluence API (the policy page) and Teamwork Graph. No data leaves Atlassian.
 
 ## Tests and evidence
-- `npm test`: 244 tests, with no keys, no network and no Jira site ([what each test file covers](docs/TESTS.md)).
+- `npm test`: 245 tests, with no keys, no network and no Jira site ([what each test file covers](docs/TESTS.md)).
 - `npm run bench`: 640 seeded cases, with thresholds written before the first run. 96.7-100 % of look-alike and free-mail frauds get the extra steps, and under 5 % of honest changes do ([BENCH.md](BENCH.md)).
 - **The agent bench:** for each fraud case, a script plays an AI agent that believed the email and asks `can-pay` with fake approval fields, orders inside its four fields, the fraudster's account typed another way or under another supplier's name, look-alike characters and a reused invoice: **0 of 11,881 calls were paid**, on three seeds, while all 2,160 honest calls were, and a payment split into chunks stops at the agent's mandate. That 0 is by design: `can-pay` reads no words, so it shows that no way of filling its four fields gets around the rules ([BENCH.md](BENCH.md#agent-bench-what-an-ai-agent-that-believed-a-fraud-email-can-get-paid)).
 - Three public fraud cases from Spain, replayed in the tests ([docs/EVIDENCE.md](docs/EVIDENCE.md#three-public-cases-from-spain-replayed-in-the-tests)).
@@ -101,6 +101,7 @@ All of them: [docs/LIMITS.md](docs/LIMITS.md).
 - [docs/TESTS.md](docs/TESTS.md): how to run the tests, and what each test file covers.
 - [docs/EVIDENCE.md](docs/EVIDENCE.md): the public cases, where each number comes from, and what is real and what is simulated.
 - [docs/LIMITS.md](docs/LIMITS.md): every known limit.
+- [docs/POLICY.md](docs/POLICY.md): every rule the app cites (AP-POL-07 §1.1 to §5.1), made from the code, so it never says what the app does not do.
 - [PRIVACY.md](PRIVACY.md) and [the skill for other AI agents](skills/payment-gate/SKILL.md).
 
 ### Use of AI
