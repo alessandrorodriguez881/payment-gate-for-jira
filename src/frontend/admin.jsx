@@ -257,7 +257,6 @@ const Verdict = ({ v }) => {
 const SignForBank = ({ version }) => {
   const [page, setPage] = useState(undefined);
   const [busy, setBusy] = useState(false);
-  const [asWho, setAsWho] = useState({});
   const [result, setResult] = useState(undefined);
   const [vText, setVText] = useState('');
   const [vKey, setVKey] = useState(0); // remounts the uncontrolled box with a file from a button
@@ -265,9 +264,9 @@ const SignForBank = ({ version }) => {
   const [shown, setShown] = useState({}); // 14-dec: the file and its signature stay folded until asked for
   const load = () => invoke('listReleases').then(setPage).catch((e) => setPage({ error: String(e) }));
   useEffect(() => { load(); }, [version]);
-  const approve = async (id) => {
+  const approve = async (id, actingAs) => {
     setBusy(true); setResult(undefined);
-    try { setResult(await invoke('approveRelease', { id, actingAs: asWho[id]?.value || undefined })); await load(); }
+    try { setResult(await invoke('approveRelease', { id, actingAs: actingAs || undefined })); await load(); }
     catch (e) { setResult({ ok: false, message: String(e) }); } finally { setBusy(false); }
   };
   const verify = async (t) => {
@@ -278,7 +277,8 @@ const SignForBank = ({ version }) => {
 
   if (page === undefined) return <Spinner label="Loading" />;
   if (page.error) return <SectionMessage appearance="error" title="Could not load the files for the bank"><Text>{page.error}</Text></SectionMessage>;
-  const options = [{ label: 'You (your real account)', value: '' }, ...page.personas.map((p) => ({ label: p.label, value: p.id }))];
+  // 14-dec: two clear buttons instead of an «Approve as» list (the jury: the four eyes were hidden in a dropdown).
+  const cfo = page.personas.find((p) => p.id === 'demo-cfo') ?? page.personas[0];
   return (
     <Stack space="space.200">
       <Heading size="small">2. A second person approves, and the app signs</Heading>
@@ -295,13 +295,16 @@ const SignForBank = ({ version }) => {
           {r.approvals.map((a, i) => <Approval key={`${r.id}-a${i}`} a={a} n={i + 1} />)}
           {r.state === 'STOPPED' && <Text>Stopped because:</Text>}
           {r.state === 'STOPPED' && (r.stopped ?? []).map((l, i) => <Text key={`${r.id}-s${i}`}>• {l}</Text>)}
-          {r.state === 'WAITING' && r.demo && (
+          {r.state === 'WAITING' && r.demo && cfo && (
             <Stack space="space.050">
-              <Label labelFor={`as-${r.id}`}>Approve as (demo personas: invented roles, so one account can show four eyes; real files ignore them)</Label>
-              <Select inputId={`as-${r.id}`} options={options} value={asWho[r.id] ?? options[0]} onChange={(o) => setAsWho((m) => ({ ...m, [r.id]: o }))} />
+              <Text>The second approver must be someone else. In the demo, an invented CFO plays that person, so one account can show four eyes (real files ignore demo roles).</Text>
+              <Inline space="space.100">
+                <Button appearance="primary" isDisabled={busy} onClick={() => approve(r.id, cfo.id)}>{busy ? 'Working…' : 'Approve and sign as the demo CFO (2 of 2)'}</Button>
+                <Button isDisabled={busy} onClick={() => approve(r.id, '')}>Try it as yourself</Button>
+              </Inline>
             </Stack>
           )}
-          {r.state === 'WAITING' && <Box><Button appearance="primary" isDisabled={busy} onClick={() => approve(r.id)}>{busy ? 'Working…' : 'Approve and sign (2 of 2)'}</Button></Box>}
+          {r.state === 'WAITING' && (!r.demo || !cfo) && <Box><Button appearance="primary" isDisabled={busy} onClick={() => approve(r.id, '')}>{busy ? 'Working…' : 'Approve and sign (2 of 2)'}</Button></Box>}
           {r.state === 'SIGNED' && r.file && (
             <Stack space="space.100">
               <Text>The signed file for the bank is ready: upload exactly this file, and keep its signature with it.</Text>
