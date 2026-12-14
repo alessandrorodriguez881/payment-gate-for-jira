@@ -41,6 +41,9 @@ export function who(id: string): Who {
 }
 
 const ORDER: Record<Severity, number> = { high: 0, medium: 1, low: 2 };
+/** Warning signs strongest first, as the panel lists them; signs of the same strength keep the rule order. */
+export const strongestFirst = <T extends { severity: Severity }>(signals: readonly T[]): T[] =>
+  [...signals].sort((a, b) => ORDER[a.severity] - ORDER[b.severity]);
 
 function newViolations(rec: VendorRecord, v: Verification): string[] {
   const p = rec.pending!;
@@ -129,7 +132,7 @@ export function panelModel(rec: VendorRecord | undefined, viewer: string): Panel
       title: `${rec.vendor.name} is ON HOLD`,
       subtitle: `Bank-detail change ${p.issueKey} to ${maskIban(p.request.newIban)} · ${level} risk · no payment to this supplier until it is verified`,
     },
-    signals: [...p.signals].sort((a, b) => ORDER[a.severity] - ORDER[b.severity]).map((s) => ({ severity: s.severity, text: s.evidence, rule: s.rule })),
+    signals: strongestFirst(p.signals).map((s) => ({ severity: s.severity, text: s.evidence, rule: s.rule })),
     steps, actions, phoneOnFile: phone, history,
   };
 }

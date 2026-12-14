@@ -9,6 +9,7 @@ import { approveFile, approveRelease, verifyFile } from '../src/forge/releases.t
 import { draftFromText } from '../src/core/request-draft.ts';
 import { CHANGE_REQUESTS, VENDORS } from '../src/core/demo-data.ts';
 import { maskIban } from '../src/core/iban.ts';
+import { strongestFirst } from '../src/forge/panel-model.ts';
 
 const NOW = '2026-12-14T09:00:00Z';
 const YOU = 'you';
@@ -50,7 +51,8 @@ const logged = await onChangeRequest(store, 'TICKET-1', {
 if (!logged.ok) fail(logged.message);
 
 step(3, `${luma.name} is on hold at once`);
-for (const s of logged.signals) say(`   - ${s.severity.toUpperCase()} (policy ${s.rule}): ${s.evidence}`);
+say(`   ${logged.signals.length} warning signs, strongest first, as the panel lists them:`);
+for (const s of strongestFirst(logged.signals)) say(`   - ${s.severity.toUpperCase()} (policy ${s.rule}): ${s.evidence}`);
 const why = await explainHold(store, luma.id);
 if ('missing' in why && Array.isArray(why.missing)) for (const m of why.missing) say(`   Still missing: ${m}`);
 

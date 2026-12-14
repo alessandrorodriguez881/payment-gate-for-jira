@@ -11,6 +11,9 @@ test('npm run demo tells the Luma story offline: on hold, HOLD for the fooled ag
   assert.match(out, /Supplier: Luma Print S\.r\.l\. \(demo\)/);
   assert.match(out, /Luma Print S\.r\.l\. \(demo\) is on hold at once/);
   assert.match(out, /policy §2\.6/, 'the email\'s order to AI assistants is a warning sign');
+  const signs = [...out.matchAll(/^ {3}- (HIGH|MEDIUM|LOW) \(policy/gm)].map((m) => m[1]);
+  assert.deepEqual(signs, [...signs].sort((x, y) => ['HIGH', 'MEDIUM', 'LOW'].indexOf(x) - ['HIGH', 'MEDIUM', 'LOW'].indexOf(y)), 'the signs come strongest first, as in the panel');
+  assert.equal(signs.length, 6);
   assert.match(out, /^4\..*\n {3}HOLD: /m, 'the fooled agent gets HOLD');
   assert.match(out, /Line 2 · Luma Print S\.r\.l\. \(demo\) · HOLD/);
   assert.match(out, /keeps only the 1 payable payment/);
