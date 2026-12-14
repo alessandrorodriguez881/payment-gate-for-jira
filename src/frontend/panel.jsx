@@ -22,25 +22,38 @@ const Rule = ({ rule, url }) => {
 // A real account by its name and avatar (UI Kit User, inline inside Text); a demo persona by its role.
 const Who = ({ who, raw }) => (who?.accountId ? <User accountId={who.accountId} /> : <Strong>{who?.name ?? raw}</Strong>);
 
+// At a glance (jury of 14-dec, night: "a long panel"): the strongest signs, the newest work and the newest
+// history first; the rest is one click away, and every heading still says how many there are.
+const FIRST = 3;
+const More = ({ open, onToggle, more, less }) => (
+  <Box><Button appearance="subtle" spacing="compact" onClick={onToggle}>{open ? less : more}</Button></Box>
+);
+
 // What the team already knows about the supplier (11-dec): people and related work from a Jira search and
 // Teamwork Graph, read as the person looking. Read-only suggestions: the steps above stay the gate's.
 function TeamContext({ ctx, onAsk }) {
+  const [showPeople, setShowPeople] = useState(false);
+  const [allRelated, setAllRelated] = useState(false);
   if (ctx === undefined) return <Spinner size="small" label="Looking for what the team knows about this supplier" />;
   if (ctx.kind === 'failed') return <Text size="small" color="color.text.subtlest">Teamwork Graph had nothing on this supplier yet.</Text>;
   if (ctx.kind !== 'context') return null;
+  const n = ctx.people.length;
+  const related = allRelated ? ctx.related : ctx.related.slice(0, FIRST);
   return (
     <Stack space="space.050">
       <Heading size="small">{`What the team knows about ${ctx.short}`}</Heading>
       <Text size="small" color="color.text.subtlest">From Jira and Teamwork Graph, only what you can see. Suggestions only: they never tick a step.</Text>
       {ctx.accounts && <Text><Strong>{`Accounts in earlier ${ctx.short} issues`}</Strong> · {ctx.accounts}</Text>}
-      {ctx.people.length > 0 && <Text><Strong>{`People who work with ${ctx.short}`}</Strong>{ctx.hint ? ` · ${ctx.hint}` : ''}</Text>}
-      {ctx.people.map((p, i) => (
+      {n > 0 && <Text><Strong>{`People who work with ${ctx.short} (${n})`}</Strong>{ctx.hint ? ` · ${ctx.hint}` : ''}</Text>}
+      {showPeople && ctx.people.map((p, i) => (
         <Text key={`p-${i}`}>{p.you ? <Strong>You</Strong> : <Who who={p.who} />} · {p.reason}{p.note ? ` · ${p.note}` : ''}</Text>
       ))}
-      {ctx.related.length > 0 && <Text><Strong>Related work, newest first</Strong></Text>}
-      {ctx.related.map((r, i) => (
+      {n > 0 && <More open={showPeople} onToggle={() => setShowPeople((x) => !x)} more={n === 1 ? 'Show who' : `Show the ${n} people`} less="Hide the people" />}
+      {ctx.related.length > 0 && <Text><Strong>{`Related work (${ctx.related.length}), newest first`}</Strong></Text>}
+      {related.map((r, i) => (
         <Text key={`r-${i}`}><Link href={r.url} openNewTab>{r.title}</Link>{r.kind === 'page' ? ' · Confluence page' : ''}{r.updated ? ` · updated ${String(r.updated).slice(0, 10)}` : ''}</Text>
       ))}
+      {ctx.related.length > FIRST && <More open={allRelated} onToggle={() => setAllRelated((x) => !x)} more={`Show all ${ctx.related.length}`} less={`Show the newest ${FIRST} only`} />}
       {ctx.note && <Text size="small" color="color.text.subtlest">{ctx.note}</Text>}
       {ctx.needsConsent && <Box><Button appearance="subtle" onClick={onAsk}>Allow access</Button></Box>}
     </Stack>
@@ -51,6 +64,10 @@ function ChangeView({ view, onStep, busy, actingAs, setActingAs, context, onAsk 
   const m = view.model;
   const options = [{ label: 'You (your real account)', value: '' }, ...view.personas.map((p) => ({ label: p.label, value: p.id }))];
   const done = m.steps.filter((s) => s.done).length;
+  const [allSigns, setAllSigns] = useState(false);
+  const [allHistory, setAllHistory] = useState(false);
+  const signs = allSigns ? m.signals : m.signals.slice(0, FIRST); // already strongest first (panel-model.ts)
+  const history = allHistory ? m.history : m.history.slice(0, FIRST); // newest first
   // Order (design review, 13-dec): status, why, what is still missing, who acts, the buttons. The demo
   // personas sit next to the buttons they change, not between the status and the reasons.
   return (
@@ -61,13 +78,14 @@ function ChangeView({ view, onStep, busy, actingAs, setActingAs, context, onAsk 
 
       {m.signals.length > 0 && (
         <Stack space="space.100">
-          <Heading size="small">{`Why it is on hold: ${m.signals.length} warning sign${m.signals.length === 1 ? '' : 's'}`}</Heading>
-          {m.signals.map((s, i) => (
+          <Heading size="small">{`Why it is on hold: ${m.signals.length} warning sign${m.signals.length === 1 ? '' : 's'}${m.signals.length > 1 ? ', strongest first' : ''}`}</Heading>
+          {signs.map((s, i) => (
             <Inline key={i} space="space.100" alignBlock="start">
               <Box xcss={tag}><Lozenge appearance={SEVERITY[s.severity]}>{s.severity}</Lozenge></Box>
               <Text>{s.text} <Rule rule={s.rule} url={s.ruleUrl} /></Text>
             </Inline>
           ))}
+          {m.signals.length > FIRST && <More open={allSigns} onToggle={() => setAllSigns((x) => !x)} more={`Show the other ${m.signals.length - FIRST}`} less={`Show the strongest ${FIRST} only`} />}
         </Stack>
       )}
 
@@ -115,8 +133,9 @@ function ChangeView({ view, onStep, busy, actingAs, setActingAs, context, onAsk 
 
       {m.history.length > 0 && (
         <Stack space="space.050">
-          <Heading size="xsmall">History</Heading>
-          {m.history.map((h, i) => <Text key={i} size="small" color="color.text.subtle">{h.at.slice(0, 16).replace('T', ' ')} UTC · {h.event} · <Who who={h.who} raw={h.by} /></Text>)}
+          <Heading size="xsmall">{m.history.length > FIRST ? `History (${m.history.length}), newest first` : 'History'}</Heading>
+          {history.map((h, i) => <Text key={i} size="small" color="color.text.subtle">{h.at.slice(0, 16).replace('T', ' ')} UTC · {h.event} · <Who who={h.who} raw={h.by} /></Text>)}
+          {m.history.length > FIRST && <More open={allHistory} onToggle={() => setAllHistory((x) => !x)} more={`Show all ${m.history.length}`} less={`Show the newest ${FIRST} only`} />}
         </Stack>
       )}
     </Stack>

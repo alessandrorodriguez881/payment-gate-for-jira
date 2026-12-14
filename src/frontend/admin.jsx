@@ -326,8 +326,10 @@ const SignForBank = ({ version }) => {
         </Stack>
       ))}
       <Heading size="small">3. Verify just before upload</Heading>
-      <Text>Paste the file just before you upload it to the bank portal: the gate says whether it is exactly a signed file and, if not, which line changed.</Text>
-      <Label labelFor="verify-file">File to upload</Label>
+      <Text>Choose the file just before you upload it to the bank portal: the gate says whether it is exactly a signed file and, if not, which line changed.</Text>
+      {/* 14-dec, night (the jury: "XML pasted into text boxes"): choose the file itself, as in step 1. */}
+      <FilePicker label="File to upload" description="The signed CSV or pain.001 XML" onChange={(files) => { const f = files?.[0]; if (f) tryText(f.data); }} />
+      <Label labelFor="verify-file">Or paste it</Label>
       <TextArea id="verify-file" key={`v-${vKey}`} isMonospaced defaultValue={vText} minimumRows={5} onChange={(e) => setVText(e.target.value)} />
       <Box><Button appearance="primary" isDisabled={busy || !vText.trim()} onClick={() => verify(vText)}>{busy ? 'Checking…' : 'Verify'}</Button></Box>
       {verdict && <Verdict v={verdict} />}
