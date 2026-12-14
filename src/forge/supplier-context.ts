@@ -140,13 +140,14 @@ const pageUrl = (p: GraphPage) => {
 };
 
 type Hit = IssueHit & { more?: number };
+const titleKey = (s?: string) => String(s ?? '').trim().replace(/\s+/g, ' ').toLowerCase();
 
 /** The search comes newest first: the first issue with a title stays, and counts the others with that title. */
 function foldRepeats(hits: IssueHit[]): Hit[] {
   const out: Hit[] = [];
   const byTitle = new Map<string, Hit>();
   for (const h of hits) {
-    const title = String(h.summary ?? '').trim().replace(/\s+/g, ' ').toLowerCase();
+    const title = titleKey(h.summary);
     const first = title ? byTitle.get(title) : undefined;
     if (first) { first.more = (first.more ?? 0) + 1; continue; }
     const kept: Hit = { ...h };
@@ -204,9 +205,12 @@ export async function supplierContext(
     phrase && jira.searchIssues ? within(() => jira.searchIssues!(supplierJql(phrase), MAX_SEARCH), deadline) : skipped<IssueHit[]>(),
     phrase && graph && viewerAri ? within(() => graph.pagesOf(viewerAri), deadline) : skipped<GraphPage[]>(),
   ]);
-  // The same title again (the same email forwarded more than once, or the demo run twice) is one line, the
-  // newest, with how many more there are, so the team's other work with the supplier still shows (14-dec).
-  const issues = found.ok ? foldRepeats(found.value.filter((i) => i.key !== issueKey)).slice(0, MAX_ISSUES) : [];
+  // Issues with this request's own title are other copies of the same email, not what the team knows; any
+  // other title found again (a monthly invoice) is one line, the newest, with how many more (14-dec).
+  const ownTitle = found.ok ? titleKey(found.value.find((i) => i.key === issueKey)?.summary) : '';
+  const issues = found.ok
+    ? foldRepeats(found.value.filter((i) => i.key !== issueKey && !(ownTitle && titleKey(i.summary) === ownTitle))).slice(0, MAX_ISSUES)
+    : [];
   const pages = mine.ok ? mine.value.filter((p) => names(p.title, phrase)).slice(0, MAX_PAGES) : [];
 
   // 2. Who commented on the newest of those issues, and who wrote those pages (graph), side by side.
