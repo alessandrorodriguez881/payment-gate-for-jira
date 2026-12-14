@@ -166,8 +166,13 @@ export const TRY_IT_TICKET = {
  * supplier, assigned to the person who set up the demo, so a brand-new site has something to show.
  * They carry no request and no run, so the gate ignores them. Made once; a re-run reuses them.
  */
+/** An IBAN in groups of four, as an invoice prints it. */
+const groupIban = (iban: string) => normalizeIban(iban).replace(/(.{4})/g, '$1 ').trim();
+
 export const DEMO_HISTORY = [
-  { id: 'HIST-LUMA-1', summary: 'Luma Print: approve the November print invoice (demo)', text: 'Invoice LP-2026-118 from Luma Print S.r.l. (demo): 3,150.00 EUR for the winter catalogue. It matches the purchase order.' },
+  // The invoice gives the account on file, as a real one would, so the panel can show which accounts earlier
+  // issues name (14-dec; a new id, so a site with the older invoice gets this one too).
+  { id: 'HIST-LUMA-1B', summary: 'Luma Print: approve the November print invoice (demo)', text: `Invoice LP-2026-118 from Luma Print S.r.l. (demo): 3,150.00 EUR for the winter catalogue, to be paid to ${groupIban(VENDORS.find((v) => v.id === 'V-LUMA')!.verifiedIban)} as usual. It matches the purchase order.` },
   { id: 'HIST-LUMA-2', summary: 'Luma Print: quote for the 2027 brochure reprint (demo)', text: 'Ask Luma Print S.r.l. (demo) for a quote: 5,000 brochures, delivered in January.' },
   { id: 'HIST-ACME-1', summary: 'Acme Supplies: delivery address for the January order (demo)', text: 'Acme Supplies S.L. (demo) asked where to deliver the January order of office supplies.' },
 ];

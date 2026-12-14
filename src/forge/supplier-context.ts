@@ -7,7 +7,9 @@
 //    shows the colleague list on file, as before, and a quiet note.
 //  - No bank data leaves the app: the Jira search gets the supplier's name without its legal form, the
 //    graph gets IDs (ARIs) only, and a full IBAN in a title is shown masked, as everywhere in the app.
-import { maskIban } from '../core/iban';
+//  - Which accounts those issues name (14-dec): the app reads the issues the search returns and looks, on
+//    its side, for the account on file and the requested one. It sends no account to Jira and shows them masked.
+import { maskIban, normalizeIban } from '../core/iban';
 import { coreName, ibansIn } from '../core/request-draft';
 import { appIssue } from './site';
 import { who, type Who } from './panel-model';
@@ -33,7 +35,7 @@ export interface ContextPerson {
 export interface ContextItem { kind: 'issue' | 'page'; title: string; url: string; updated?: string }
 export type SupplierContext =
   | { kind: 'none' }
-  | { kind: 'context'; supplier: string; short: string; people: ContextPerson[]; hint?: string; related: ContextItem[]; note?: string; needsConsent?: true };
+  | { kind: 'context'; supplier: string; short: string; people: ContextPerson[]; hint?: string; accounts?: string; related: ContextItem[]; note?: string; needsConsent?: true };
 
 type Role = 'assigned' | 'reported' | 'commented' | 'contributed';
 /** What one person did around the supplier: how many issues or pages per role, and when last (ms). */
@@ -157,6 +159,28 @@ function foldRepeats(hits: IssueHit[]): Hit[] {
   return out;
 }
 
+const keysText = (keys: string[]) => (keys.length <= 3 ? keys.join(', ').replace(/, ([^,]*)$/, ' and $1') : `${keys.slice(0, 3).join(', ')} and ${keys.length - 3} more`);
+
+/**
+ * Where the account on file and the requested one appear in the earlier issues that name the supplier
+ * (14-dec, "context that decides"): an invoice that gave the account on file, and no earlier issue that
+ * gave the new one, say more than a list of titles. Undefined when no issue names either account. The
+ * accounts are found by the app in the text the search returned, and shown masked.
+ */
+export function accountsLine(hits: IssueHit[], onFile: string, requested: string, short: string, capped = false): string | undefined {
+  const want = { onFile: normalizeIban(onFile), requested: normalizeIban(requested) };
+  const seen = { onFile: [] as string[], requested: [] as string[] };
+  for (const h of hits) {
+    const named = new Set(ibansIn(h.text ?? h.summary ?? ''));
+    if (want.onFile && named.has(want.onFile)) seen.onFile.push(h.key);
+    if (want.requested && want.requested !== want.onFile && named.has(want.requested)) seen.requested.push(h.key);
+  }
+  if (!seen.onFile.length && !seen.requested.length) return undefined;
+  const where = (keys: string[]) => (keys.length ? `appears in ${keysText(keys)}` : 'appears in none');
+  const scope = capped ? `In the newest ${hits.length} earlier issues that name ${short}` : `In the earlier issues that name ${short}`;
+  return `${scope}, the account on file (${maskIban(onFile)}) ${where(seen.onFile)}; the requested one (${maskIban(requested)}) ${where(seen.requested)}.`;
+}
+
 function relatedWork(issues: Hit[], pages: GraphPage[]): ContextItem[] {
   return [
     ...issues.map((i): ContextItem => ({ kind: 'issue', title: maskAccounts(`${i.key} ${i.summary}`.trim()) + (i.more ? ` (and ${i.more} more with this title)` : ''), url: `/browse/${encodeURIComponent(i.key)}`, updated: i.updated })),
@@ -212,6 +236,8 @@ export async function supplierContext(
     ? foldRepeats(found.value.filter((i) => i.key !== issueKey && !(ownTitle && titleKey(i.summary) === ownTitle))).slice(0, MAX_ISSUES)
     : [];
   const pages = mine.ok ? mine.value.filter((p) => names(p.title, phrase)).slice(0, MAX_PAGES) : [];
+  const earlier = found.ok ? found.value.filter((i) => i.key !== issueKey && !(ownTitle && titleKey(i.summary) === ownTitle)) : [];
+  const accounts = accountsLine(earlier, rec.vendor.verifiedIban, rec.pending.request.newIban, short, found.ok && found.value.length >= MAX_SEARCH);
 
   // 2. Who commented on the newest of those issues, and who wrote those pages (graph), side by side.
   const commented = opts.cloudId ? issues.slice(0, MAX_COMMENTED).map((i) => ({ key: i.key, ari: `ari:cloud:jira:${opts.cloudId}:issue/${i.id}` })) : [];
@@ -265,7 +291,7 @@ export async function supplierContext(
     : `Teamwork Graph had nothing on ${short} yet.`;
   const hint = hintFor(rec, people);
   return {
-    kind: 'context', supplier: rec.vendor.name, short, people, ...(hint ? { hint } : {}), related: relatedWork(issues, pages),
+    kind: 'context', supplier: rec.vendor.name, short, people, ...(hint ? { hint } : {}), ...(accounts ? { accounts } : {}), related: relatedWork(issues, pages),
     ...(note ? { note } : {}), ...(consent !== undefined ? { needsConsent: true as const } : {}),
   };
 }

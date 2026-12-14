@@ -9,7 +9,8 @@ export interface ProjectRef { id: string; key: string; name: string; issueTypeId
 /** A Jira account as a search returns it: accountType "atlassian" is a person; "app" and "customer" are not. */
 export interface JiraAccount { accountId: string; accountType?: string; active?: boolean }
 /** One issue of a Jira search, with what the supplier context needs (11-dec). id is the numeric one. */
-export interface IssueHit { id: string; key: string; summary: string; updated?: string; assignee?: JiraAccount; reporter?: JiraAccount }
+/** text: the summary and description as plain text, read so the app can see which accounts an issue names (14-dec). */
+export interface IssueHit { id: string; key: string; summary: string; updated?: string; assignee?: JiraAccount; reporter?: JiraAccount; text?: string }
 
 export interface JiraPort {
   /** The project the demo writes into: key PAY if it exists, else the first software/business project. */
@@ -162,12 +163,13 @@ export class ForgeJira implements JiraPort {
   // As the person (asUser): the panel must not show issues they cannot open. The first time, Forge may
   // ask them to "Allow access"; the supplier context handles that (supplier-context.ts).
   async searchIssues(jql: string, max: number) {
-    const res = await api.asUser().requestJira(route`/rest/api/3/search/jql?jql=${jql}&fields=summary,updated,assignee,reporter&maxResults=${max}`, { headers: { Accept: 'application/json' } });
+    const res = await api.asUser().requestJira(route`/rest/api/3/search/jql?jql=${jql}&fields=summary,updated,assignee,reporter,description&maxResults=${max}`, { headers: { Accept: 'application/json' } });
     if (!res.ok) throw new Error(`Jira search failed (${res.status})`);
-    const body = (await res.json()) as { issues?: { id?: string | number; key?: string; fields?: { summary?: string; updated?: string; assignee?: RawAccount; reporter?: RawAccount } }[] };
+    const body = (await res.json()) as { issues?: { id?: string | number; key?: string; fields?: { summary?: string; updated?: string; assignee?: RawAccount; reporter?: RawAccount; description?: unknown } }[] };
     return (body.issues ?? []).flatMap((i): IssueHit[] => (i.id !== undefined && i.key ? [{
       id: String(i.id), key: i.key, summary: i.fields?.summary ?? '', updated: i.fields?.updated,
       assignee: account(i.fields?.assignee), reporter: account(i.fields?.reporter),
+      text: `${i.fields?.summary ?? ''}\n${typeof i.fields?.description === 'string' ? i.fields.description : adfText(i.fields?.description)}`.trim(),
     }] : []));
   }
 }

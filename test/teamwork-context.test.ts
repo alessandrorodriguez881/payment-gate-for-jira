@@ -7,8 +7,10 @@ import assert from 'node:assert/strict';
 import { MemoryStore } from '../src/forge/store.ts';
 import type { IssueHit, JiraPort, ProjectRef } from '../src/forge/jira.ts';
 import type { GraphPage, TeamworkGraphPort } from '../src/forge/teamwork-graph.ts';
-import { CONTEXT_TIME_BOX_MS, maskAccounts, rankPeople, searchPhrase, supplierContext, supplierJql, type Activity } from '../src/forge/supplier-context.ts';
-import { issueView, recordStepFor, reportChange, sampleSupplierCsv, samplePaymentFile, setupSite, validateIssue } from '../src/forge/site.ts';
+import { accountsLine, CONTEXT_TIME_BOX_MS, maskAccounts, rankPeople, searchPhrase, supplierContext, supplierJql, type Activity } from '../src/forge/supplier-context.ts';
+import { DEMO_HISTORY, issueView, recordStepFor, reportChange, sampleSupplierCsv, samplePaymentFile, setupSite, validateIssue } from '../src/forge/site.ts';
+import { draftFromText } from '../src/core/request-draft.ts';
+import { VENDORS } from '../src/core/demo-data.ts';
 import { checkPaymentFile, importSuppliers, recordStep, toState } from '../src/forge/handlers.ts';
 import { canPay, type Caller } from '../src/core/gate.ts';
 import { makeIban, maskIban } from '../src/core/iban.ts';
@@ -276,6 +278,43 @@ test('the same title again is one line, with how many more, so the team\'s other
   assert.deepEqual(c.related.map((r) => r.title), ['SD-7 Kite Freight: invoice 7790', 'SD-43 Kite Freight: monthly invoice (and 2 more with this title)']);
 });
 
+test('which accounts earlier issues name: the one on file in an invoice, the requested one in none; found by the app, shown masked (14-dec)', async () => {
+  const grouped = (iban: string) => iban.replace(/(.{4})/g, '$1 ').trim();
+  const { store, jira, key } = await kiteSite([], VIEWER);
+  jira.hits = [
+    { id: '10050', key, summary: 'Bank-detail change: Kite Freight B.V. (demo)', text: `Pay ${KITE_NEW} from now on`, updated: '2026-12-11T09:00:00.000+0000' },
+    { id: '10051', key: 'SD-50', summary: 'Fwd: Change of bank details', text: `Kite Freight: our new account is ${grouped(KITE_NEW)}`, updated: '2026-12-10T09:00:00.000+0000' },
+    { id: '10052', key: 'SD-51', summary: 'Kite Freight: invoice 7790', text: `Kite Freight: invoice 7790, 1,200.00 EUR to ${grouped(KITE_ON_FILE)}.`, updated: '2026-12-01T09:00:00.000+0000' },
+    { id: '10053', key: 'SD-52', summary: 'Kite Freight price list 2027', text: 'No account here.', updated: '2026-11-20T09:00:00.000+0000' },
+  ];
+  let c = ctxOf(await supplierContext(store, jira, undefined, key, VIEWER, { cloudId: CLOUD }));
+  // SD-50 has another title, so it is not a copy of this request's email: the new account counts there.
+  assert.equal(c.accounts, `In the earlier issues that name Kite, the account on file (${maskIban(KITE_ON_FILE)}) appears in SD-51; the requested one (${maskIban(KITE_NEW)}) appears in SD-50.`);
+  assert.ok(!c.accounts!.includes(KITE_NEW) && !c.accounts!.includes(KITE_ON_FILE), 'never a full account');
+  assert.ok(jira.searches.every((q) => !/\d{6}/.test(q)), 'no account is sent to Jira');
+  // Without SD-50, the new account is in none of them; with neither account, no line at all.
+  jira.hits = (jira.hits as IssueHit[]).filter((h) => h.key !== 'SD-50');
+  c = ctxOf(await supplierContext(store, jira, undefined, key, VIEWER, { cloudId: CLOUD }));
+  assert.match(c.accounts!, /appears in SD-51; the requested one \(NL.. .... 0707\) appears in none\.$/);
+  jira.hits = (jira.hits as IssueHit[]).filter((h) => h.key !== 'SD-51');
+  c = ctxOf(await supplierContext(store, jira, undefined, key, VIEWER, { cloudId: CLOUD }));
+  assert.equal(c.accounts, undefined);
+  // The unit: more than three keys, and a search that hit its cap says so.
+  const many = ['SD-1', 'SD-2', 'SD-3', 'SD-4', 'SD-5'].map((k, i) => ({ id: String(i), key: k, summary: `Invoice ${k}`, text: `to ${KITE_ON_FILE}` }));
+  assert.equal(accountsLine(many, KITE_ON_FILE, KITE_NEW, 'Kite', true), `In the newest 5 earlier issues that name Kite, the account on file (${maskIban(KITE_ON_FILE)}) appears in SD-1, SD-2, SD-3 and 2 more; the requested one (${maskIban(KITE_NEW)}) appears in none.`);
+  assert.equal(accountsLine(many.slice(0, 2), KITE_ON_FILE, KITE_NEW, 'Kite'), `In the earlier issues that name Kite, the account on file (${maskIban(KITE_ON_FILE)}) appears in SD-1 and SD-2; the requested one (${maskIban(KITE_NEW)}) appears in none.`);
+});
+
+test('the demo: Luma\'s earlier invoice gives the account on file, and the ticket path does not read it as a new account (14-dec)', () => {
+  const luma = VENDORS.find((v) => v.id === 'V-LUMA')!;
+  const invoice = DEMO_HISTORY.find((h) => h.id === 'HIST-LUMA-1B')!;
+  assert.ok(invoice.text.replace(/\s/g, '').includes(luma.verifiedIban), 'the invoice gives the account on file');
+  const draft = draftFromText(`${invoice.summary}\n${invoice.text}`, VENDORS);
+  assert.equal(draft.newIban, undefined, 'no new account: the trigger leaves the invoice alone');
+  assert.equal(accountsLine([{ id: '1', key: 'PAY-8', summary: invoice.summary, text: `${invoice.summary}\n${invoice.text}` }], luma.verifiedIban, makeIban('GB', 'WEST12345698765432'), 'Luma'),
+    `In the earlier issues that name Luma, the account on file (${maskIban(luma.verifiedIban)}) appears in PAY-8; the requested one (${maskIban(makeIban('GB', 'WEST12345698765432'))}) appears in none.`);
+});
+
 test('time-boxed: a graph or a Jira search that never answers costs at most the time box, and the rest still shows', async () => {
   const { store, jira, key } = await kiteSite([BOB]);
   jira.hits = kiteHits(key);
@@ -428,9 +467,9 @@ test('the real adapters: the graph gets only ARIs, as the person; a shape it ref
     assert.equal(search.meta.provider, 'user', 'the search runs as the person: only issues they may see');
     const q = new URLSearchParams(search.path.split('?')[1]);
     assert.equal(q.get('jql'), 'text ~ "\\"Kite Freight\\"" ORDER BY updated DESC');
-    assert.equal(q.get('fields'), 'summary,updated,assignee,reporter');
+    assert.equal(q.get('fields'), 'summary,updated,assignee,reporter,description');
     assert.equal(q.get('maxResults'), '11');
-    assert.deepEqual(hits, [{ id: '10011', key: 'SD-4', summary: 'Kite Freight: invoice', updated: '2026-12-10T09:00:00.000+0100', assignee: person(ALICE), reporter: undefined }]);
+    assert.deepEqual(hits, [{ id: '10011', key: 'SD-4', summary: 'Kite Freight: invoice', updated: '2026-12-10T09:00:00.000+0100', assignee: person(ALICE), reporter: undefined, text: 'Kite Freight: invoice' }]);
   } finally {
     g.__forge_fetch__ = saved.fetch;
     g.__forge_runtime__ = saved.runtime;
