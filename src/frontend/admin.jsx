@@ -271,6 +271,7 @@ const SignForBank = ({ version }) => {
   // 14-dec, night (fresh-eyes review): only the newest check may answer. Two files chosen quickly, or text edited
   // while a check runs, must not leave an older file's verdict on screen.
   const vSeq = useRef(0);
+  const [vFile, setVFile] = useState(undefined); // a chosen file shows by its name, never as base64 in the box
   const load = () => invoke('listReleases').then(setPage).catch((e) => setPage({ error: failedLoad(e) }));
   useEffect(() => { load(); }, [version]);
   const approve = async (id, actingAs) => {
@@ -286,7 +287,9 @@ const SignForBank = ({ version }) => {
     finally { if (mine === vSeq.current) setBusy(false); }
   };
   const editText = (t) => { vSeq.current += 1; setVText(t); setVerdict(undefined); setBusy(false); };
-  const tryText = (t) => { setVText(t); setVKey((k) => k + 1); verify(t); };
+  const tryText = (t) => { setVFile(undefined); setVText(t); setVKey((k) => k + 1); verify(t); };
+  const pickFile = (files) => { const f = files?.[0]; if (!f) return; setVFile(f.name); setVText(f.data); verify(f.data); };
+  const pasteInstead = () => { vSeq.current += 1; setVFile(undefined); setVText(''); setVKey((k) => k + 1); setVerdict(undefined); setBusy(false); };
 
   if (page === undefined) return <Spinner label="Loading" />;
   if (page.error) return <SectionMessage appearance="error" title="Could not load the files for the bank"><Text>{page.error}</Text></SectionMessage>;
@@ -341,9 +344,16 @@ const SignForBank = ({ version }) => {
       <Heading size="small">3. Verify just before upload</Heading>
       <Text>Choose the file just before you upload it to the bank portal: the gate says whether it is exactly a signed file and, if not, which line changed.</Text>
       {/* 14-dec, night (the jury: "XML pasted into text boxes"): choose the file itself, as in step 1. */}
-      <FilePicker label="File to upload" description="The signed CSV or pain.001 XML" onChange={(files) => { const f = files?.[0]; if (f) tryText(f.data); }} />
-      <Label labelFor="verify-file">Or paste it</Label>
-      <TextArea id="verify-file" key={`v-${vKey}`} isMonospaced defaultValue={vText} minimumRows={5} onChange={(e) => editText(e.target.value)} />
+      {/* The file reaches the server as base64 (decodeUpload); the page shows its name, as in step 1. */}
+      <FilePicker label="File to upload" description="The signed CSV or pain.001 XML" onChange={pickFile} />
+      {vFile
+        ? <Inline space="space.100" alignBlock="center"><Text>File chosen: {vFile}</Text><Button appearance="subtle" onClick={pasteInstead}>Paste a file instead</Button></Inline>
+        : (
+          <Stack space="space.050">
+            <Label labelFor="verify-file">Or paste it</Label>
+            <TextArea id="verify-file" key={`v-${vKey}`} isMonospaced defaultValue={vText} minimumRows={5} onChange={(e) => editText(e.target.value)} />
+          </Stack>
+        )}
       <Box><Button appearance="primary" isDisabled={busy || !vText.trim()} onClick={() => verify(vText)}>{busy ? 'Checking…' : 'Verify'}</Button></Box>
       {verdict && <Verdict v={verdict} />}
       <Text>{page.key ? `This site's signing key: Ed25519, fingerprint ${page.key.fingerprint}. The private key stays in the app's secret storage and never reaches this page.` : "The app makes its signing key (Ed25519) the first time a file is signed. The private key stays in the app's secret storage."}</Text>
