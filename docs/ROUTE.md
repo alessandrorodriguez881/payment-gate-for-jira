@@ -44,6 +44,7 @@ On 28-nov the route was walked on a brand-new Jira site, as a judge would: steps
 ## What the app creates, and how to remove it
 
 - **In Jira,** in the first space (project) the app finds: 3 bank-detail change requests, 1 payment run and 3 earlier issues about Luma Print and Acme, plus the ticket "Fwd: Change of bank details" from **Try it in 60 seconds**. The app comments on the issues it works on and keeps its state in issue properties (`payment-gate-status`, which JQL reads as `paymentGateState`, `payment-gate-export`, read as `paymentGateExport`, and three more for its own records).
+- **Look back** (on the app's page, at the end of **Start here**) only reads issues: it creates and changes nothing.
 - **In Confluence,** only if the app is installed there too: one page, "AP-POL-07 Supplier bank detail changes".
 - **In the app's own storage (Forge):** the invented suppliers and their requests, any supplier you import, the signed files, each AI agent's mandate and daily total, and the site's signing key. Nothing leaves Atlassian ([privacy policy](../PRIVACY.md)).
 
