@@ -4,10 +4,10 @@
 // verified before upload; 4-dec) and the supplier import from the ERP.
 import React, { useEffect, useState } from 'react';
 import ForgeReconciler, {
-  Badge, Box, Button, DynamicTable, FilePicker, Heading, Inline, Label, Link, Lozenge, SectionMessage, Select, Spinner, Stack,
+  Badge, Box, Button, Code, DynamicTable, FilePicker, Heading, Inline, Label, Link, Lozenge, SectionMessage, Select, Spinner, Stack,
   Strong, Tab, TabList, TabPanel, Tabs, Text, TextArea, Textfield, User, xcss,
 } from '@forge/react';
-import { invoke, router } from '@forge/bridge';
+import { invoke, rovo, router } from '@forge/bridge';
 
 const LOZENGE = { PAY: 'success', HOLD: 'moved', BLOCK: 'removed', ESCALATE: 'inprogress' };
 const money = (n) => Number(n).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
@@ -460,6 +460,53 @@ const LookBack = () => {
   );
 };
 
+// "On this site" (14-dec, night; the jury: a judge's site may lack the bonus parts, and the judge would not
+// know why): what each extra adds and whether this site has it. Rovo from Forge's bridge; Confluence (as
+// the app) and Teamwork Graph (as you) from the resolver. Read-only.
+const SITE_STATE = { yes: ['success', 'on this site'], 'not-yet': ['moved', 'not yet'], no: ['default', 'not here'], consent: ['inprogress', 'needs you'] };
+const SITE_PART = { rovo: 'Rovo', confluence: 'Confluence', graph: 'Teamwork Graph' };
+const TAG = xcss({ flexShrink: 0 });
+const OnThisSite = () => {
+  const [busy, setBusy] = useState(false);
+  const [r, setR] = useState(undefined);
+  const go = async (ask) => {
+    setBusy(true);
+    try {
+      const rovoOn = await Promise.resolve().then(() => rovo.isEnabled()).then((x) => x === true).catch(() => false);
+      const site = await invoke('siteCheck', ask ? { ask: true } : {});
+      setR({ ...site, rovoOn });
+    } catch (e) {
+      const consent = /NEEDS_AUTHENTICATION|authenticat|consent/i.test(`${e?.name ?? ''} ${e?.message ?? ''} ${String(e)}`);
+      setR({ ok: false, message: consent ? 'Allow access in the window Forge opened, then press "Check this site" again.' : `The check did not finish (${String(e).slice(0, 120)}). Press the button again.` });
+    } finally { setBusy(false); }
+  };
+  const rovoLine = r?.ok && (r.rovoOn
+    ? ['rovo', 'yes', 'The Payment Gate agent is in Rovo chat, and the issue panel has "Ask the Payment Gate agent in Rovo".']
+    : ['rovo', 'no', 'Rovo is not on for this site, so the agent and its button stay hidden; the gate works the same. An admin can turn Rovo on in Atlassian Administration.']);
+  const lines = r?.ok ? [rovoLine, ...r.checks.map((c) => [c.part, c.state, c.text])] : [];
+  return (
+    <Stack space="space.100">
+      <Heading size="small">On this site</Heading>
+      <Text>The gate needs Jira alone. Rovo, Confluence and Teamwork Graph add to it where a site has them: check what this one has (nothing is changed).</Text>
+      <Box><Button isDisabled={busy} onClick={() => go(false)}>{busy ? 'Checking…' : 'Check this site'}</Button></Box>
+      {r && !r.ok && <SectionMessage appearance="warning"><Text>{r.message}</Text></SectionMessage>}
+      {r?.ok && (
+        <Stack space="space.100">
+          {lines.map(([part, state, text]) => (
+            <Inline key={part} space="space.100" alignBlock="start">
+              <Box xcss={TAG}><Lozenge appearance={SITE_STATE[state][0]}>{SITE_STATE[state][1]}</Lozenge></Box>
+              <Text><Strong>{SITE_PART[part]}:</Strong> {text}</Text>
+            </Inline>
+          ))}
+          {r.checks.some((c) => c.state === 'consent') && <Box><Button appearance="subtle" isDisabled={busy} onClick={() => go(true)}>Allow access</Button></Box>}
+          <Text><Strong>Your own AI agent (MCP):</Strong> a site admin turns on the app's tools (admin.atlassian.com → Apps → Sites → this site → Connected apps → Payment Gate → Tools → Enable tools); then add Atlassian's MCP server with this app's address and ask your agent to pay a supplier. It needs Payment Gate installed in Jira only: where it is also installed in Confluence, the calls reach that installation, which has no suppliers (a known Atlassian issue, with a fix rolling out), and the tools say so.</Text>
+          {r.mcp && <Code>{r.mcp}</Code>}
+        </Stack>
+      )}
+    </Stack>
+  );
+};
+
 const StartHere = ({ data, admin, onSetup }) => {
   const [busy, setBusy] = useState(undefined); // 'tryIt' or 'setupDemo' while it runs
   const [result, setResult] = useState(undefined);
@@ -511,6 +558,7 @@ const StartHere = ({ data, admin, onSetup }) => {
         <Text>Your own suppliers: tab "Suppliers".</Text>
       </Inline>
       <LookBack />
+      <OnThisSite />
     </Stack>
   );
 };

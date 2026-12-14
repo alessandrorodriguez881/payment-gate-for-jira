@@ -1,7 +1,7 @@
 // Forge entry point: thin wiring from Forge events to the tested handlers (src/forge/*).
 // Payload shapes to be confirmed on the dev site (17-nov-2026; see PLAN.md in the hackathon folder).
 import Resolver from '@forge/resolver';
-import api, { route } from '@forge/api';
+import api, { getAppContext, route } from '@forge/api';
 import { KvsStore } from './forge/kvs-store';
 import { ForgeJira } from './forge/jira';
 import { ForgeConfluence } from './forge/confluence';
@@ -16,6 +16,7 @@ import { decodeUpload, fileTooBig } from './core/payment-file';
 import { adminOnly, adminStatus, appIssue, issueView, onIssueCreatedFor, recordStepFor, reportChange, reportFromIssue, runFromFile, samplePaymentFile, sampleSupplierCsv, setupSite, supplierChoices, tryItSite, takeIn, validateIssue } from './forge/site';
 import type { Step } from './forge/handlers';
 import { lookBack } from './forge/look-back';
+import { siteCheck } from './forge/site-check';
 
 const store = new KvsStore();
 const jira = new ForgeJira();
@@ -77,6 +78,16 @@ resolver.define('setupDemo', async ({ context }: any) =>
   adminOnly(jira, accountOf(context), 'set up the demo', () => setupSite(store, jira, now(), confluence, accountOf(context))));
 // Read-only, as the person: the tickets of the last 90 days that give a new account for a known supplier (14-dec).
 resolver.define('lookBack', async () => lookBack(store, jira));
+// "On this site" (14-dec, night): read-only; Confluence as the app, Teamwork Graph as the person.
+const appIdOf = (): string | undefined => { try { return getAppContext().appAri.appId; } catch { return undefined; } };
+resolver.define('siteCheck', async ({ payload, context }: any) => siteCheck({
+  confluence: async () => {
+    const r = await api.asApp().requestConfluence(route`/wiki/api/v2/spaces?limit=1`);
+    return { ok: r.ok, status: r.status };
+  },
+  graph,
+  appId: appIdOf(),
+}, accountOf(context), { ask: payload?.ask === true }));
 resolver.define('tryIt', async ({ context }: any) =>
   adminOnly(jira, accountOf(context), 'set up the demo', () => tryItSite(store, jira, now(), confluence, accountOf(context))));
 resolver.define('listHeld', async () => ({ held: await listHeld(store), issues: await store.getDemoIssues() }));
