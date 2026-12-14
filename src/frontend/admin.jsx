@@ -427,7 +427,7 @@ const Ready = ({ r }) => {
 
 // "Look back: the last 90 days" (14-dec): read-only, as the person. Which recent tickets give a new account
 // for a known supplier, the ones nobody logged in the gate first.
-const LOOK_STATE = { NOT_LOGGED: 'Not logged', ON_HOLD: 'On hold', HANDLED: 'Handled' };
+const LOOK_STATE = { NOT_LOGGED: 'Not logged', ON_HOLD: 'On hold', EARLIER: 'Logged earlier', HANDLED: 'Handled' };
 const LookBack = () => {
   const [busy, setBusy] = useState(false);
   const [r, setR] = useState(undefined);

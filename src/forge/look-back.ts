@@ -8,19 +8,21 @@
 import { maskIban, normalizeIban } from '../core/iban';
 import { draftFromText } from '../core/request-draft';
 import { maskAccounts } from './supplier-context';
+import { STATUS_PROP, type IssueStatus } from './issue-notes';
 import type { JiraPort } from './jira';
 import type { Store, VendorRecord } from './store';
 
 export const LOOK_BACK_JQL = 'created >= -90d ORDER BY created DESC';
 export const LOOK_BACK_MAX = 100;
 
-export type LookBackState = 'NOT_LOGGED' | 'ON_HOLD' | 'HANDLED';
+export type LookBackState = 'NOT_LOGGED' | 'ON_HOLD' | 'EARLIER' | 'HANDLED';
 export interface LookBackRow { key: string; title: string; supplier: string; account: string; state: LookBackState; note: string; url: string }
 export type LookBackResult =
   | { ok: true; checked: number; capped: boolean; rows: LookBackRow[] }
   | { ok: false; message: string };
 
-const ORDER: Record<LookBackState, number> = { NOT_LOGGED: 0, ON_HOLD: 1, HANDLED: 2 };
+const ORDER: Record<LookBackState, number> = { NOT_LOGGED: 0, ON_HOLD: 1, EARLIER: 2, HANDLED: 3 };
+const MAX_PROPS = 30;   // issue reads for the rows the app's own records do not know
 const mentions = (text: string, key: string) => new RegExp(`(^|[^A-Z0-9-])${key.replace(/[-]/g, '\\-')}($|[^0-9])`).test(text);
 
 function stateOf(rec: VendorRecord, key: string, accounts: string[]): { state: LookBackState; note: string } {
@@ -55,9 +57,20 @@ export async function lookBack(store: Store, jira: JiraPort): Promise<LookBackRe
     if (!rec || !accounts.length) continue;
     const { state, note } = stateOf(rec, h.key, accounts.map(normalizeIban));
     rows.push({
-      key: h.key, title: maskAccounts(h.summary || h.key), supplier: rec.vendor.name, state, note, url: `/browse/${encodeURIComponent(h.key)}`,
+      key: h.key, title: maskAccounts(`${h.key} ${h.summary ?? ''}`.trim()), supplier: rec.vendor.name, state, note, url: `/browse/${encodeURIComponent(h.key)}`,
       account: accounts.length === 1 ? maskIban(accounts[0]) : `${accounts.length} new accounts`,
     });
+  }
+  // A ticket logged before a demo reset (which starts the app's records again) still carries the app's
+  // status on the issue. Shown as "logged earlier", for display only: the gate itself never reads it.
+  for (const row of rows.filter((x) => x.state === 'NOT_LOGGED').slice(0, MAX_PROPS)) {
+    let status: IssueStatus | undefined;
+    try { status = await jira.getProperty<IssueStatus>(row.key, STATUS_PROP); } catch { status = undefined; }
+    if (!status?.state) continue;
+    row.state = 'EARLIER';
+    row.note = status.state === 'VERIFIED' ? 'The issue says the change was verified in the gate.'
+      : status.state === 'REJECTED' ? 'The issue says the change was rejected in the gate.'
+      : 'Logged in the gate once, but no longer held (another change was open, or the demo was reset): log it again if it still matters.';
   }
   rows.sort((a, b) => ORDER[a.state] - ORDER[b.state]);
   return { ok: true, checked: hits.length, capped: hits.length >= LOOK_BACK_MAX, rows };

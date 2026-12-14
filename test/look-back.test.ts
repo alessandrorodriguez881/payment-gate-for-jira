@@ -16,10 +16,11 @@ const FRAUD = makeIban('GB', 'WEST12345698765432');
 const OTHER = makeIban('FR', '30006000011234567890189');
 const ORBIS_NEW = makeIban('FR', '30006000019999999999999');
 
-function fakeJira(hits: IssueHit[] | Error) {
+function fakeJira(hits: IssueHit[] | Error, props: Record<string, unknown> = {}) {
   const searches: { jql: string; max: number }[] = [];
   const jira = {
     searchIssues: async (jql: string, max: number) => { searches.push({ jql, max }); if (hits instanceof Error) throw hits; return structuredClone(hits); },
+    getProperty: async (key: string) => structuredClone(props[key]),
   } as unknown as JiraPort;
   return { jira, searches };
 }
@@ -34,13 +35,17 @@ test('look back: a ticket nobody logged comes first, a logged one says so, and a
     { id: '3', key: 'PAY-8', summary: 'Luma Print: approve the November print invoice (demo)', text: `Invoice from Luma Print, to be paid to ${grouped(luma.verifiedIban)} as usual.` },
     { id: '4', key: 'PAY-3', summary: 'Bank-detail change: Acme Supplies S.L. (demo) (CR-1)', text: 'New account: LT•• •••• 0666 (the full IBAN is kept only in the app).' },
     { id: '5', key: 'SD-9', summary: `Orbis Facility Services: new bank ${ORBIS_NEW}`, text: `Orbis Facility Services: our bank changed, new IBAN ${ORBIS_NEW}.` },
-  ]);
+    // Logged before a demo reset: the app's records start again, the issue still says so.
+    { id: '6', key: 'PAY-16', summary: 'Fwd: Change of bank details', text: `Luma Print: new IBAN ${grouped(FRAUD)}` },
+  ], { 'PAY-16': { state: 'NOT_APPLIED', supplier: luma.name } });
   const r = await lookBack(store, jira);
   assert.ok(r.ok);
   if (!r.ok) return;
   assert.deepEqual(searches, [{ jql: LOOK_BACK_JQL, max: LOOK_BACK_MAX }], 'one search, for recent issues only: no account is sent to Jira');
-  assert.deepEqual(r.rows.map((x) => [x.key, x.state]), [['PAY-2', 'NOT_LOGGED'], ['SD-9', 'NOT_LOGGED'], ['PAY-23', 'ON_HOLD']]);
-  assert.equal(r.checked, 5);
+  assert.deepEqual(r.rows.map((x) => [x.key, x.state]), [['PAY-2', 'NOT_LOGGED'], ['SD-9', 'NOT_LOGGED'], ['PAY-23', 'ON_HOLD'], ['PAY-16', 'EARLIER']]);
+  assert.equal(r.checked, 6);
+  assert.match(r.rows[3].note, /demo was reset/);
+  assert.ok(r.rows[0].title.startsWith('PAY-2 '), 'each row names its issue');
   assert.equal(r.capped, false);
   const text = JSON.stringify(r.rows);
   for (const iban of [FRAUD, OTHER, ORBIS_NEW]) assert.ok(!text.includes(iban), 'accounts are shown masked, also in a title');
