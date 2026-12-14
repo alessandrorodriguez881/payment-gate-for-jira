@@ -1,8 +1,12 @@
 # Payment Gate for Jira · Codegeist 2026
 
+[![tests](https://github.com/alessandrorodriguez881/payment-gate-for-jira/actions/workflows/tests.yml/badge.svg)](https://github.com/alessandrorodriguez881/payment-gate-for-jira/actions/workflows/tests.yml)
+
 ### Changed bank details? The payment file waits
 
 **When a supplier's bank details change, the gate puts the context in front of whoever is about to pay: the email that asked, its warning signs with the policy rule behind each, what the team already knows about the supplier, and the steps still missing. It holds that supplier until the right, separate people have verified the change, and checks every line of the payment file before it goes to the bank.**
+
+**Demo video (<DURACION_DEL_VIDEO>):** <URL_DEL_VIDEO> · **Install it on your Jira Cloud site:** <ENLACE_DE_INSTALACION> (Forge installation link) · **Try it:** [3 steps, 2 minutes](#for-judges-3-steps-2-minutes)
 
 **Rules decide every payment, not a language model.** The Rovo agent and outside AI agents only ask the gate and explain its answers: they cannot approve a payment or tick a step, the accounts in their answers come back masked, and the key that signs the file for the bank stays in Forge's secret storage.
 
@@ -32,13 +36,7 @@
 
 ![One gate, four payers: a person in Jira, the Rovo agent, outside AI agents over MCP and the Jira workflow ask the same gate, and its rules decide](media/diagram.png)
 
-**Demo video (<DURACION_DEL_VIDEO>):** <URL_DEL_VIDEO>
-
-**Install it on your Jira Cloud site:** <ENLACE_DE_INSTALACION> (Forge installation link)
-
 **Privacy:** the app runs only on Atlassian's Forge platform and sends no data outside Atlassian ([privacy policy](PRIVACY.md)).
-
-[![tests](https://github.com/alessandrorodriguez881/payment-gate-for-jira/actions/workflows/tests.yml/badge.svg)](https://github.com/alessandrorodriguez881/payment-gate-for-jira/actions/workflows/tests.yml)
 
 ## For judges: 3 steps, 2 minutes
 
