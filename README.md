@@ -46,6 +46,8 @@ You need a Jira Cloud site where you are a Jira admin, with at least one space (
 | 2 | **Open PAY-…** (the ticket). In the issue sidebar, open **Payment gate** (reload the issue if it is not there yet). Set **Verification of Payee** to **No match** → **Log it and hold the supplier**. | The app has already commented: the ticket gives an account for Luma Print that is not the one on file. The form is filled in from the email, with why it picked Luma. Then "Luma Print S.r.l. (demo) is ON HOLD": 6 warning signs, each with its policy rule (one is the email's order to AI assistants), and the steps still missing. You logged it, so your own account gets no step; in **Demo personas**, one account can play each other role, and the panel only offers what that person may do. |
 | 3 | Back on the app's page: tab **Payment files** → **Load a sample SEPA file** → **Check the file**. | "Do not send this file as it is: 3 on hold, 1 blocked": Luma's line waits too. Below it, the file for the bank, with only the payable line. |
 
+Two things depend on your site, not on the app: the Rovo button (full route, step 5) shows only when Rovo is on for the site, and Teamwork Graph saw new comments and pages 40 to 50 minutes after they were written on our test site. The related issues from Jira's search show at once, and the gate's answers are the same with them or without them.
+
 That is the idea: a changed bank account waits until the right, separate people verify it, and the payment file shows it before it goes to the bank. [The full route](docs/ROUTE.md) (9 steps, about 10 minutes) adds the Rovo agent, the file signed by two people, Jira refusing the payment run, a request of your own and your own AI agent through MCP.
 
 ## What it does
