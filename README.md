@@ -49,16 +49,21 @@ You need a Jira Cloud site where you are a Jira admin, with at least one space (
 That is the idea: a changed bank account waits until the right, separate people verify it, and the payment file shows it before it goes to the bank. [The full route](docs/ROUTE.md) (9 steps, about 10 minutes) adds the Rovo agent, the file signed by two people, Jira refusing the payment run, a request of your own and your own AI agent through MCP.
 
 ## What it does
-- **Reads each bank-detail change** (one Jira issue each) for warning signs: a look-alike or unknown sender domain, the IBAN's checksum and country, the bank's name check, a big payment due soon, pressure words, a new phone number, orders aimed at an AI assistant, and an account another supplier already has. Each sign cites its rule on a policy page in Confluence.
-- **Holds the supplier until separate people verify the change:** a call-back to the number on file, by someone other than the requester. A risky change also needs a colleague who works with the supplier and two approvers.
-- **Starts from the ticket the email arrived in:** the app comments on the ticket, and its panel proposes the request filled in from the email. A person checks it and logs it.
-- **Keeps the trail in Jira:** a comment for each step, and JQL searches such as `paymentGateState = ON_HOLD`.
-- **Answers every payer with the same rules:** `can-pay` gives PAY, HOLD, BLOCK or ESCALATE to people, the Rovo agent, outside AI agents over MCP and, once an admin adds it to the workflow, a Jira validator that stops the payment run.
-- **Checks the payment file** (CSV, or SEPA `pain.001`) line by line, and returns a file for the bank with only what can be paid.
-- **Two people approve that file, and the app signs it:** "Verify before upload" names any line changed on the way to the bank.
-- **Checks the bank's export of what was paid** when it reaches Jira, so a payment to a held or unknown account is flagged even if it skipped the gate.
-- **Shows what the team knows about the supplier,** from a Jira search and Teamwork Graph: who worked on its issues and pages, and the related work. It only suggests people: who may confirm a change is still the colleague list on file.
-- **Imports suppliers from your ERP** without ever swapping a bank account, a phone number or an email domain.
+One gate, in three moments:
+1. **When the email arrives,** as a Jira issue:
+   - **Starts from the ticket the email arrived in:** the app comments on the ticket, and its panel proposes the request filled in from the email. A person checks it and logs it.
+   - **Reads each bank-detail change** (one Jira issue each) for warning signs: a look-alike or unknown sender domain, the IBAN's checksum and country, the bank's name check, a big payment due soon, pressure words, a new phone number, orders aimed at an AI assistant, and an account another supplier already has. Each sign cites its rule on a policy page in Confluence.
+   - **Shows what the team knows about the supplier,** from a Jira search and Teamwork Graph: who worked on its issues and pages, and the related work. It only suggests people: who may confirm a change is still the colleague list on file.
+2. **Until separate people verify the change:**
+   - **Holds the supplier:** a call-back to the number on file, by someone other than the requester. A risky change also needs a colleague who works with the supplier and two approvers.
+   - **Answers every payer with the same rules:** `can-pay` gives PAY, HOLD, BLOCK or ESCALATE to people, the Rovo agent, outside AI agents over MCP and, once an admin adds it to the workflow, a Jira validator that stops the payment run.
+   - **Keeps the trail in Jira:** a comment for each step, and JQL searches such as `paymentGateState = ON_HOLD`.
+3. **Before and after the bank:**
+   - **Checks the payment file** (CSV, or SEPA `pain.001`) line by line, and returns a file for the bank with only what can be paid.
+   - **Two people approve that file, and the app signs it:** "Verify before upload" names any line changed on the way to the bank.
+   - **Checks the bank's export of what was paid** when it reaches Jira, so a payment to a held or unknown account is flagged even if it skipped the gate.
+
+And it **imports suppliers from your ERP** without ever swapping a bank account, a phone number or an email domain.
 
 Each one in detail: [docs/FEATURES.md](docs/FEATURES.md).
 
