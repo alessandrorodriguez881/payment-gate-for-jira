@@ -29,10 +29,10 @@ function stateOf(rec: VendorRecord, key: string, accounts: string[]): { state: L
   const p = rec.pending;
   if (p?.issueKey === key) {
     return p.status.state === 'ON_HOLD'
-      ? { state: 'ON_HOLD', note: 'Logged in the gate: the supplier is on hold until separate people verify the change.' }
+      ? { state: 'ON_HOLD', note: 'Payments wait until separate people verify the change.' }
       : { state: 'HANDLED', note: 'Logged in the gate.' };
   }
-  if (accounts.some((a) => rec.rejectedIbans.map(normalizeIban).includes(a))) return { state: 'HANDLED', note: 'Logged in the gate, and the account was rejected.' };
+  if (accounts.some((a) => rec.rejectedIbans.map(normalizeIban).includes(a))) return { state: 'HANDLED', note: 'The account was rejected in the gate.' };
   if (rec.applied?.includes(key) || rec.history.some((h) => mentions(h.event, key))) return { state: 'HANDLED', note: 'Logged in the gate.' };
   return { state: 'NOT_LOGGED', note: 'Nobody logged it in the gate: check that no payment went to this account.' };
 }
@@ -70,7 +70,7 @@ export async function lookBack(store: Store, jira: JiraPort): Promise<LookBackRe
     row.state = 'EARLIER';
     row.note = status.state === 'VERIFIED' ? 'The issue says the change was verified in the gate.'
       : status.state === 'REJECTED' ? 'The issue says the change was rejected in the gate.'
-      : 'Logged in the gate once, but no longer held (another change was open, or the demo was reset): log it again if it still matters.';
+      : 'No longer on hold (another change was open, or the demo was reset). Log it again if it still matters.';
   }
   rows.sort((a, b) => ORDER[a.state] - ORDER[b.state]);
   return { ok: true, checked: hits.length, capped: hits.length >= LOOK_BACK_MAX, rows };
