@@ -57,7 +57,7 @@ That is the idea: a changed bank account waits until the right, separate people 
 - **Checks the payment file** (CSV, or SEPA `pain.001`) line by line, and returns a file for the bank with only what can be paid.
 - **Two people approve that file, and the app signs it:** "Verify before upload" names any line changed on the way to the bank.
 - **Checks the bank's export of what was paid** when it reaches Jira, so a payment to a held or unknown account is flagged even if it skipped the gate.
-- **Shows what the team knows about the supplier,** from Teamwork Graph: who works with it, and the related work.
+- **Shows what the team knows about the supplier,** from a Jira search and Teamwork Graph: who worked on its issues and pages, and the related work. It only suggests people: who may confirm a change is still the colleague list on file.
 - **Imports suppliers from your ERP** without ever swapping a bank account, a phone number or an email domain.
 
 Each one in detail: [docs/FEATURES.md](docs/FEATURES.md).
@@ -66,7 +66,7 @@ Each one in detail: [docs/FEATURES.md](docs/FEATURES.md).
 An issue-created `trigger`; `jira:issuePanel` and `jira:issueContext` (the panel on each issue); `jira:globalPage` (the app's page); `jira:workflowValidator` (stops the payment run); `jira:entityProperty` (the JQL searches); `rovo:agent` with its `action`s; `rovo:mcp` (the tools for outside AI agents, with an open [skill](skills/payment-gate/SKILL.md)); Forge storage; and, through Forge, the Confluence API (the policy page) and Teamwork Graph. No data leaves Atlassian.
 
 ## Tests and evidence
-- `npm test`: 239 tests, with no keys, no network and no Jira site ([what each test file covers](docs/TESTS.md)).
+- `npm test`: 240 tests, with no keys, no network and no Jira site ([what each test file covers](docs/TESTS.md)).
 - `npm run bench`: 640 seeded cases, with thresholds written before the first run. 96.7-100 % of look-alike and free-mail frauds get the extra steps, and under 5 % of honest changes do ([BENCH.md](BENCH.md)).
 - **The agent bench:** for each fraud case, a script plays an AI agent that believed the email and asks `can-pay` with fake approval fields, orders inside its four fields, the fraudster's account typed another way or under another supplier's name, look-alike characters and a reused invoice: **0 of 11,881 calls were paid**, on three seeds, while all 2,160 honest calls were, and a payment split into chunks stops at the agent's mandate ([BENCH.md](BENCH.md#agent-bench-what-an-ai-agent-that-believed-a-fraud-email-can-get-paid)).
 - Three public fraud cases from Spain, replayed in the tests ([docs/EVIDENCE.md](docs/EVIDENCE.md#three-public-cases-from-spain-replayed-in-the-tests)).

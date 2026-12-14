@@ -261,6 +261,16 @@ test('a site with one user: the related work still shows, and the only person is
   assert.equal(c.hint, undefined, 'no one shown could confirm: the requester cannot');
 });
 
+test('the same title again is one line, with how many more, so the team\'s other work still shows (14-dec)', async () => {
+  const { store, jira, key } = await kiteSite([], VIEWER);
+  const fwd = (n: number) => ({ id: `1003${n}`, key: `SD-${20 + n}`, summary: 'Fwd: Change of bank details', updated: `2026-12-1${n}T10:00:00.000+0000`, reporter: person(VIEWER) });
+  jira.hits = [fwd(6), fwd(5), fwd(4), fwd(3), fwd(2), fwd(1),
+    { id: '10021', key: 'SD-7', summary: 'Kite Freight: invoice 7790', updated: '2026-12-09T10:00:00.000+0000', reporter: person(VIEWER) },
+    { id: '10022', key: 'SD-8', summary: 'Kite Freight: delivery note missing', updated: '2026-12-02T10:00:00.000+0000', reporter: person(VIEWER) }];
+  const c = ctxOf(await supplierContext(store, jira, undefined, key, VIEWER, { cloudId: CLOUD }));
+  assert.deepEqual(c.related.map((r) => r.title), ['SD-26 Fwd: Change of bank details (and 5 more with this title)', 'SD-7 Kite Freight: invoice 7790', 'SD-8 Kite Freight: delivery note missing']);
+});
+
 test('time-boxed: a graph or a Jira search that never answers costs at most the time box, and the rest still shows', async () => {
   const { store, jira, key } = await kiteSite([BOB]);
   jira.hits = kiteHits(key);

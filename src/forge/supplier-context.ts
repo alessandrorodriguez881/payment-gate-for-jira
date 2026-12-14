@@ -17,7 +17,8 @@ import type { Store, VendorRecord } from './store';
 
 /** The whole lookup, Jira and graph together. The gate's own view never waits for it. */
 export const CONTEXT_TIME_BOX_MS = 4000;
-const MAX_ISSUES = 10;      // from the Jira search
+const MAX_SEARCH = 25;      // from the Jira search, before the same title again is folded into one line
+const MAX_ISSUES = 10;      // after that
 const MAX_COMMENTED = 5;    // the newest issues, whose comments the graph reads
 const MAX_PAGES = 3;        // pages whose contributors the graph reads
 const MAX_PEOPLE = 5;
@@ -138,9 +139,26 @@ const pageUrl = (p: GraphPage) => {
   return id ? `/wiki/pages/viewpage.action?pageId=${id}` : '/wiki';
 };
 
-function relatedWork(issues: IssueHit[], pages: GraphPage[]): ContextItem[] {
+type Hit = IssueHit & { more?: number };
+
+/** The search comes newest first: the first issue with a title stays, and counts the others with that title. */
+function foldRepeats(hits: IssueHit[]): Hit[] {
+  const out: Hit[] = [];
+  const byTitle = new Map<string, Hit>();
+  for (const h of hits) {
+    const title = String(h.summary ?? '').trim().replace(/\s+/g, ' ').toLowerCase();
+    const first = title ? byTitle.get(title) : undefined;
+    if (first) { first.more = (first.more ?? 0) + 1; continue; }
+    const kept: Hit = { ...h };
+    if (title) byTitle.set(title, kept);
+    out.push(kept);
+  }
+  return out;
+}
+
+function relatedWork(issues: Hit[], pages: GraphPage[]): ContextItem[] {
   return [
-    ...issues.map((i): ContextItem => ({ kind: 'issue', title: maskAccounts(`${i.key} ${i.summary}`.trim()), url: `/browse/${encodeURIComponent(i.key)}`, updated: i.updated })),
+    ...issues.map((i): ContextItem => ({ kind: 'issue', title: maskAccounts(`${i.key} ${i.summary}`.trim()) + (i.more ? ` (and ${i.more} more with this title)` : ''), url: `/browse/${encodeURIComponent(i.key)}`, updated: i.updated })),
     ...pages.map((p): ContextItem => ({ kind: 'page', title: maskAccounts(p.title), url: pageUrl(p), updated: p.updatedAt })),
   ].sort((a, b) => time(b.updated) - time(a.updated)).slice(0, MAX_RELATED);
 }
@@ -183,10 +201,12 @@ export async function supplierContext(
 
   // 1. The issues that name the supplier (Jira, as the person) and that person's Confluence pages (graph), side by side.
   const [found, mine] = await Promise.all([
-    phrase && jira.searchIssues ? within(() => jira.searchIssues!(supplierJql(phrase), MAX_ISSUES + 1), deadline) : skipped<IssueHit[]>(),
+    phrase && jira.searchIssues ? within(() => jira.searchIssues!(supplierJql(phrase), MAX_SEARCH), deadline) : skipped<IssueHit[]>(),
     phrase && graph && viewerAri ? within(() => graph.pagesOf(viewerAri), deadline) : skipped<GraphPage[]>(),
   ]);
-  const issues = found.ok ? found.value.filter((i) => i.key !== issueKey).slice(0, MAX_ISSUES) : [];
+  // The same title again (the same email forwarded more than once, or the demo run twice) is one line, the
+  // newest, with how many more there are, so the team's other work with the supplier still shows (14-dec).
+  const issues = found.ok ? foldRepeats(found.value.filter((i) => i.key !== issueKey)).slice(0, MAX_ISSUES) : [];
   const pages = mine.ok ? mine.value.filter((p) => names(p.title, phrase)).slice(0, MAX_PAGES) : [];
 
   // 2. Who commented on the newest of those issues, and who wrote those pages (graph), side by side.
