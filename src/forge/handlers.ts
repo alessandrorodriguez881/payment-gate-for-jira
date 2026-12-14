@@ -260,7 +260,14 @@ export async function validateRun(store: Store, lines: RunLine[], releasedBy: st
     const name = b.vendorId ? (states.get(b.vendorId)?.vendor.name ?? b.vendorId) : undefined;
     return name && name !== b.vendorId ? `${name} [${b.vendorId}]` : (b.vendorId || b.account);
   };
-  return { result: false, errorMessage: `Payment run blocked by the payment gate: ${r.blocked.map((b) => `${label(b)} ${b.decision} (${(b.vendorId ? b.reasons[0] : NO_SUPPLIER).replace(/\.$/, '')})`).join('; ')}${policyUrl ? `. Policy: ${policyUrl}` : ''}` };
+  // The count first (14-dec, night): Jira's "Transition failed" flag shows only the first lines of the message,
+  // so even cut short it says how many lines cannot be paid and why, before the line-by-line detail.
+  const count = (d: string) => r.blocked.filter((b) => b.decision === d).length;
+  const kinds = ([['HOLD', 'on hold'], ['BLOCK', 'blocked'], ['ESCALATE', 'for a person to release']] as const)
+    .filter(([d]) => count(d) > 0).map(([d, w]) => `${count(d)} ${w}`).join(', ');
+  const summary = `${r.blocked.length} of ${lines.length} line${lines.length === 1 ? '' : 's'} cannot be paid (${kinds})`;
+  const detail = r.blocked.map((b) => `${label(b)} ${b.decision} (${(b.vendorId ? b.reasons[0] : NO_SUPPLIER).replace(/\.$/, '')})`).join('; ');
+  return { result: false, errorMessage: `Payment run blocked by the payment gate: ${summary}: ${detail}${policyUrl ? `. Policy: ${policyUrl}` : ''}` };
 }
 
 /** Why a line whose account no supplier has is blocked (from a payment file). */

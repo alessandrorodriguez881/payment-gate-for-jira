@@ -30,6 +30,8 @@ test('scene 1-2: the look-alike request puts Acme on hold and the AI agent canno
   assert.equal(run.result, false);
   assert.match(run.errorMessage!, /: Acme Supplies[^;]* \[V-ACME\] HOLD \(Payments to this supplier are frozen while a bank-detail change is being verified\)/, 'blocked lines by the supplier name, then its id');
   assert.ok(!run.errorMessage!.includes('.)'), 'no doubled full stop');
+  assert.match(run.errorMessage!, /^Payment run blocked by the payment gate: [12] of 2 lines cannot be paid \([12] on hold\): /,
+    'the count first: Jira\'s flag shows only the start of the message');
 
   const held = await listHeld(s);
   assert.deepEqual(held.map((h) => h.vendorId), ['V-ACME']);
