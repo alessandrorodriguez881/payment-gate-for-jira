@@ -254,6 +254,7 @@ const SignForBank = ({ version }) => {
   const [vText, setVText] = useState('');
   const [vKey, setVKey] = useState(0); // remounts the uncontrolled box with a file from a button
   const [verdict, setVerdict] = useState(undefined);
+  const [shown, setShown] = useState({}); // 14-dec: the file and its signature stay folded until asked for
   const load = () => invoke('listReleases').then(setPage).catch((e) => setPage({ error: String(e) }));
   useEffect(() => { load(); }, [version]);
   const approve = async (id) => {
@@ -295,14 +296,20 @@ const SignForBank = ({ version }) => {
           {r.state === 'WAITING' && <Box><Button appearance="primary" isDisabled={busy} onClick={() => approve(r.id)}>{busy ? 'Working…' : 'Approve and sign (2 of 2)'}</Button></Box>}
           {r.state === 'SIGNED' && r.file && (
             <Stack space="space.100">
-              <Label labelFor={`file-${r.id}`}>The signed file for the bank: upload exactly this</Label>
-              <TextArea id={`file-${r.id}`} isReadOnly isMonospaced value={r.file} minimumRows={4} maxHeight="12rem" />
-              <Label labelFor={`sig-${r.id}`}>Its signature: keep it with the file</Label>
-              <TextArea id={`sig-${r.id}`} isReadOnly isMonospaced value={r.signatureFile} minimumRows={4} maxHeight="12rem" />
+              <Text>The signed file for the bank is ready: upload exactly this file, and keep its signature with it.</Text>
               <Inline space="space.100">
                 <Button isDisabled={busy} onClick={() => tryText(r.file)}>{busy ? 'Working…' : 'Verify the signed file'}</Button>
                 {r.tampered && <Button isDisabled={busy} onClick={() => tryText(r.tampered)}>Try it: put the fraudster's account in line {r.payments[0].line}</Button>}
+                <Button appearance="subtle" onClick={() => setShown((m) => ({ ...m, [r.id]: !m[r.id] }))}>{shown[r.id] ? 'Hide the file and its signature' : 'Show the file and its signature'}</Button>
               </Inline>
+              {shown[r.id] && (
+                <Stack space="space.100">
+                  <Label labelFor={`file-${r.id}`}>The signed file for the bank: upload exactly this</Label>
+                  <TextArea id={`file-${r.id}`} isReadOnly isMonospaced value={r.file} minimumRows={4} maxHeight="12rem" />
+                  <Label labelFor={`sig-${r.id}`}>Its signature: keep it with the file</Label>
+                  <TextArea id={`sig-${r.id}`} isReadOnly isMonospaced value={r.signatureFile} minimumRows={4} maxHeight="12rem" />
+                </Stack>
+              )}
             </Stack>
           )}
         </Stack>
