@@ -72,6 +72,28 @@ test('a legit change goes through with one call-back and one approval, then pays
   assert.equal(old.decision, 'BLOCK');
 });
 
+test('each step is tied to the exact change: another account after the approvals is a new change, with no step done (14-dec)', async () => {
+  const s = new MemoryStore();
+  await setupDemo(s, NOW);
+  await onChangeRequest(s, 'AP-102', cr('CR-3'), 'ap-clerk', NOW);
+  await recordStep(s, 'V-NORD', { kind: 'callback', phoneUsed: nord.phoneOnFile, confirmed: true }, 'treasury', NOW);
+  const done = await recordStep(s, 'V-NORD', { kind: 'approve' }, 'controller', NOW);
+  assert.equal(done.ok && done.status.state, 'VERIFIED');
+  // The approvals cleared that account, and only that one.
+  const other = 'GB33BUKB20201555555555';
+  assert.equal((await canPayTool(s, { vendorId: 'V-NORD', iban: cr('CR-3').newIban, amount: 6_400 }, 'agent-a')).decision, 'PAY');
+  assert.equal((await canPayTool(s, { vendorId: 'V-NORD', iban: other, amount: 6_400 }, 'agent-a')).decision, 'BLOCK');
+  // Someone asks for yet another account after the approvals: a new change, on hold, with nothing carried over.
+  const again = await onChangeRequest(s, 'AP-110', { ...cr('CR-3'), id: 'CR-10', newIban: other }, 'ap-clerk', NOW);
+  assert.equal(again.ok && again.status.state, 'ON_HOLD');
+  const rec = (await s.getVendor('V-NORD'))!;
+  assert.equal(rec.pending?.issueKey, 'AP-110');
+  assert.equal(rec.pending?.verification.callback, undefined);
+  assert.deepEqual(rec.pending?.verification.approvals, []);
+  assert.equal((await canPayTool(s, { vendorId: 'V-NORD', iban: other, amount: 6_400 }, 'agent-a')).decision, 'HOLD');
+  assert.equal((await canPayTool(s, { vendorId: 'V-NORD', iban: cr('CR-3').newIban, amount: 6_400 }, 'agent-a')).decision, 'HOLD');
+});
+
 test('an elevated change needs the colleague who works with the supplier, not anyone', async () => {
   const s = new MemoryStore();
   await setupDemo(s, NOW);

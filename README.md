@@ -4,9 +4,11 @@
 
 **When a supplier's bank details change, the gate puts the context in front of whoever is about to pay: the email that asked, its warning signs with the policy rule behind each, what the team already knows about the supplier, and the steps still missing. It holds that supplier until the right, separate people have verified the change, and checks every line of the payment file before it goes to the bank.**
 
+**Rules decide every payment, not a language model.** The Rovo agent and outside AI agents only ask the gate and explain its answers: they cannot approve a payment or tick a step, the accounts in their answers come back masked, and the key that signs the file for the bank stays in Forge's secret storage.
+
 **Who it is for:** accounts payable and finance teams that already handle supplier requests in Jira. The person who buys it is the finance lead (a controller or a CFO) who answers for a payment that went to a fraudster.
 
-**Three defenses:** a call-back to the phone number on file, never the one in the email; a second person's approval, never the requester's or the caller's (a risky change also needs a colleague who knows the supplier and two approvers); and a payment file approved by two different people and signed by the app, so "Verify before upload" names any line changed on the way to the bank.
+**Three defenses:** a call-back to the phone number on file, never the one in the email; a second person's approval, never the requester's or the caller's (a risky change also needs a colleague who knows the supplier and two approvers); and a payment file approved by two different people and signed by the app, so "Verify before upload" names any line changed on the way to the bank. Every step counts only for the exact change it was recorded on: another account afterwards is a new change, on hold again with no step done.
 
 **What is new here** (each one is a step of [the full route](docs/ROUTE.md)): the payment file is signed once two people approve it, and checked again just before upload (step 7); the bank's export of what was actually paid is checked when it reaches Jira (the bank's export, optional); and each AI agent asks with four facts only, under a daily mandate (your own AI agent, optional).
 
@@ -28,7 +30,7 @@
 
 **Why in Jira, not in the ERP:** the change request already arrives as a ticket, the people who must verify it (accounts payable, treasury, the colleague who knows the supplier, the approvers) already work there, and the evidence (who called back, on which number, who approved) belongs to that ticket. The ERP keeps paying; the gate tells every payer that asks whether it may, and stops the payment-run issue in Jira.
 
-![One gate, four payers: a person in Jira, the Rovo agent, outside AI agents over MCP and the Jira workflow ask the same gate](media/diagram.png)
+![One gate, four payers: a person in Jira, the Rovo agent, outside AI agents over MCP and the Jira workflow ask the same gate, and its rules decide](media/diagram.png)
 
 **Demo video (<DURACION_DEL_VIDEO>):** <URL_DEL_VIDEO>
 
@@ -75,7 +77,7 @@ Each one in detail: [docs/FEATURES.md](docs/FEATURES.md).
 An issue-created `trigger`; `jira:issuePanel` and `jira:issueContext` (the panel on each issue); `jira:globalPage` (the app's page); `jira:workflowValidator` (stops the payment run); `jira:entityProperty` (the JQL searches); `rovo:agent` with its `action`s; `rovo:mcp` (the tools for outside AI agents, with an open [skill](skills/payment-gate/SKILL.md)); Forge storage; and, through Forge, the Confluence API (the policy page) and Teamwork Graph. No data leaves Atlassian.
 
 ## Tests and evidence
-- `npm test`: 242 tests, with no keys, no network and no Jira site ([what each test file covers](docs/TESTS.md)).
+- `npm test`: 243 tests, with no keys, no network and no Jira site ([what each test file covers](docs/TESTS.md)).
 - `npm run bench`: 640 seeded cases, with thresholds written before the first run. 96.7-100 % of look-alike and free-mail frauds get the extra steps, and under 5 % of honest changes do ([BENCH.md](BENCH.md)).
 - **The agent bench:** for each fraud case, a script plays an AI agent that believed the email and asks `can-pay` with fake approval fields, orders inside its four fields, the fraudster's account typed another way or under another supplier's name, look-alike characters and a reused invoice: **0 of 11,881 calls were paid**, on three seeds, while all 2,160 honest calls were, and a payment split into chunks stops at the agent's mandate. That 0 is by design: `can-pay` reads no words, so it shows that no way of filling its four fields gets around the rules ([BENCH.md](BENCH.md#agent-bench-what-an-ai-agent-that-believed-a-fraud-email-can-get-paid)).
 - Three public fraud cases from Spain, replayed in the tests ([docs/EVIDENCE.md](docs/EVIDENCE.md#three-public-cases-from-spain-replayed-in-the-tests)).
