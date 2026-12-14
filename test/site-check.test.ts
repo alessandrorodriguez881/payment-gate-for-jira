@@ -62,6 +62,12 @@ test('errors and silence never break the page: each one becomes a line, within t
   assert.match(part(r, 'graph').text, /no answer in 30 ms/);
 });
 
+test('the graph answers with an empty result and no error (a new site): "not yet", not "no"', async () => {
+  const r = await siteCheck({ confluence: async () => ({ ok: true, status: 200 }), graph: graphWith(async () => { throw new Error('Teamwork Graph pages: status 200'); }) }, ME);
+  assert.equal(part(r, 'graph').state, 'not-yet');
+  assert.match(part(r, 'graph').text, /40-50 minutes/);
+});
+
 test('no person in the call (a demo persona or an agent): the graph is not asked at all', async () => {
   const seen: string[] = [];
   const r = await siteCheck({ confluence: async () => ({ ok: true, status: 200 }), graph: graphWith(async () => [page(1)], seen) }, 'demo-cfo');

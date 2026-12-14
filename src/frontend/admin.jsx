@@ -2,7 +2,7 @@
 // idea in one line, the three defenses, "Try it in 60 seconds" and what is on hold now. Then the form to
 // report a bank-detail change, the payment file in three numbered steps (checked, signed by two people,
 // verified before upload; 4-dec) and the supplier import from the ERP.
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import ForgeReconciler, {
   Badge, Box, Button, Code, DynamicTable, FilePicker, Heading, Inline, Label, Link, Lozenge, SectionMessage, Select, Spinner, Stack,
   Strong, Tab, TabList, TabPanel, Tabs, Text, TextArea, Textfield, User, xcss,
@@ -268,6 +268,9 @@ const SignForBank = ({ version }) => {
   const [vKey, setVKey] = useState(0); // remounts the uncontrolled box with a file from a button
   const [verdict, setVerdict] = useState(undefined);
   const [shown, setShown] = useState({}); // 14-dec: the file and its signature stay folded until asked for
+  // 14-dec, night (fresh-eyes review): only the newest check may answer. Two files chosen quickly, or text edited
+  // while a check runs, must not leave an older file's verdict on screen.
+  const vSeq = useRef(0);
   const load = () => invoke('listReleases').then(setPage).catch((e) => setPage({ error: failedLoad(e) }));
   useEffect(() => { load(); }, [version]);
   const approve = async (id, actingAs) => {
@@ -276,9 +279,13 @@ const SignForBank = ({ version }) => {
     catch (e) { setResult({ ok: false, message: failed(e) }); } finally { setBusy(false); }
   };
   const verify = async (t) => {
+    const mine = ++vSeq.current;
     setBusy(true); setVerdict(undefined);
-    try { setVerdict(await invoke('verifyFile', { text: t })); } catch (e) { setVerdict({ verdict: 'ERROR', message: failed(e) }); } finally { setBusy(false); }
+    try { const v = await invoke('verifyFile', { text: t }); if (mine === vSeq.current) setVerdict(v); }
+    catch (e) { if (mine === vSeq.current) setVerdict({ verdict: 'ERROR', message: failed(e) }); }
+    finally { if (mine === vSeq.current) setBusy(false); }
   };
+  const editText = (t) => { vSeq.current += 1; setVText(t); setVerdict(undefined); setBusy(false); };
   const tryText = (t) => { setVText(t); setVKey((k) => k + 1); verify(t); };
 
   if (page === undefined) return <Spinner label="Loading" />;
@@ -336,7 +343,7 @@ const SignForBank = ({ version }) => {
       {/* 14-dec, night (the jury: "XML pasted into text boxes"): choose the file itself, as in step 1. */}
       <FilePicker label="File to upload" description="The signed CSV or pain.001 XML" onChange={(files) => { const f = files?.[0]; if (f) tryText(f.data); }} />
       <Label labelFor="verify-file">Or paste it</Label>
-      <TextArea id="verify-file" key={`v-${vKey}`} isMonospaced defaultValue={vText} minimumRows={5} onChange={(e) => setVText(e.target.value)} />
+      <TextArea id="verify-file" key={`v-${vKey}`} isMonospaced defaultValue={vText} minimumRows={5} onChange={(e) => editText(e.target.value)} />
       <Box><Button appearance="primary" isDisabled={busy || !vText.trim()} onClick={() => verify(vText)}>{busy ? 'Checking…' : 'Verify'}</Button></Box>
       {verdict && <Verdict v={verdict} />}
       <Text>{page.key ? `This site's signing key: Ed25519, fingerprint ${page.key.fingerprint}. The private key stays in the app's secret storage and never reaches this page.` : "The app makes its signing key (Ed25519) the first time a file is signed. The private key stays in the app's secret storage."}</Text>

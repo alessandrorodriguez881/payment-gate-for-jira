@@ -42,6 +42,8 @@ async function confluenceCheck(ports: SiteCheckPorts, ms: number): Promise<SiteC
   }
 }
 
+const GRAPH_NOT_YET = 'It answered, as you, but knows no Confluence pages of yours yet: a new site takes 40-50 minutes to fill it, and a site without Confluence has none. Until then the issue panel shows what the Jira search finds.';
+
 async function graphCheck(ports: SiteCheckPorts, accountId: string, ms: number, ask: boolean): Promise<SiteCheck> {
   const ari = who(accountId).accountId ? `ari:cloud:identity::user/${accountId}` : undefined;
   if (!ports.graph || !ari) return { part: 'graph', state: 'no', text: 'Not checked: it is asked as a person, and this call has none.' };
@@ -51,12 +53,15 @@ async function graphCheck(ports: SiteCheckPorts, accountId: string, ms: number, 
     if (n > 0) {
       return { part: 'graph', state: 'yes', text: `It answered, as you: it knows ${n === 25 ? '25 or more' : n} Confluence page${n === 1 ? '' : 's'} of yours. In the issue panel it adds who commented on the supplier's earlier issues and the pages about it.` };
     }
-    return { part: 'graph', state: 'not-yet', text: 'It answered, as you, but knows no Confluence pages of yours yet: a new site takes 40-50 minutes to fill it, and a site without Confluence has none. Until then the issue panel shows what the Jira search finds.' };
+    return { part: 'graph', state: 'not-yet', text: GRAPH_NOT_YET };
   } catch (e) {
     if (isConsent(e)) {
       if (ask) throw e; // Forge asks the person once
       return { part: 'graph', state: 'consent', text: 'The app needs your permission to read Teamwork Graph as you (Forge asks once).' };
     }
+    // It answered (HTTP 200) with an empty result and no error (teamwork-graph.ts then throws "…: status 200"):
+    // nothing for this person yet, as on a new site. Not a failure (fresh-eyes review, 14-dec, night).
+    if (/: status 200$/.test(String((e as { message?: unknown } | undefined)?.message ?? ''))) return { part: 'graph', state: 'not-yet', text: GRAPH_NOT_YET };
     return { part: 'graph', state: 'no', text: `It did not answer (${short(e)}). The issue panel then shows what the Jira search finds.` };
   }
 }
