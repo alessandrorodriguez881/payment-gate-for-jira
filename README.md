@@ -62,6 +62,15 @@ One gate, in three moments:
    - **Starts from the ticket the email arrived in:** the app comments on the ticket, and its panel proposes the request filled in from the email. A person checks it and logs it.
    - **Reads each bank-detail change** (one Jira issue each) for warning signs: a look-alike or unknown sender domain, the IBAN's checksum and country, the bank's name check, a big payment due soon, pressure words, a new phone number, orders aimed at an AI assistant, and an account another supplier already has. Each sign cites its rule on a policy page in Confluence.
    - **Shows what the team knows about the supplier,** from a Jira search and Teamwork Graph: whether its earlier issues give the account on file or the requested one (an earlier invoice with the account on file, and no trace of the new one, says a lot), who worked on its issues and pages, and the related work. It only suggests people: who may confirm a change is still the colleague list on file.
+
+   ![The fraud email is an ordinary Jira ticket; the panel holds Luma Print at once and links each warning sign to its rule in the policy](media/1-on-hold.png)
+
+   *The email is an ordinary ticket, hidden order to AI assistants included. The supplier is on hold at once, and each warning sign links to its rule.*
+
+   ![What the team knows about Luma: the account on file is in an earlier invoice, the requested one in none; people and related work from Jira and Teamwork Graph](media/2-team-knows.png)
+
+   *What the team knows: the account on file is in the November invoice; the requested one is in none.*
+
 2. **Until separate people verify the change:**
    - **Holds the supplier:** a call-back to the number on file, by someone other than the requester. A risky change also needs a colleague who works with the supplier and two approvers.
    - **Answers every payer with the same rules:** `can-pay` gives PAY, HOLD, BLOCK or ESCALATE to people, the Rovo agent, outside AI agents over MCP and, once an admin adds it to the workflow, a Jira validator that stops the payment run.
@@ -71,6 +80,14 @@ One gate, in three moments:
    - **Checks the payment file** (CSV, or SEPA `pain.001`) line by line, and returns a file for the bank with only what can be paid.
    - **Two people approve that file, and the app signs it:** "Verify before upload" names any line changed on the way to the bank.
    - **Checks the bank's export of what was paid** when it reaches Jira, so a payment to a held or unknown account is flagged even if it skipped the gate.
+
+   ![The payment file checked line by line: 1 PAY, 3 HOLD, 1 BLOCK, each with its reason and policy rule, and a file for the bank with only the payable line](media/3-file-check.png)
+
+   *Every line of the payment file gets PAY, HOLD or BLOCK, and the file for the bank keeps only what can be paid.*
+
+   ![Two people approved and the app signed the file; a copy with the fraudster's account in line 1 is refused, naming the line](media/4-signed-verify.png)
+
+   *Two people approve and the app signs. A copy changed on the way to the bank is refused, and the check names the line.*
 
 And it **imports suppliers from your ERP** without ever swapping a bank account, a phone number or an email domain.
 
