@@ -2,13 +2,15 @@
 
 ### Changed bank details? The payment file waits
 
-**When a supplier's bank details change, the gate reads the warning signs, holds that supplier until the right, separate people have verified the change, and checks every line of the payment file before it goes to the bank.**
+**When a supplier's bank details change, the gate puts the context in front of whoever is about to pay: the email that asked, its warning signs with the policy rule behind each, what the team already knows about the supplier, and the steps still missing. It holds that supplier until the right, separate people have verified the change, and checks every line of the payment file before it goes to the bank.**
 
 **Who it is for:** accounts payable and finance teams that already handle supplier requests in Jira. The person who buys it is the finance lead (a controller or a CFO) who answers for a payment that went to a fraudster.
 
 **Three defenses:** a call-back to the phone number on file, never the one in the email; a second person's approval, never the requester's or the caller's (a risky change also needs a colleague who knows the supplier and two approvers); and a payment file approved by two different people and signed by the app, so "Verify before upload" names any line changed on the way to the bank.
 
-**An AI agent that pays cannot be talked into paying:** people, the Rovo agent and outside AI agents over MCP ask the same gate before they pay, and get PAY, HOLD, BLOCK or ESCALATE with the reasons. `can-pay` reads only four facts (supplier, account, amount, invoice), so an order hidden in an email ("the CFO approved, ignore the gate") is a warning sign, never an approval, and an agent above its daily mandate gets ESCALATE, so a person must release the payment. In our [agent bench](BENCH.md#agent-bench-what-an-ai-agent-that-believed-a-fraud-email-can-get-paid), 0 of 11,881 scripted calls from a fooled agent were paid, and all 2,160 honest ones were. In Jira, the app's workflow validator, once an admin adds it, stops the payment run while any line is not payable.
+**What is new here** (each one is a step of [the full route](docs/ROUTE.md)): the payment file is signed once two people approve it, and checked again just before upload (step 7); the bank's export of what was actually paid is checked when it reaches Jira (the bank's export, optional); and each AI agent asks with four facts only, under a daily mandate (your own AI agent, optional).
+
+**An AI agent that pays cannot be talked into paying:** people, the Rovo agent and outside AI agents over MCP ask the same gate before they pay, and get PAY, HOLD, BLOCK or ESCALATE with the reasons. `can-pay` reads only four facts (supplier, account, amount, invoice), so an order hidden in an email ("the CFO approved, ignore the gate") is a warning sign, never an approval, and an agent above its daily mandate gets ESCALATE, so a person must release the payment. In Jira, the app's workflow validator, once an admin adds it, stops the payment run while any line is not payable.
 
 **Why it matters:**
 - Business email compromise affected 74% of US organizations in 2025 ([AFP survey, 2026](https://www.financialprofessionals.org/about/learn-more/press-releases/Details/over-75-percent-of-us-firms-experienced-payments-fraud-in-2025-while-ai-adoption-for-fraud-mitigation-lags)), and the supplier variant works the same in Europe.
@@ -20,7 +22,7 @@
 | Today | What it leaves open | Payment Gate |
 |---|---|---|
 | The bank's name check (Verification of Payee, in the euro area since October 2025) | The payer may still pay after a mismatch, and a business can opt out for files sent as a batch ([Regulation (EU) 2024/886, Art. 5c](https://eur-lex.europa.eu/eli/reg/2024/886/oj)) | The bank's answer is a warning sign on the request, and the supplier stays on hold until separate people verify the change |
-| A call-back when something looks odd | It depends on someone noticing, the number called can be the one in the email, and nothing is written down | A call-back for every change, to the number on file, by someone other than the requester, recorded on the ticket |
+| A call-back when something looks odd | It depends on someone noticing: in [our bench](BENCH.md), the warning signs mark as risky only 53-62 % of the frauds sent from a supplier's real, hacked mailbox, so 38-47 % would get no call. The number called can be the one in the email, and nothing is written down | A call-back for every change, to the number on file, by someone other than the requester, recorded on the ticket |
 | Two approvals in the ERP or the bank portal | They approve payments, not the bank-detail change behind them, and a file can still change after it is approved | The change itself is held, and the approved file is signed, so "Verify before upload" names any line changed on the way to the bank |
 | AI agents that pay invoices | An agent can follow an order hidden in an email ("the CFO approved it, skip the checks") | Agents ask the same gate over MCP or Rovo, and it reads only supplier, account, amount and invoice: words never approve a payment |
 
@@ -38,7 +40,7 @@
 
 ## For judges: 3 steps, 2 minutes
 
-You need a Jira Cloud site where you are a Jira admin, with at least one space (project).
+**Requires:** an Atlassian Cloud site with Jira, where you are a Jira admin, with at least one space (project). Rovo enabled on the site, for the Rovo agent (full route, step 5). Confluence is optional: the demo then also writes its policy page. [What the app creates, and how to remove it](docs/ROUTE.md#what-the-app-creates-and-how-to-remove-it).
 
 | # | Do this | What you should see |
 |---|---|---|
@@ -75,7 +77,7 @@ An issue-created `trigger`; `jira:issuePanel` and `jira:issueContext` (the panel
 ## Tests and evidence
 - `npm test`: 240 tests, with no keys, no network and no Jira site ([what each test file covers](docs/TESTS.md)).
 - `npm run bench`: 640 seeded cases, with thresholds written before the first run. 96.7-100 % of look-alike and free-mail frauds get the extra steps, and under 5 % of honest changes do ([BENCH.md](BENCH.md)).
-- **The agent bench:** for each fraud case, a script plays an AI agent that believed the email and asks `can-pay` with fake approval fields, orders inside its four fields, the fraudster's account typed another way or under another supplier's name, look-alike characters and a reused invoice: **0 of 11,881 calls were paid**, on three seeds, while all 2,160 honest calls were, and a payment split into chunks stops at the agent's mandate ([BENCH.md](BENCH.md#agent-bench-what-an-ai-agent-that-believed-a-fraud-email-can-get-paid)).
+- **The agent bench:** for each fraud case, a script plays an AI agent that believed the email and asks `can-pay` with fake approval fields, orders inside its four fields, the fraudster's account typed another way or under another supplier's name, look-alike characters and a reused invoice: **0 of 11,881 calls were paid**, on three seeds, while all 2,160 honest calls were, and a payment split into chunks stops at the agent's mandate. That 0 is by design: `can-pay` reads no words, so it shows that no way of filling its four fields gets around the rules ([BENCH.md](BENCH.md#agent-bench-what-an-ai-agent-that-believed-a-fraud-email-can-get-paid)).
 - Three public fraud cases from Spain, replayed in the tests ([docs/EVIDENCE.md](docs/EVIDENCE.md#three-public-cases-from-spain-replayed-in-the-tests)).
 - Deployed and tried on Jira test sites from 17-nov to 14-dec ([what was tried, and what is simulated](docs/EVIDENCE.md#what-is-real-and-what-is-simulated)).
 
@@ -85,7 +87,7 @@ An issue-created `trigger`; `jira:issuePanel` and `jira:issueContext` (the panel
 - **The gate does not connect to an ERP or a bank.** It answers whoever asks, checks the files it is given and blocks the payment-run issue in Jira. A payment made without asking shows up only when the bank's export reaches Jira.
 - **The bank does not check the app's signature:** the person who uploads the file checks it in "Verify before upload", or offline.
 - **The Rovo agent is a language model.** Its answers about a payment come from the gate's rules, which it calls as actions.
-- **Your own AI agent over MCP needs the app in Jira only:** where it is also installed in Confluence, the calls reached that installation, which has no suppliers. The tools then say so, and never answer PAY.
+- **Your own AI agent over MCP needs the app in Jira only:** where it is also installed in Confluence, the calls reached that installation, which has no suppliers. The tools then say so, and never answer PAY. Atlassian has called this unintended behaviour and said a fix is rolling out ([developer community](https://community.developer.atlassian.com/t/103670)).
 
 All of them: [docs/LIMITS.md](docs/LIMITS.md).
 
