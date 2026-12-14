@@ -42,7 +42,7 @@ test('look back: a ticket nobody logged comes first, a logged one says so, and a
   const r = await lookBack(store, jira);
   assert.ok(r.ok);
   if (!r.ok) return;
-  assert.deepEqual(searches, [{ jql: LOOK_BACK_JQL, max: LOOK_BACK_MAX }], 'one search, for recent issues only: no account is sent to Jira');
+  assert.deepEqual(searches, [{ jql: LOOK_BACK_JQL, max: LOOK_BACK_MAX + 1 }], 'one search, for recent issues only: no account is sent to Jira');
   assert.deepEqual(r.rows.map((x) => [x.key, x.state]), [['PAY-2', 'NOT_LOGGED'], ['SD-9', 'NOT_LOGGED'], ['PAY-23', 'ON_HOLD'], ['PAY-16', 'EARLIER']]);
   assert.equal(r.checked, 6);
   assert.match(r.rows[3].note, /demo was reset/);
@@ -76,4 +76,19 @@ test('look back, as the README tells judges: the "Try it" ticket reads Not logge
   const after = await lookBack(store, fakeJira([hit]).jira);
   assert.ok(after.ok);
   if (after.ok) assert.deepEqual(after.rows.map((x) => [x.key, x.state]), [['PAY-9', 'ON_HOLD']]);
+});
+
+test('look back: "only the newest 100" only when there were more, and every status is read, not just the first ones', async () => {
+  const store = new MemoryStore();
+  await setupDemo(store, NOW);
+  const plain = (n: number): IssueHit[] => Array.from({ length: n }, (_, i) => ({ id: String(i), key: `PAY-${1000 + i}`, summary: 'Office move', text: 'Nothing about bank accounts.' }));
+  const exactly = await lookBack(store, fakeJira(plain(100)).jira);
+  assert.ok(exactly.ok && !exactly.capped && exactly.checked === 100);
+  const more = await lookBack(store, fakeJira(plain(101)).jira);
+  assert.ok(more.ok && more.capped && more.checked === 100);
+  const logged = Array.from({ length: 40 }, (_, i): IssueHit => ({ id: `L${i}`, key: `PAY-${2000 + i}`, summary: 'Fwd: Change of bank details', text: `Luma Print: new IBAN ${grouped(FRAUD)}` }));
+  const props = Object.fromEntries(logged.map((h) => [h.key, { state: 'NOT_APPLIED', supplier: luma.name }]));
+  const r = await lookBack(store, fakeJira(logged, props).jira);
+  assert.ok(r.ok);
+  if (r.ok) assert.equal(r.rows.filter((x) => x.state === 'EARLIER').length, 40, 'all 40 read, past the first 30');
 });

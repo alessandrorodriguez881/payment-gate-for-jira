@@ -357,3 +357,14 @@ test('a judge\'s own export is read whatever its columns are called: units in br
   assert.deepEqual(imported.rejected, []);
   assert.equal(imported.created.length, 1);
 });
+
+test('the form: an account pasted in the message reaches Jira masked, like the account line next to it', async () => {
+  const { store, jira } = await demoSite();
+  const grouped = luma.newIban.replace(/(.{4})/g, '$1 ').trim();
+  const r = await reportChange(store, jira, { ...luma, message: `Please pay to ${grouped} from today.` }, 'real-clerk', NOW, 'tok-mask');
+  assert.ok(r.ok);
+  if (!r.ok) return;
+  const text = jira.issues.get(r.issueKey)!.description.join(' ');
+  assert.ok(!text.replace(/\s/g, '').includes(luma.newIban), 'the full IBAN never appears in the issue text, also when the person pasted it');
+  assert.match(text, /Message: "Please pay to IT/);
+});

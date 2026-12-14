@@ -12,7 +12,7 @@
 //    no full IBAN, and editing its data changes nothing the gate checks.
 import { randomUUID } from 'node:crypto';
 import { type ChangeRequest, type RunLine, type Vendor } from '../core/gate';
-import { makeIban, maskIban, normalizeIban } from '../core/iban';
+import { makeIban, maskAccountsIn, maskIban, normalizeIban } from '../core/iban';
 import { CHANGE_REQUESTS, PAYMENTS, VENDORS } from '../core/demo-data';
 import { checkPaymentFile, gateRow, NAME_IN_FILE, onChangeRequest, recordStep, setupDemo, toState, validateRun, withRuleLinks, type GateRow, type Step } from './handlers';
 import { policyLink } from '../core/policy-text';
@@ -418,7 +418,7 @@ async function setupIn(store: Store, jira: JiraPort, project: NonNullable<Awaite
       description: [
         `From: ${req.senderEmail}`,
         `New account: ${maskIban(req.newIban)} (the full IBAN is kept only in the Payment gate app's storage).`,
-        `Message: "${req.message}"`,
+        `Message: "${maskAccountsIn(req.message)}"`,
         'Invented demo data: every company, person, phone number and account here is fictional.',
       ],
     }, rec);
@@ -614,7 +614,7 @@ export async function reportChange(store: Store, jira: JiraPort, form: ChangeFor
     description: [
       `From: ${req.senderEmail}`,
       `New account: ${maskIban(req.newIban)} (the full IBAN is kept only in the Payment gate app's storage).`,
-      `Message: "${req.message}"`,
+      `Message: "${maskAccountsIn(req.message)}"`,
       'Logged with the "Report a change" form on the Payment gate page.',
     ],
   }, { kind: 'request', request: req, by: accountId }, token);

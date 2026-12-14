@@ -433,7 +433,10 @@ const LookBack = () => {
   const [r, setR] = useState(undefined);
   const go = async () => {
     setBusy(true); setR(undefined);
-    try { setR(await invoke('lookBack')); } catch (e) { setR({ ok: false, message: String(e) }); } finally { setBusy(false); }
+    try { setR(await invoke('lookBack')); } catch (e) {
+      const consent = /NEEDS_AUTHENTICATION|authenticat|consent/i.test(`${e?.name ?? ''} ${e?.message ?? ''} ${String(e)}`);
+      setR({ ok: false, message: consent ? 'The app needs your permission to read Jira as you (Forge asks once). Allow access, then press the button again.' : `Jira did not answer (${String(e).slice(0, 120)}). Press the button again; if it keeps failing, reload the page.` });
+    } finally { setBusy(false); }
   };
   const open = r?.ok ? r.rows.filter((x) => x.state === 'NOT_LOGGED').length : 0;
   return (

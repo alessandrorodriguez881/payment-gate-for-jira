@@ -22,7 +22,7 @@ export type LookBackResult =
   | { ok: false; message: string };
 
 const ORDER: Record<LookBackState, number> = { NOT_LOGGED: 0, ON_HOLD: 1, EARLIER: 2, HANDLED: 3 };
-const MAX_PROPS = 30;   // issue reads for the rows the app's own records do not know
+const BATCH = 10;   // the issue reads for the rows the app's own records do not know, ten at a time
 const mentions = (text: string, key: string) => new RegExp(`(^|[^A-Z0-9-])${key.replace(/[-]/g, '\\-')}($|[^0-9])`).test(text);
 
 function stateOf(rec: VendorRecord, key: string, accounts: string[]): { state: LookBackState; note: string } {
@@ -42,11 +42,13 @@ export async function lookBack(store: Store, jira: JiraPort): Promise<LookBackRe
   if (!jira.searchIssues) return { ok: false, message: 'Jira search is not available here.' };
   let hits;
   try {
-    hits = await jira.searchIssues(LOOK_BACK_JQL, LOOK_BACK_MAX);
+    hits = await jira.searchIssues(LOOK_BACK_JQL, LOOK_BACK_MAX + 1);   // one more: were there more than 100?
   } catch (e) {
     if ((e as { name?: unknown } | undefined)?.name === 'NEEDS_AUTHENTICATION_ERR') throw e;   // Forge asks the person for consent
     return { ok: false, message: `Jira did not answer the search (${String(e).slice(0, 120)}). Try again in a minute.` };
   }
+  const capped = hits.length > LOOK_BACK_MAX;
+  hits = hits.slice(0, LOOK_BACK_MAX);
   const recs = await store.listVendors();
   const vendors = recs.map((r) => r.vendor);
   const rows: LookBackRow[] = [];
@@ -63,15 +65,18 @@ export async function lookBack(store: Store, jira: JiraPort): Promise<LookBackRe
   }
   // A ticket logged before a demo reset (which starts the app's records again) still carries the app's
   // status on the issue. Shown as "logged earlier", for display only: the gate itself never reads it.
-  for (const row of rows.filter((x) => x.state === 'NOT_LOGGED').slice(0, MAX_PROPS)) {
-    let status: IssueStatus | undefined;
-    try { status = await jira.getProperty<IssueStatus>(row.key, STATUS_PROP); } catch { status = undefined; }
-    if (!status?.state) continue;
-    row.state = 'EARLIER';
-    row.note = status.state === 'VERIFIED' ? 'The issue says the change was verified in the gate.'
-      : status.state === 'REJECTED' ? 'The issue says the change was rejected in the gate.'
-      : 'No longer on hold (another change was open, or the demo was reset). Log it again if it still matters.';
+  const unknown = rows.filter((x) => x.state === 'NOT_LOGGED');
+  for (let i = 0; i < unknown.length; i += BATCH) {
+    await Promise.all(unknown.slice(i, i + BATCH).map(async (row) => {
+      let status: IssueStatus | undefined;
+      try { status = await jira.getProperty<IssueStatus>(row.key, STATUS_PROP); } catch { status = undefined; }
+      if (!status?.state) return;
+      row.state = 'EARLIER';
+      row.note = status.state === 'VERIFIED' ? 'The issue says the change was verified in the gate.'
+        : status.state === 'REJECTED' ? 'The issue says the change was rejected in the gate.'
+        : 'No longer on hold (another change was open, or the demo was reset). Log it again if it still matters.';
+    }));
   }
   rows.sort((a, b) => ORDER[a.state] - ORDER[b.state]);
-  return { ok: true, checked: hits.length, capped: hits.length >= LOOK_BACK_MAX, rows };
+  return { ok: true, checked: hits.length, capped, rows };
 }
