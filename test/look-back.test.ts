@@ -7,6 +7,7 @@ import { onChangeRequest, setupDemo } from '../src/forge/handlers.ts';
 import { LOOK_BACK_JQL, LOOK_BACK_MAX, lookBack } from '../src/forge/look-back.ts';
 import type { IssueHit, JiraPort } from '../src/forge/jira.ts';
 import { VENDORS } from '../src/core/demo-data.ts';
+import { TRY_IT_TICKET } from '../src/forge/site.ts';
 import { makeIban } from '../src/core/iban.ts';
 
 const NOW = '2026-12-14T09:00:00Z';
@@ -61,4 +62,18 @@ test('look back: a failed search says so, and Forge\'s request for consent is pa
   if (!failed.ok) assert.match(failed.message, /Jira did not answer the search/);
   const consent = Object.assign(new Error('Authentication Required'), { name: 'NEEDS_AUTHENTICATION_ERR' });
   await assert.rejects(lookBack(store, fakeJira(consent).jira), /Authentication Required/);
+});
+
+test('look back, as the README tells judges: the "Try it" ticket reads Not logged, and On hold once it is logged', async () => {
+  const store = new MemoryStore();
+  await setupDemo(store, NOW);
+  const hit: IssueHit = { id: '9', key: 'PAY-9', summary: TRY_IT_TICKET.summary, text: `${TRY_IT_TICKET.summary}\n${TRY_IT_TICKET.description.join('\n')}` };
+  const before = await lookBack(store, fakeJira([hit]).jira);
+  assert.ok(before.ok);
+  if (!before.ok) return;
+  assert.deepEqual(before.rows.map((x) => [x.key, x.supplier, x.state]), [['PAY-9', luma.name, 'NOT_LOGGED']]);
+  await onChangeRequest(store, 'PAY-9', { id: 'PAY-9', vendorId: 'V-LUMA', newIban: FRAUD, senderEmail: 'accounts@lumaprint-billing.example', receivedAt: NOW, message: 'pay today', vopResult: 'no_match' }, 'you', NOW);
+  const after = await lookBack(store, fakeJira([hit]).jira);
+  assert.ok(after.ok);
+  if (after.ok) assert.deepEqual(after.rows.map((x) => [x.key, x.state]), [['PAY-9', 'ON_HOLD']]);
 });

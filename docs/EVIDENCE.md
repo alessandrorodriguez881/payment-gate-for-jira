@@ -16,7 +16,7 @@ The news stories do not say how each payer checked the request. The replay shows
 ## Where each number comes from
 | Number | Where it comes from | Check it yourself |
 |---|---|---|
-| 247 tests | `test/*.test.ts` | `npm test` |
+| 248 tests | `test/*.test.ts` | `npm test` |
 | 3 public fraud cases from Spain, replayed | `test/real-cases.test.ts` | `npm test` |
 | 9 attacks on the signed file (look-alike accounts, another order, a copied line, a reused signature, totals), each passed | `test/signed-file-attacks.test.ts` | `npm test` |
 | 640 bench cases (200 invented suppliers, 400 legit changes, 4 fraud types × 60) | `src/bench/generate.ts` | `npm run bench` |
