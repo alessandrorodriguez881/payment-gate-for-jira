@@ -42,7 +42,7 @@ You need a Jira Cloud site where you are a Jira admin, with at least one space (
 
 | # | Do this | What you should see |
 |---|---|---|
-| 1 | Install the app with the link above. Left sidebar: **Apps → Payment gate** → **Try it in 60 seconds**. | "Ready: PAY-… is a fraud email forwarded to Jira". The app set up invented suppliers: 3 bank-detail change requests on hold (**On hold now**, below the button), a payment run, and one ordinary ticket: an email from "Luma Print" asking to pay a new account today. |
+| 1 | Install the app with the link above. Left sidebar: **Apps → Payment gate** → **Try it in 60 seconds**. | "Ready: PAY-… is a fraud email forwarded to Jira". The app set up invented suppliers: 3 bank-detail change requests on hold (**On hold now**, below the button), a payment run, 3 earlier issues about Luma Print and Acme (what the team already knows), and one ordinary ticket: an email from "Luma Print" asking to pay a new account today. |
 | 2 | **Open PAY-…** (the ticket). In the issue sidebar, open **Payment gate** (reload the issue if it is not there yet). Set **Verification of Payee** to **No match** → **Log it and hold the supplier**. | The app has already commented: the ticket gives an account for Luma Print that is not the one on file. The form is filled in from the email, with why it picked Luma. Then "Luma Print S.r.l. (demo) is ON HOLD": 6 warning signs, each with its policy rule (one is the email's order to AI assistants), and the steps still missing. You logged it, so your own account gets no step; in **Demo personas**, one account can play each other role, and the panel only offers what that person may do. |
 | 3 | Back on the app's page: tab **Payment files** → **Load a sample SEPA file** → **Check the file**. | "Do not send this file as it is: 3 on hold, 1 blocked": Luma's line waits too. Below it, the file for the bank, with only the payable line. |
 
@@ -53,7 +53,7 @@ That is the idea: a changed bank account waits until the right, separate people 
 - **Holds the supplier until separate people verify the change:** a call-back to the number on file, by someone other than the requester. A risky change also needs a colleague who works with the supplier and two approvers.
 - **Starts from the ticket the email arrived in:** the app comments on the ticket, and its panel proposes the request filled in from the email. A person checks it and logs it.
 - **Keeps the trail in Jira:** a comment for each step, and JQL searches such as `paymentGateState = ON_HOLD`.
-- **Answers every payer with the same rules:** `can-pay` gives PAY, HOLD, BLOCK or ESCALATE to people, the Rovo agent, outside AI agents over MCP and a Jira workflow validator that stops the payment run.
+- **Answers every payer with the same rules:** `can-pay` gives PAY, HOLD, BLOCK or ESCALATE to people, the Rovo agent, outside AI agents over MCP and, once an admin adds it to the workflow, a Jira validator that stops the payment run.
 - **Checks the payment file** (CSV, or SEPA `pain.001`) line by line, and returns a file for the bank with only what can be paid.
 - **Two people approve that file, and the app signs it:** "Verify before upload" names any line changed on the way to the bank.
 - **Checks the bank's export of what was paid** when it reaches Jira, so a payment to a held or unknown account is flagged even if it skipped the gate.
@@ -66,11 +66,11 @@ Each one in detail: [docs/FEATURES.md](docs/FEATURES.md).
 An issue-created `trigger`; `jira:issuePanel` and `jira:issueContext` (the panel on each issue); `jira:globalPage` (the app's page); `jira:workflowValidator` (stops the payment run); `jira:entityProperty` (the JQL searches); `rovo:agent` with its `action`s; `rovo:mcp` (the tools for outside AI agents, with an open [skill](skills/payment-gate/SKILL.md)); Forge storage; and, through Forge, the Confluence API (the policy page) and Teamwork Graph. No data leaves Atlassian.
 
 ## Tests and evidence
-- `npm test`: 236 tests, with no keys, no network and no Jira site ([what each test file covers](docs/TESTS.md)).
+- `npm test`: 239 tests, with no keys, no network and no Jira site ([what each test file covers](docs/TESTS.md)).
 - `npm run bench`: 640 seeded cases, with thresholds written before the first run. 96.7-100 % of look-alike and free-mail frauds get the extra steps, and under 5 % of honest changes do ([BENCH.md](BENCH.md)).
 - **The agent bench:** for each fraud case, a script plays an AI agent that believed the email and asks `can-pay` with fake approval fields, orders inside its four fields, the fraudster's account typed another way or under another supplier's name, look-alike characters and a reused invoice: **0 of 11,881 calls were paid**, on three seeds, while all 2,160 honest calls were, and a payment split into chunks stops at the agent's mandate ([BENCH.md](BENCH.md#agent-bench-what-an-ai-agent-that-believed-a-fraud-email-can-get-paid)).
 - Three public fraud cases from Spain, replayed in the tests ([docs/EVIDENCE.md](docs/EVIDENCE.md#three-public-cases-from-spain-replayed-in-the-tests)).
-- Deployed and tried on Jira test sites from 17-nov to 12-dec ([what was tried, and what is simulated](docs/EVIDENCE.md#what-is-real-and-what-is-simulated)).
+- Deployed and tried on Jira test sites from 17-nov to 14-dec ([what was tried, and what is simulated](docs/EVIDENCE.md#what-is-real-and-what-is-simulated)).
 
 ## Honest limits
 - **The bench uses synthetic data made by us,** so it measures the rules against our own assumptions about fraud. It does not use real accounts-payable data.
@@ -78,6 +78,7 @@ An issue-created `trigger`; `jira:issuePanel` and `jira:issueContext` (the panel
 - **The gate does not connect to an ERP or a bank.** It answers whoever asks, checks the files it is given and blocks the payment-run issue in Jira. A payment made without asking shows up only when the bank's export reaches Jira.
 - **The bank does not check the app's signature:** the person who uploads the file checks it in "Verify before upload", or offline.
 - **The Rovo agent is a language model.** Its answers about a payment come from the gate's rules, which it calls as actions.
+- **Your own AI agent over MCP needs the app in Jira only:** where it is also installed in Confluence, the calls reached that installation, which has no suppliers. The tools then say so, and never answer PAY.
 
 All of them: [docs/LIMITS.md](docs/LIMITS.md).
 

@@ -283,9 +283,15 @@ function textOf(bytes: Buffer): string {
   try { return new TextDecoder('windows-1252').decode(bytes); } catch { return bytes.toString('latin1'); }
 }
 
-export function decodeUpload(raw: string, max = 500_000): string {
+/** Larger files are refused, never cut: a cut file hid its last lines from the check (review, 14-dec). */
+export const MAX_FILE_CHARS = 500_000;
+export const fileTooBig = (text: string): string | undefined => text.length > MAX_FILE_CHARS
+  ? 'This file is too big to check here (over 500,000 characters), so nothing was checked. Split it into smaller files.'
+  : undefined;
+
+export function decodeUpload(raw: string): string {
   const m = raw.match(/^data:[^,]*;base64,(.*)$/s);
   const b64 = m ? m[1] : raw.length >= 16 && raw.length % 4 === 0 && /^[A-Za-z0-9+/]+={0,2}$/.test(raw) ? raw : undefined;
   const text = b64 !== undefined ? textOf(Buffer.from(b64, 'base64')) : raw;
-  return text.slice(0, max);
+  return text;
 }

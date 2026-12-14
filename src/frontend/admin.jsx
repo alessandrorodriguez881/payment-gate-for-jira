@@ -100,9 +100,11 @@ const PaymentFile = ({ onApproved }) => {
   const [approval, setApproval] = useState(undefined);
 
   const sample = async (format) => {
-    setText(await invoke('samplePaymentFile', { format }));
-    setTextKey((k) => k + 1);
-    setFileName(undefined); setCheck(undefined); setRun(undefined); setApproval(undefined);
+    try {
+      setText(await invoke('samplePaymentFile', { format }));
+      setTextKey((k) => k + 1);
+      setFileName(undefined); setCheck(undefined); setRun(undefined); setApproval(undefined);
+    } catch (e) { setCheck({ error: `The sample file could not be loaded: ${String(e)}` }); }
   };
   const onFile = (files) => {
     const f = files?.[0];
@@ -127,7 +129,7 @@ const PaymentFile = ({ onApproved }) => {
 
   // Column widths in % of the table, and no line break inside an amount or a masked account: at a
   // laptop's 1,360 px they wrapped ("12,900.00 / EUR", "IE•• •••• / 0003"), 11-dec.
-  const WIDTH = { Line: 5, Supplier: 21, Amount: 13, Account: 13, Gate: 8, Why: 40 };
+  const WIDTH = { Line: 5, Supplier: 19, Amount: 13, Account: 15, Gate: 11, Why: 37 }; // 14-dec: room for ESCALATE and the account at 1,024 px
   const nb = (s) => String(s).replace(/ /g, ' ');
   const head = { cells: ['Line', 'Supplier', 'Amount', 'Account', 'Gate', 'Why'].map((c) => ({ key: c, content: c, width: WIDTH[c] })) };
   const rows = (check?.rows ?? []).map((r, i) => ({
@@ -183,7 +185,7 @@ const PaymentFile = ({ onApproved }) => {
               <Text>A file can still change on its way to the bank portal (malware, an insider, a wrong copy). Approve it here (1 of 2); a second person approves it in step 2 and the app signs it. Step 3 checks it just before upload.</Text>
             </SectionMessage>
           )}
-          {(check.ok || check.clean) && <Box><Button appearance="primary" isDisabled={busy || approval?.ok} onClick={doApprove}>Approve the file for the bank (1 of 2)</Button></Box>}
+          {(check.ok || check.clean) && <Box><Button appearance="primary" isDisabled={busy || approval?.ok} onClick={doApprove}>{busy ? 'Working…' : 'Approve the file for the bank (1 of 2)'}</Button></Box>}
           {approval && (approval.ok
             ? (
               <SectionMessage appearance={approval.already ? 'warning' : 'success'} title={approval.already ? `${approval.release.state === 'SIGNED' ? 'Already signed' : 'Already waiting'}: ${approval.release.id}` : `Approved (1 of 2): ${approval.release.id}`}>
@@ -194,7 +196,7 @@ const PaymentFile = ({ onApproved }) => {
             )
             : <SectionMessage appearance="error" title="Not approved"><Text>{approval.message}</Text></SectionMessage>)}
           {rows.length > 0 && !check.rejected.length && (
-            <Box><Button isDisabled={busy || run?.ok} onClick={doRun}>Create the payment run in Jira</Button></Box>
+            <Box><Button isDisabled={busy || run?.ok} onClick={doRun}>{busy ? 'Working…' : 'Create the payment run in Jira'}</Button></Box>
           )}
         </Stack>
       )}
@@ -237,7 +239,7 @@ const Verdict = ({ v }) => {
   if (v.verdict === 'STOPPED') return <SectionMessage appearance="error" title="This file was stopped at its second approval">{list(r.stopped, 's')}</SectionMessage>;
   if (v.verdict === 'BAD_SIGNATURE') return <SectionMessage appearance="error" title="The signature does not match: do not upload it"><Text>The record of release {r.id} does not match its signature. Tell your security team.</Text></SectionMessage>;
   if (v.verdict === 'UNKNOWN') {
-    return <SectionMessage appearance="error" title="No signed file looks like this one"><Text>Check it in step 1 and have two people approve it first.</Text>{list(v.lines, 'u')}</SectionMessage>;
+    return <SectionMessage appearance="error" title="No signed file looks like this one"><Text>Check it in step 1 and have two people approve it before you upload it. (Reset the demo also removes the demo's signed files.)</Text>{list(v.lines, 'u')}</SectionMessage>;
   }
   return <SectionMessage appearance="error"><Text>{v.message}</Text></SectionMessage>;
 };
@@ -290,7 +292,7 @@ const SignForBank = ({ version }) => {
               <Select inputId={`as-${r.id}`} options={options} value={asWho[r.id] ?? options[0]} onChange={(o) => setAsWho((m) => ({ ...m, [r.id]: o }))} />
             </Stack>
           )}
-          {r.state === 'WAITING' && <Box><Button appearance="primary" isDisabled={busy} onClick={() => approve(r.id)}>Approve and sign (2 of 2)</Button></Box>}
+          {r.state === 'WAITING' && <Box><Button appearance="primary" isDisabled={busy} onClick={() => approve(r.id)}>{busy ? 'Working…' : 'Approve and sign (2 of 2)'}</Button></Box>}
           {r.state === 'SIGNED' && r.file && (
             <Stack space="space.100">
               <Label labelFor={`file-${r.id}`}>The signed file for the bank: upload exactly this</Label>
@@ -298,7 +300,7 @@ const SignForBank = ({ version }) => {
               <Label labelFor={`sig-${r.id}`}>Its signature: keep it with the file</Label>
               <TextArea id={`sig-${r.id}`} isReadOnly isMonospaced value={r.signatureFile} minimumRows={4} maxHeight="12rem" />
               <Inline space="space.100">
-                <Button isDisabled={busy} onClick={() => tryText(r.file)}>Verify the signed file</Button>
+                <Button isDisabled={busy} onClick={() => tryText(r.file)}>{busy ? 'Working…' : 'Verify the signed file'}</Button>
                 {r.tampered && <Button isDisabled={busy} onClick={() => tryText(r.tampered)}>Try it: put the fraudster's account in line {r.payments[0].line}</Button>}
               </Inline>
             </Stack>

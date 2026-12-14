@@ -2,12 +2,12 @@
 
 [← Back to the README](../README.md)
 
-For the full route, use a **company-managed** space (project). If there is none, create one and pick **Company-managed** when Jira asks for the type, for example "Supplier payments" with the key PAY: the app's workflow validator (optional step below) fits only company-managed workflows. Confluence on the same site is optional: with it, the demo also writes the policy page.
+For the full route, use a **company-managed** space (project). If there is none, create one and pick **Company-managed** when Jira asks for the type, for example "Supplier payments" with the key PAY: the app's workflow validator (optional step below) fits only company-managed workflows. Confluence on the same site is optional: with the app installed there too, the demo also writes the policy page, but then try the AI agent in Rovo rather than your own MCP client (the last optional step).
 
 | # | Do this | What you should see |
 |---|---|---|
 | 1 | Install the app with the link above. | Jira asks you to allow the app's permissions. |
-| 2 | Left sidebar: **Apps → Payment gate** → **Try it in 60 seconds**. | "Ready: PAY-… is a fraud email forwarded to Jira" (PAY or your project's key): 3 bank-detail change requests, 1 payment run and the ticket, created as Jira issues. With Confluence, a link to the policy page "AP-POL-07 Supplier bank detail changes". |
+| 2 | Left sidebar: **Apps → Payment gate** → **Try it in 60 seconds**. | "Ready: PAY-… is a fraud email forwarded to Jira" (PAY or your project's key): 3 bank-detail change requests, 1 payment run, 3 earlier issues about Luma Print and Acme, and the ticket, created as Jira issues. With Confluence, a link to the policy page "AP-POL-07 Supplier bank detail changes". |
 | 3 | Below the button: **On hold now**. | Acme Supplies, Nordlicht Logistik and Orbis Facility Services, each with its request issue and its risk. |
 | 4 | Open Acme's request (the first issue). In the issue sidebar, open **Payment gate** (or click the apps button under the issue title and pick **Payment gate**). | "Acme Supplies S.L. (demo) is ON HOLD". Below, the warning signs (a look-alike sender domain, an account in another country, a Verification of Payee mismatch, a big payment due soon, pressure words, a new phone number), each linked to its policy section, and the steps still missing. Pick a role in the **Demo personas** box to record a step: the panel only offers what that person may do. |
 | 5 | In the same panel: **Ask the Payment Gate agent in Rovo** (shown when Rovo is on for the site; on our brand-new test site Rovo did not show up, so if the button is missing, go on to step 6). | Rovo opens with the app's agent. It asks the gate and answers HOLD, with the reasons and the missing steps. |

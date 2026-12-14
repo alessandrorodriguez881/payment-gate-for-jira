@@ -252,7 +252,7 @@ export function canPay(
     };
   }
   // A held supplier answers HOLD above even without an amount or account ("Can we pay Acme today?").
-  // Otherwise no account, or a missing, negative or non-numeric amount ("30000 EUR" read as NaN), never comes back as PAY.
+  // Otherwise no account, or a missing, negative or non-numeric amount (text that is not a number; "30000 EUR" is read as 30000 before it gets here), never comes back as PAY.
   // It does not say which account is on file either: anyone who can ask would learn part of it.
   // An account typed with an invisible character or a look-alike is never cleared (6-dec), even when
   // it reads as the verified one once cleaned up: the bank gets the text as it is written.

@@ -8,11 +8,11 @@ import { ForgeConfluence } from './forge/confluence';
 import { ForgeTeamworkGraph } from './forge/teamwork-graph';
 import { supplierContext } from './forge/supplier-context';
 import { publishPolicyPage } from './forge/policy-page';
-import { canPayInput, canPayTool, explainHold, importSuppliers, listHeld } from './forge/handlers';
+import { canPayInput, canPayTool, explainHold, importSuppliers, listHeld, listHeldTool } from './forge/handlers';
 import { agentAccount } from './forge/caller';
 import { checkPaymentFile } from './forge/handlers';
 import { approveFile, approveRelease, releasesPage, verifyFile } from './forge/releases';
-import { decodeUpload } from './core/payment-file';
+import { decodeUpload, fileTooBig } from './core/payment-file';
 import { adminOnly, adminStatus, appIssue, issueView, onIssueCreatedFor, recordStepFor, reportChange, reportFromIssue, runFromFile, samplePaymentFile, sampleSupplierCsv, setupSite, supplierChoices, tryItSite, takeIn, validateIssue } from './forge/site';
 import type { Step } from './forge/handlers';
 
@@ -44,8 +44,7 @@ export async function explainHoldAction(payload: any) {
   return explainHold(store, payload?.vendorId);
 }
 export async function listHeldAction(payload: any) {
-  const n = Math.trunc(Number(payload?.limit));
-  return (await listHeld(store)).slice(0, n > 0 ? n : 20);
+  return listHeldTool(store, payload?.limit);
 }
 
 /** jira:workflowValidator: the payment run cannot be released while any line is not payable. */
@@ -85,8 +84,16 @@ resolver.define('reportChange', async ({ payload, context }: any) => reportChang
 // The issue panel of an ordinary ticket (an email to the service desk): this ticket becomes the request (8-dec).
 resolver.define('reportFromIssue', async ({ payload, context }: any) =>
   reportFromIssue(store, jira, context?.extension?.issue?.key, payload?.form, accountOf(context), now()));
-resolver.define('checkPaymentFile', async ({ payload, context }: any) => checkPaymentFile(store, fileText(payload), accountOf(context)));
-resolver.define('runFromFile', async ({ payload, context }: any) => runFromFile(store, jira, fileText(payload), accountOf(context), now()));
+resolver.define('checkPaymentFile', async ({ payload, context }: any) => {
+  const text = fileText(payload);
+  const big = fileTooBig(text);
+  return big ? { error: big } : checkPaymentFile(store, text, accountOf(context));
+});
+resolver.define('runFromFile', async ({ payload, context }: any) => {
+  const text = fileText(payload);
+  const big = fileTooBig(text);
+  return big ? { ok: false, message: big } : runFromFile(store, jira, text, accountOf(context), now());
+});
 resolver.define('samplePaymentFile', async ({ payload }: any) => samplePaymentFile(payload?.format === 'csv' ? 'csv' : 'pain.001'));
 resolver.define('sampleSupplierCsv', async () => sampleSupplierCsv());
 // "Sign for the bank" (4-dec): two different people approve the file for the bank, the app signs it.
@@ -94,7 +101,11 @@ resolver.define('approveFile', async ({ payload, context }: any) => approveFile(
 resolver.define('approveRelease', async ({ payload, context }: any) =>
   approveRelease(store, String(payload?.id ?? ''), accountOf(context), now(), payload?.actingAs ? String(payload.actingAs) : undefined));
 resolver.define('listReleases', async ({ context }: any) => releasesPage(store, accountOf(context)));
-resolver.define('verifyFile', async ({ payload, context }: any) => verifyFile(store, fileText(payload), accountOf(context)));
+resolver.define('verifyFile', async ({ payload, context }: any) => {
+  const text = fileText(payload);
+  const big = fileTooBig(text);
+  return big ? { verdict: 'TOO_BIG', message: big } : verifyFile(store, text, accountOf(context));
+});
 export const resolverHandler = resolver.getDefinitions();
 
 

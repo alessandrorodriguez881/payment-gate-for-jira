@@ -141,6 +141,14 @@ export const canPayInput = (payload: any): CanPayInput =>
   ({ vendorId: payload?.vendorId, iban: payload?.iban, amount: payload?.amount, invoice: payload?.invoice });
 
 /**
+ * No supplier at all (14-dec): an MCP client, on a site where the app is installed in Jira and in
+ * Confluence, reached the Confluence installation, whose storage is its own and empty. Say so, instead of
+ * "no supplier matches" or an empty list that reads as "nobody is on hold".
+ */
+export const NO_SUPPLIERS = "This installation of Payment Gate has no suppliers, so it cannot clear any payment or tell who is on hold. If you asked through MCP and the app is installed in Jira and in Confluence on this site, the call may have reached the Confluence installation: ask the Payment Gate agent in Rovo, in Jira, instead. An admin sets up the suppliers on the app's Start here page.";
+const noSuppliers = async (store: Store) => (await store.listVendors()).length === 0;
+
+/**
  * Rovo action and rovo:mcp tool "can-pay". Callers through these paths are AI agents.
  * Every PAY counts against the agent's daily mandate (UTC day). With an invoice number, asking again
  * about the same invoice (same supplier, account and amount) is not counted twice, and the same number
@@ -155,6 +163,7 @@ export async function canPayTool(
     const asked = clip(input.vendorId);
     const reason = found.matches.length > 1
       ? `Several suppliers match "${asked}": ${found.matches.slice(0, 5).join(', ')}. Ask again with the supplier ID.`
+      : await noSuppliers(store) ? NO_SUPPLIERS
       : `No supplier in the supplier master clearly matches "${asked}". Ask again with the supplier ID (for example V-ACME) or its full name.`;
     const d: PayDecision = { decision: 'BLOCK', reasons: [reason], rule: `${DEFAULT_POLICY.id} §1.1`, account: maskIban(typeof input.iban === 'string' ? input.iban : '') };
     return { ...d, text: `BLOCK. ${reason}` };
@@ -206,13 +215,14 @@ export async function explainHold(store: Store, vendorId: string) {
       found: false as const,
       message: matches.length > 1
         ? `Several suppliers match: ${matches.slice(0, 5).join(', ')}. Ask again with the supplier ID.`
+        : await noSuppliers(store) ? NO_SUPPLIERS
         : `No supplier in the supplier master clearly matches "${clip(vendorId)}". Ask again with the supplier ID or its full name.`,
     };
   }
   const p = rec.pending;
   const page = await store.getPolicyPage();
   return {
-    found: true as const, supplier: rec.vendor.name, onHold: !!p && p.status.state === 'ON_HOLD', issueKey: p?.issueKey,
+    found: true as const, supplier: rec.vendor.name, ...(page ? { policyUrl: page.url } : {}), onHold: !!p && p.status.state === 'ON_HOLD', issueKey: p?.issueKey,
     newAccount: p ? maskIban(p.request.newIban) : undefined,
     signals: p?.signals.map((s) => ({ severity: s.severity, evidence: s.evidence, rule: `${DEFAULT_POLICY.id} ${s.rule}`, policyUrl: policyLink(page, s.rule) })) ?? [],
     missing: p && p.status.state === 'ON_HOLD' ? p.status.missing : [],
@@ -226,6 +236,13 @@ export async function listHeld(store: Store) {
   return (await store.listVendors())
     .filter((r) => r.pending?.status.state === 'ON_HOLD')
     .map((r) => ({ vendorId: r.vendor.id, supplier: r.vendor.name, issueKey: r.pending!.issueKey, risk: riskLevel(r.pending!.signals) }));
+}
+
+/** Rovo action and rovo:mcp tool "list-held-suppliers": with no supplier at all, a note, never a bare empty list. */
+export async function listHeldTool(store: Store, limit?: unknown) {
+  if (await noSuppliers(store)) return { held: [], note: NO_SUPPLIERS };
+  const n = Math.trunc(Number(limit));
+  return (await listHeld(store)).slice(0, n > 0 ? n : 20);
 }
 
 /** jira:workflowValidator (function): the payment run cannot move to "Done" with a non-payable line. */
