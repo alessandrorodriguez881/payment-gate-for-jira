@@ -168,6 +168,7 @@ const keysText = (keys: string[]) => (keys.length <= 3 ? keys.join(', ').replace
  * accounts are found by the app in the text the search returned, and shown masked.
  */
 export function accountsLine(hits: IssueHit[], onFile: string, requested: string, short: string, capped = false): string | undefined {
+  // Shown under "Accounts in earlier <short> issues": the issues the supplier search returned, other than this request's.
   const want = { onFile: normalizeIban(onFile), requested: normalizeIban(requested) };
   const seen = { onFile: [] as string[], requested: [] as string[] };
   for (const h of hits) {
@@ -176,9 +177,9 @@ export function accountsLine(hits: IssueHit[], onFile: string, requested: string
     if (want.requested && want.requested !== want.onFile && named.has(want.requested)) seen.requested.push(h.key);
   }
   if (!seen.onFile.length && !seen.requested.length) return undefined;
-  const where = (keys: string[]) => (keys.length ? `appears in ${keysText(keys)}` : 'appears in none');
-  const scope = capped ? `In the newest ${hits.length} earlier issues that name ${short}` : `In the earlier issues that name ${short}`;
-  return `${scope}, the account on file (${maskIban(onFile)}) ${where(seen.onFile)}; the requested one (${maskIban(requested)}) ${where(seen.requested)}.`;
+  const where = (keys: string[]) => (keys.length ? `is in ${keysText(keys)}` : 'is in none');
+  const scope = capped ? ` (the newest ${hits.length} that name ${short})` : '';
+  return `The account on file (${maskIban(onFile)}) ${where(seen.onFile)}; the requested one (${maskIban(requested)}) ${where(seen.requested)}${scope}.`;
 }
 
 function relatedWork(issues: Hit[], pages: GraphPage[]): ContextItem[] {

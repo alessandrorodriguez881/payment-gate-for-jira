@@ -32,7 +32,7 @@ function TeamContext({ ctx, onAsk }) {
     <Stack space="space.050">
       <Heading size="small">{`What the team knows about ${ctx.short}`}</Heading>
       <Text size="small" color="color.text.subtlest">From Jira and Teamwork Graph, only what you can see. Suggestions only: they never tick a step.</Text>
-      {ctx.accounts && <Text><Strong>Accounts in earlier issues</Strong> · {ctx.accounts}</Text>}
+      {ctx.accounts && <Text><Strong>{`Accounts in earlier ${ctx.short} issues`}</Strong> · {ctx.accounts}</Text>}
       {ctx.people.length > 0 && <Text><Strong>{`People who work with ${ctx.short}`}</Strong>{ctx.hint ? ` · ${ctx.hint}` : ''}</Text>}
       {ctx.people.map((p, i) => (
         <Text key={`p-${i}`}>{p.you ? <Strong>You</Strong> : <Who who={p.who} />} · {p.reason}{p.note ? ` · ${p.note}` : ''}</Text>

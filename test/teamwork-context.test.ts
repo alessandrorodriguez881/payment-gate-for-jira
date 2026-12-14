@@ -289,20 +289,20 @@ test('which accounts earlier issues name: the one on file in an invoice, the req
   ];
   let c = ctxOf(await supplierContext(store, jira, undefined, key, VIEWER, { cloudId: CLOUD }));
   // SD-50 has another title, so it is not a copy of this request's email: the new account counts there.
-  assert.equal(c.accounts, `In the earlier issues that name Kite, the account on file (${maskIban(KITE_ON_FILE)}) appears in SD-51; the requested one (${maskIban(KITE_NEW)}) appears in SD-50.`);
+  assert.equal(c.accounts, `The account on file (${maskIban(KITE_ON_FILE)}) is in SD-51; the requested one (${maskIban(KITE_NEW)}) is in SD-50.`);
   assert.ok(!c.accounts!.includes(KITE_NEW) && !c.accounts!.includes(KITE_ON_FILE), 'never a full account');
   assert.ok(jira.searches.every((q) => !/\d{6}/.test(q)), 'no account is sent to Jira');
   // Without SD-50, the new account is in none of them; with neither account, no line at all.
   jira.hits = (jira.hits as IssueHit[]).filter((h) => h.key !== 'SD-50');
   c = ctxOf(await supplierContext(store, jira, undefined, key, VIEWER, { cloudId: CLOUD }));
-  assert.match(c.accounts!, /appears in SD-51; the requested one \(NL.. .... 0707\) appears in none\.$/);
+  assert.match(c.accounts!, /is in SD-51; the requested one \(NL.. .... 0707\) is in none\.$/);
   jira.hits = (jira.hits as IssueHit[]).filter((h) => h.key !== 'SD-51');
   c = ctxOf(await supplierContext(store, jira, undefined, key, VIEWER, { cloudId: CLOUD }));
   assert.equal(c.accounts, undefined);
   // The unit: more than three keys, and a search that hit its cap says so.
   const many = ['SD-1', 'SD-2', 'SD-3', 'SD-4', 'SD-5'].map((k, i) => ({ id: String(i), key: k, summary: `Invoice ${k}`, text: `to ${KITE_ON_FILE}` }));
-  assert.equal(accountsLine(many, KITE_ON_FILE, KITE_NEW, 'Kite', true), `In the newest 5 earlier issues that name Kite, the account on file (${maskIban(KITE_ON_FILE)}) appears in SD-1, SD-2, SD-3 and 2 more; the requested one (${maskIban(KITE_NEW)}) appears in none.`);
-  assert.equal(accountsLine(many.slice(0, 2), KITE_ON_FILE, KITE_NEW, 'Kite'), `In the earlier issues that name Kite, the account on file (${maskIban(KITE_ON_FILE)}) appears in SD-1 and SD-2; the requested one (${maskIban(KITE_NEW)}) appears in none.`);
+  assert.equal(accountsLine(many, KITE_ON_FILE, KITE_NEW, 'Kite', true), `The account on file (${maskIban(KITE_ON_FILE)}) is in SD-1, SD-2, SD-3 and 2 more; the requested one (${maskIban(KITE_NEW)}) is in none (the newest 5 that name Kite).`);
+  assert.equal(accountsLine(many.slice(0, 2), KITE_ON_FILE, KITE_NEW, 'Kite'), `The account on file (${maskIban(KITE_ON_FILE)}) is in SD-1 and SD-2; the requested one (${maskIban(KITE_NEW)}) is in none.`);
 });
 
 test('the demo: Luma\'s earlier invoice gives the account on file, and the ticket path does not read it as a new account (14-dec)', () => {
@@ -312,7 +312,7 @@ test('the demo: Luma\'s earlier invoice gives the account on file, and the ticke
   const draft = draftFromText(`${invoice.summary}\n${invoice.text}`, VENDORS);
   assert.equal(draft.newIban, undefined, 'no new account: the trigger leaves the invoice alone');
   assert.equal(accountsLine([{ id: '1', key: 'PAY-8', summary: invoice.summary, text: `${invoice.summary}\n${invoice.text}` }], luma.verifiedIban, makeIban('GB', 'WEST12345698765432'), 'Luma'),
-    `In the earlier issues that name Luma, the account on file (${maskIban(luma.verifiedIban)}) appears in PAY-8; the requested one (${maskIban(makeIban('GB', 'WEST12345698765432'))}) appears in none.`);
+    `The account on file (${maskIban(luma.verifiedIban)}) is in PAY-8; the requested one (${maskIban(makeIban('GB', 'WEST12345698765432'))}) is in none.`);
 });
 
 test('time-boxed: a graph or a Jira search that never answers costs at most the time box, and the rest still shows', async () => {
