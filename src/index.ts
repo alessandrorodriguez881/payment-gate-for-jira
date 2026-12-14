@@ -15,6 +15,7 @@ import { approveFile, approveRelease, releasesPage, verifyFile } from './forge/r
 import { decodeUpload, fileTooBig } from './core/payment-file';
 import { adminOnly, adminStatus, appIssue, issueView, onIssueCreatedFor, recordStepFor, reportChange, reportFromIssue, runFromFile, samplePaymentFile, sampleSupplierCsv, setupSite, supplierChoices, tryItSite, takeIn, validateIssue } from './forge/site';
 import type { Step } from './forge/handlers';
+import { lookBack } from './forge/look-back';
 
 const store = new KvsStore();
 const jira = new ForgeJira();
@@ -74,6 +75,8 @@ resolver.define('whoAmI', async ({ context }: any) => ({ admin: await adminStatu
 // Jira admins only (S2, 23-nov): checked here for the person calling, whatever the page shows.
 resolver.define('setupDemo', async ({ context }: any) =>
   adminOnly(jira, accountOf(context), 'set up the demo', () => setupSite(store, jira, now(), confluence, accountOf(context))));
+// Read-only, as the person: the tickets of the last 90 days that give a new account for a known supplier (14-dec).
+resolver.define('lookBack', async () => lookBack(store, jira));
 resolver.define('tryIt', async ({ context }: any) =>
   adminOnly(jira, accountOf(context), 'set up the demo', () => tryItSite(store, jira, now(), confluence, accountOf(context))));
 resolver.define('listHeld', async () => ({ held: await listHeld(store), issues: await store.getDemoIssues() }));

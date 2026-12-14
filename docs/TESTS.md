@@ -7,10 +7,11 @@ Node.js 24 or later (`npm install` only adds the Forge SDK; the rules and their 
 npm test
 npm run bench
 ```
-`npm test` runs 245 tests:
+`npm test` runs 247 tests:
 - `test/core.test.ts`: the rules, with planted cases;
 - `test/demo-script.test.ts`: `npm run demo` (14-dec) tells the Luma story offline as the README says: the ticket read, Luma on hold with the order to AI assistants as a sign, HOLD for the fooled agent, the payment file (1 payable), the two approvals and the signature, and the changed copy refused.
 - `test/policy-doc.test.ts`: `docs/POLICY.md` matches the rules in the code (`npm run policy-doc`, 14-dec).
+- `test/look-back.test.ts`: "Look back: the last 90 days" (14-dec): a ticket nobody logged comes first, a logged one says so, an invoice with the account on file and the app's own masked requests are not listed, one search for recent issues only (no account sent to Jira), accounts masked also in titles, a failed search said, and Forge's request for consent passed on.
 - `test/handlers.test.ts`: the demo story end to end, with an in-memory store, and each step tied to the exact change (another account after the approvals is a new change, on hold with no step done; 14-dec);
 - `test/panel.test.ts`: what the issue panel shows each person. It only offers the steps the gate would accept from that person;
 - `test/bench.test.ts`: a noise bench of 640 seeded cases, with thresholds written before the first run;

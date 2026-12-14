@@ -425,6 +425,36 @@ const Ready = ({ r }) => {
   );
 };
 
+// "Look back: the last 90 days" (14-dec): read-only, as the person. Which recent tickets give a new account
+// for a known supplier, the ones nobody logged in the gate first.
+const LOOK_STATE = { NOT_LOGGED: 'Not logged', ON_HOLD: 'On hold', HANDLED: 'Handled' };
+const LookBack = () => {
+  const [busy, setBusy] = useState(false);
+  const [r, setR] = useState(undefined);
+  const go = async () => {
+    setBusy(true); setR(undefined);
+    try { setR(await invoke('lookBack')); } catch (e) { setR({ ok: false, message: String(e) }); } finally { setBusy(false); }
+  };
+  const open = r?.ok ? r.rows.filter((x) => x.state === 'NOT_LOGGED').length : 0;
+  return (
+    <Stack space="space.100">
+      <Heading size="small">Look back: the last 90 days</Heading>
+      <Text>Tickets from the last 90 days that give a new account for a known supplier, and whether anyone logged them in the gate. Read as you: only what you can see, and nothing is changed.</Text>
+      <Box><Button isDisabled={busy} onClick={go}>{busy ? 'Looking…' : 'Check the last 90 days'}</Button></Box>
+      {r && !r.ok && <SectionMessage appearance="warning"><Text>{r.message}</Text></SectionMessage>}
+      {r?.ok && r.rows.length === 0 && <SectionMessage appearance="success"><Text>{`None of the ${r.checked} newest issues gives a new account for a known supplier.`}</Text></SectionMessage>}
+      {r?.ok && r.rows.length > 0 && (
+        <Stack space="space.050">
+          <Text><Strong>{open ? `${open} not logged in the gate` : 'All of them logged in the gate'}</Strong>{` · ${r.rows.length} of the ${r.checked} newest issues give a new account for a known supplier${r.capped ? ' (only the newest 100 were read)' : ''}.`}</Text>
+          {r.rows.map((x) => (
+            <Text key={x.key}><Link href={x.url} openNewTab>{x.title}</Link>{` · ${x.supplier} · ${x.account} · `}<Strong>{LOOK_STATE[x.state]}</Strong>{`: ${x.note}`}</Text>
+          ))}
+        </Stack>
+      )}
+    </Stack>
+  );
+};
+
 const StartHere = ({ data, admin, onSetup }) => {
   const [busy, setBusy] = useState(undefined); // 'tryIt' or 'setupDemo' while it runs
   const [result, setResult] = useState(undefined);
@@ -475,6 +505,7 @@ const StartHere = ({ data, admin, onSetup }) => {
         <Button appearance="subtle" isDisabled={!!busy || admin === false} onClick={() => run('setupDemo')}>{busy === 'setupDemo' ? 'Resetting…' : 'Reset the demo (no new ticket)'}</Button>
         <Text>Your own suppliers: tab "Suppliers".</Text>
       </Inline>
+      <LookBack />
     </Stack>
   );
 };
