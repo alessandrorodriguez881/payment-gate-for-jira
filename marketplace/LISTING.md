@@ -1,4 +1,4 @@
-# Payment Gate for Jira: the Marketplace listing (draft 2, 10 December 2026)
+# Payment Gate for Jira: the Marketplace listing (draft 3, 14 December 2026)
 
 Text to paste into Atlassian's listing form when the listing is submitted, which needs Alessandro's written yes. `npm test` checks every field against its limit (`test/listing.test.ts`). His public details, given on 4-dec: the publisher name (Alessandro Lair), the support email, and the README and privacy policy in the public repository.
 
@@ -74,15 +74,16 @@ Asked "Can we pay Acme Supplies today?", the Payment Gate agent answers with the
 
 ### More details (max 1000)
 ```text
-Payment Gate is a payment control for accounts payable in Jira. A fraudster poses as a supplier and asks for a new bank account just before a big invoice is due. The bank's name check cannot tell whether the supplier really asked.
+Payment Gate is a payment control for accounts payable in Jira. A fraudster poses as a supplier and asks for a new bank account before a big invoice is due. The bank's name check cannot tell if the supplier really asked.
 
-- A bank-detail change becomes a Jira issue, from the app's form or from an ordinary ticket that the panel reads for you.
-- The gate reads warning signs: look-alike sender domains, IBAN checksum and country, Verification of Payee, a big payment due soon, pressure words, a new phone number, an account another supplier has.
-- The supplier stays on hold until the call-back to the phone on file and the approvals. The server enforces separation of duties; each step is a comment, and JQL finds what is on hold.
-- Payment files (CSV or SEPA pain.001) and payment runs are checked line by line.
+- A bank-detail change becomes a Jira issue, from the app's form or spotted in an ordinary ticket.
+- The gate reads warning signs: look-alike domains, Verification of Payee, a big payment due soon, pressure words, a new phone number, an account another supplier has.
+- The supplier stays on hold until separate people call back the number on file and approve, checked on the server; each step is a comment.
+- Payment files (CSV or SEPA pain.001) are checked line by line, signed once two people approve, and checked again before upload.
+- "Look back" lists the last 90 days' tickets that gave a new account nobody logged.
 - Rules decide; language models only explain.
 
-It runs on Atlassian and sends no data outside it. Press "Try it in 60 seconds" in the app to try it with invented suppliers.
+It runs on Atlassian and sends no data outside it. "Try it in 60 seconds" shows it with invented suppliers.
 ```
 
 ### Release summary (max 80)
@@ -92,7 +93,7 @@ First release: supplier holds, payment-run checks, a Rovo agent and MCP tools.
 
 ### Release notes (max 1000)
 ```text
-Payment Gate for Jira Cloud. Holds a supplier while a bank-detail change is verified, with a call-back to the phone on file and separation of duties checked on the server; each step is a comment on the issue. Spots a supplier account that is not on file in an ordinary ticket and offers to log the change. Checks CSV and SEPA pain.001 payment files and payment runs line by line; a workflow validator blocks a run that is not payable. Includes the Payment Gate agent for Rovo and the can-pay, explain-hold and list-held-suppliers tools for MCP clients, which stay off until a site admin turns them on.
+Payment Gate for Jira Cloud. Holds a supplier while a bank-detail change is verified, with a call-back to the phone on file and separation of duties checked on the server; each step is a comment on the issue, and the panel shows the strongest warning signs first. Spots a supplier account that is not on file in an ordinary ticket and offers to log the change. Checks CSV and SEPA pain.001 payment files and payment runs line by line; a workflow validator blocks a run that is not payable. Once two people approve a payment file, the app signs it, and "Verify just before upload" names any line changed since. "Look back: the last 90 days" reads the newest 100 tickets, as you, and lists those that gave a known supplier a new account nobody logged. "Check this site" says whether Rovo, Confluence and the Teamwork Graph are there. Includes the Payment Gate agent for Rovo and the can-pay, explain-hold and list-held-suppliers tools for MCP clients, which stay off until a site admin turns them on.
 ```
 
 ## Support and legal
