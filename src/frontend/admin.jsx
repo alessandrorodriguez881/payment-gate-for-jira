@@ -11,6 +11,12 @@ import { invoke, rovo, router } from '@forge/bridge';
 
 const LOZENGE = { PAY: 'success', HOLD: 'moved', BLOCK: 'removed', ESCALATE: 'inprogress' };
 const money = (n) => Number(n).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+
+// A call that failed in Forge or Jira (not an answer of the gate): what happened, and what to do (14-dec,
+// night; the execution review saw the raw error text on the page).
+const why = (e) => String(e?.message ?? e).replace(/^Error:\s*/, '').slice(0, 120);
+const failed = (e) => `The app did not answer (${why(e)}). Press the button again; if it keeps failing, reload the page.`;
+const failedLoad = (e) => `The app did not answer (${why(e)}). Reload the page to try again.`;
 const VOP = [
   { label: 'Not checked / not available', value: 'not_available' },
   { label: 'Match: the account holder is the supplier', value: 'match' },
@@ -51,7 +57,7 @@ const ReportChange = ({ onDone, version }) => {
       const r = await invoke('reportChange', { form: { vendorId: supplier?.value, newIban: iban, senderEmail: email, message, phoneInRequest: phone, vopResult: vop?.value } });
       setResult(r);
       if (r.ok) { setIban(''); setEmail(''); setMessage(''); setPhone(''); setSupplier(null); setVop(VOP[0]); setFormKey((k) => k + 1); onDone(); }
-    } catch (e) { setResult({ ok: false, message: String(e) }); } finally { setBusy(false); }
+    } catch (e) { setResult({ ok: false, message: failed(e) }); } finally { setBusy(false); }
   };
 
   const options = (suppliers ?? []).map((s) => ({ label: s.openChange ? `${s.name} (open change ${s.openChange})` : s.name, value: s.id }));
@@ -105,7 +111,7 @@ const PaymentFile = ({ onApproved }) => {
       setText(await invoke('samplePaymentFile', { format }));
       setTextKey((k) => k + 1);
       setFileName(undefined); setCheck(undefined); setRun(undefined); setApproval(undefined);
-    } catch (e) { setCheck({ error: `The sample file could not be loaded: ${String(e)}` }); }
+    } catch (e) { setCheck({ error: `The sample file could not be loaded. ${failed(e)}` }); }
   };
   const onFile = (files) => {
     const f = files?.[0];
@@ -116,16 +122,16 @@ const PaymentFile = ({ onApproved }) => {
   const pasteInstead = () => { setText(''); setTextKey((k) => k + 1); setFileName(undefined); setCheck(undefined); setRun(undefined); setApproval(undefined); };
   const doCheck = async () => {
     setBusy(true); setRun(undefined); setApproval(undefined);
-    try { setCheck(await invoke('checkPaymentFile', { text })); } catch (e) { setCheck({ error: String(e) }); } finally { setBusy(false); }
+    try { setCheck(await invoke('checkPaymentFile', { text })); } catch (e) { setCheck({ error: failed(e) }); } finally { setBusy(false); }
   };
   const doRun = async () => {
     setBusy(true);
-    try { setRun(await invoke('runFromFile', { text })); } catch (e) { setRun({ ok: false, message: String(e) }); } finally { setBusy(false); }
+    try { setRun(await invoke('runFromFile', { text })); } catch (e) { setRun({ ok: false, message: failed(e) }); } finally { setBusy(false); }
   };
   const doApprove = async () => {
     setBusy(true);
     try { const r = await invoke('approveFile', { text }); setApproval(r); if (r.ok) onApproved(); }
-    catch (e) { setApproval({ ok: false, message: String(e) }); } finally { setBusy(false); }
+    catch (e) { setApproval({ ok: false, message: failed(e) }); } finally { setBusy(false); }
   };
 
   // Column widths in % of the table, and no line break inside an amount or a masked account: at a
@@ -262,16 +268,16 @@ const SignForBank = ({ version }) => {
   const [vKey, setVKey] = useState(0); // remounts the uncontrolled box with a file from a button
   const [verdict, setVerdict] = useState(undefined);
   const [shown, setShown] = useState({}); // 14-dec: the file and its signature stay folded until asked for
-  const load = () => invoke('listReleases').then(setPage).catch((e) => setPage({ error: String(e) }));
+  const load = () => invoke('listReleases').then(setPage).catch((e) => setPage({ error: failedLoad(e) }));
   useEffect(() => { load(); }, [version]);
   const approve = async (id, actingAs) => {
     setBusy(true); setResult(undefined);
     try { setResult(await invoke('approveRelease', { id, actingAs: actingAs || undefined })); await load(); }
-    catch (e) { setResult({ ok: false, message: String(e) }); } finally { setBusy(false); }
+    catch (e) { setResult({ ok: false, message: failed(e) }); } finally { setBusy(false); }
   };
   const verify = async (t) => {
     setBusy(true); setVerdict(undefined);
-    try { setVerdict(await invoke('verifyFile', { text: t })); } catch (e) { setVerdict({ verdict: 'ERROR', message: String(e) }); } finally { setBusy(false); }
+    try { setVerdict(await invoke('verifyFile', { text: t })); } catch (e) { setVerdict({ verdict: 'ERROR', message: failed(e) }); } finally { setBusy(false); }
   };
   const tryText = (t) => { setVText(t); setVKey((k) => k + 1); verify(t); };
 
@@ -358,14 +364,14 @@ const ImportSuppliers = ({ onDone, admin }) => {
   const [imported, setImported] = useState(undefined);
   const example = async () => {
     try { setCsv(await invoke('sampleSupplierCsv')); }
-    catch (e) { setImported({ error: String(e) }); return; }
+    catch (e) { setImported({ error: failed(e) }); return; }
     setCsvKey((k) => k + 1);
     setImported(undefined);
   };
   const runImport = async () => {
     setBusy(true);
     try { setImported(await invoke('importSuppliers', { csv })); onDone(); }
-    catch (e) { setImported({ error: String(e) }); }
+    catch (e) { setImported({ error: failed(e) }); }
     finally { setBusy(false); }
   };
   return (
@@ -517,7 +523,7 @@ const StartHere = ({ data, admin, onSetup }) => {
       // The trigger puts the new requests on hold a few seconds after Jira creates them.
       setTimeout(onSetup, 4000);
     } catch (e) {
-      setResult({ ok: false, message: String(e) });
+      setResult({ ok: false, message: failed(e) });
     } finally {
       setBusy(undefined);
     }
@@ -575,7 +581,7 @@ const App = () => {
   const load = () => {
     setVersion((n) => n + 1);
     setReleases((n) => n + 1); // after a reset, step 2 must not offer a file that is gone (12-dec)
-    return invoke('listHeld').then(setData).catch((e) => setData({ held: [], error: String(e) }));
+    return invoke('listHeld').then(setData).catch((e) => setData({ held: [], error: failedLoad(e) }));
   };
   useEffect(() => { load(); }, []);
 

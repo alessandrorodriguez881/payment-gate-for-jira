@@ -13,6 +13,10 @@ const tag = xcss({ flexShrink: 0 });
 const card = xcss({ padding: 'space.100', borderRadius: 'radius.medium', backgroundColor: 'color.background.neutral.subtle' });
 
 const money = (n) => Number(n).toLocaleString('en-US');
+
+// A call that failed in Forge or Jira (not an answer of the gate): what happened, and what to do (14-dec, night).
+const why = (e) => String(e?.message ?? e).replace(/^Error:\s*/, '').slice(0, 120);
+const failed = (e) => `The app did not answer (${why(e)}). Press the button again; if it keeps failing, reload the issue.`;
 // "AP-POL-07 Supplier bank detail changes §3.2" → "§3.2"; linked to its section of the Confluence policy page when there is one.
 const Rule = ({ rule, url }) => {
   const short = `policy ${String(rule).replace(/^.*(§\d+\.\d+)$/, '$1')}`;
@@ -169,7 +173,7 @@ function DraftView({ view, onLogged }) {
     try {
       const r = await invoke('reportFromIssue', { form: { vendorId: supplier?.value, newIban: iban, senderEmail: email, message, phoneInRequest: phone, vopResult: vop?.value } });
       if (r.ok) onLogged(r.view); else setError(r.message);
-    } catch (e) { setError(String(e)); } finally { setBusy(false); }
+    } catch (e) { setError(failed(e)); } finally { setBusy(false); }
   };
   return (
     <Stack space="space.100">
@@ -242,7 +246,7 @@ const App = () => {
 
   useEffect(() => {
     setMessage(undefined); // a warning about the previous persona no longer applies
-    invoke('getView', { actingAs }).then(setView).catch((e) => setMessage(String(e)));
+    invoke('getView', { actingAs }).then(setView).catch((e) => setMessage(`The app did not answer (${why(e)}). Reload the issue to try again.`));
   }, [actingAs]);
 
   // The supplier's context, once the gate's view is on screen: it never delays or changes that view.
@@ -264,7 +268,7 @@ const App = () => {
       if (r.view) setView(r.view);
       setMessage(r.ok ? undefined : r.message);
     } catch (e) {
-      setMessage(String(e));
+      setMessage(failed(e));
     } finally {
       setBusy(false);
     }
