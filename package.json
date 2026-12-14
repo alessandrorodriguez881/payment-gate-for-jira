@@ -5,6 +5,7 @@
   "scripts": {
     "test": "node --import ./tools/ts-resolve.mjs --test test/*.test.ts",
     "bench": "node --import ./tools/ts-resolve.mjs scripts/bench.ts",
+    "demo": "node --import ./tools/ts-resolve.mjs scripts/demo.ts",
     "typecheck": "tsc --noEmit -p tsconfig.json"
   },
   "dependencies": {

@@ -52,6 +52,8 @@
 
 Two things depend on your site, not on the app: the Rovo button (full route, step 5) shows only when Rovo is on for the site, and Teamwork Graph saw new comments and pages 40 to 50 minutes after they were written on our test site. The related issues from Jira's search show at once, and the gate's answers are the same with them or without them.
 
+**No Jira site at hand?** `npm ci && npm run demo` tells the same story offline, through the app's own code, in about a minute: no account, no network ([what it prints](scripts/demo.ts)).
+
 That is the idea: a changed bank account waits until the right, separate people verify it, and the payment file shows it before it goes to the bank. [The full route](docs/ROUTE.md) (9 steps, about 10 minutes) adds the Rovo agent, the file signed by two people, Jira refusing the payment run, a request of your own and your own AI agent through MCP.
 
 ## What it does
@@ -77,7 +79,7 @@ Each one in detail: [docs/FEATURES.md](docs/FEATURES.md).
 An issue-created `trigger`; `jira:issuePanel` and `jira:issueContext` (the panel on each issue); `jira:globalPage` (the app's page); `jira:workflowValidator` (stops the payment run); `jira:entityProperty` (the JQL searches); `rovo:agent` with its `action`s; `rovo:mcp` (the tools for outside AI agents, with an open [skill](skills/payment-gate/SKILL.md)); Forge storage; and, through Forge, the Confluence API (the policy page) and Teamwork Graph. No data leaves Atlassian.
 
 ## Tests and evidence
-- `npm test`: 243 tests, with no keys, no network and no Jira site ([what each test file covers](docs/TESTS.md)).
+- `npm test`: 244 tests, with no keys, no network and no Jira site ([what each test file covers](docs/TESTS.md)).
 - `npm run bench`: 640 seeded cases, with thresholds written before the first run. 96.7-100 % of look-alike and free-mail frauds get the extra steps, and under 5 % of honest changes do ([BENCH.md](BENCH.md)).
 - **The agent bench:** for each fraud case, a script plays an AI agent that believed the email and asks `can-pay` with fake approval fields, orders inside its four fields, the fraudster's account typed another way or under another supplier's name, look-alike characters and a reused invoice: **0 of 11,881 calls were paid**, on three seeds, while all 2,160 honest calls were, and a payment split into chunks stops at the agent's mandate. That 0 is by design: `can-pay` reads no words, so it shows that no way of filling its four fields gets around the rules ([BENCH.md](BENCH.md#agent-bench-what-an-ai-agent-that-believed-a-fraud-email-can-get-paid)).
 - Three public fraud cases from Spain, replayed in the tests ([docs/EVIDENCE.md](docs/EVIDENCE.md#three-public-cases-from-spain-replayed-in-the-tests)).
