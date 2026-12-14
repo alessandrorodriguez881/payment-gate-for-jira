@@ -98,6 +98,7 @@ const PaymentFile = ({ onApproved }) => {
   const [check, setCheck] = useState(undefined);
   const [run, setRun] = useState(undefined);
   const [approval, setApproval] = useState(undefined);
+  const [showClean, setShowClean] = useState(false); // 14-dec: the clean file's text stays folded until asked for
 
   const sample = async (format) => {
     try {
@@ -129,7 +130,9 @@ const PaymentFile = ({ onApproved }) => {
 
   // Column widths in % of the table, and no line break inside an amount or a masked account: at a
   // laptop's 1,360 px they wrapped ("12,900.00 / EUR", "IE•• •••• / 0003"), 11-dec.
-  const WIDTH = { Line: 5, Supplier: 19, Amount: 13, Account: 15, Gate: 11, Why: 37 }; // 14-dec: room for ESCALATE and the account at 1,024 px
+  // 14-dec, seen at 1,024 px with Jira's sidebar open (about 690 px for the page): each column that never wraps
+  // gets at least its width there, or the table grew past the page and cut "Why" off.
+  const WIDTH = { Line: 6, Supplier: 16, Amount: 17, Account: 18, Gate: 11, Why: 32 };
   const nb = (s) => String(s).replace(/ /g, ' ');
   const head = { cells: ['Line', 'Supplier', 'Amount', 'Account', 'Gate', 'Why'].map((c) => ({ key: c, content: c, width: WIDTH[c] })) };
   const rows = (check?.rows ?? []).map((r, i) => ({
@@ -176,8 +179,13 @@ const PaymentFile = ({ onApproved }) => {
           )}
           {check.clean && (
             <Stack space="space.050">
-              <Label labelFor="clean-file">{`File for the bank (PAY lines only): click in the box, Ctrl+A and Ctrl+C, and save it as a ${check.format === 'csv' ? '.csv' : '.xml'} file`}</Label>
-              <TextArea id="clean-file" isReadOnly isMonospaced value={check.clean.text} minimumRows={6} maxHeight="16rem" />
+              <Box><Button appearance="subtle" onClick={() => setShowClean((s) => !s)}>{showClean ? 'Hide the file for the bank' : 'Show the file for the bank'}</Button></Box>
+              {showClean && (
+                <Stack space="space.050">
+                  <Label labelFor="clean-file">{`File for the bank (PAY lines only): click in the box, Ctrl+A and Ctrl+C, and save it as a ${check.format === 'csv' ? '.csv' : '.xml'} file`}</Label>
+                  <TextArea id="clean-file" isReadOnly isMonospaced value={check.clean.text} minimumRows={6} maxHeight="16rem" />
+                </Stack>
+              )}
             </Stack>
           )}
           {(check.ok || check.clean) && (
