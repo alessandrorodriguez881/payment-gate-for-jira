@@ -374,6 +374,12 @@ const AdminOnly = ({ what }) => (
   </SectionMessage>
 );
 
+// 15-dec, night (seen on the dev site): "a different bank account, phone on file" read badly; the codes stay as they are.
+const FIELD_WORDS = { 'phone on file': 'phone number' };
+const fieldWords = (fields) => {
+  const w = fields.map((f) => FIELD_WORDS[f] ?? f);
+  return w.length < 2 ? w.join('') : `${w.slice(0, -1).join(', ')} and ${w.at(-1)}`;
+};
 const ImportSuppliers = ({ onDone, admin }) => {
   const [csv, setCsv] = useState('');
   const [csvKey, setCsvKey] = useState(0); // remounts the uncontrolled text box with the example
@@ -402,7 +408,7 @@ const ImportSuppliers = ({ onDone, admin }) => {
       {imported && (imported.error || imported.ok === false
         ? <SectionMessage appearance="error"><Text>{imported.error ?? imported.message}</Text></SectionMessage>
         : <SectionMessage appearance={imported.needsVerifiedChange.length || imported.rejected.length ? 'warning' : 'success'} title={`Created ${imported.created.length}, renamed ${imported.renamed.length}, unchanged ${imported.unchanged}`}>
-            {imported.needsVerifiedChange.map((n) => <Text key={n.id}>{n.id}: the file has a different {n.fields.join(', ')}. Not applied.{n.fields.includes('bank account') ? ' A new account needs a verified bank-detail change: report it as one.' : ''}{n.fields.some((f) => f !== 'bank account') ? ' The app never changes a phone or an email domain on file.' : ''}</Text>)}
+            {imported.needsVerifiedChange.map((n) => <Text key={n.id}>{n.id}: the file has a different {fieldWords(n.fields)}. Not applied.{n.fields.includes('bank account') ? ' A new account needs a verified bank-detail change: report it as one.' : ''}{n.fields.some((f) => f !== 'bank account') ? ' The app never changes a phone or an email domain on file.' : ''}</Text>)}
             {(imported.contactChanges ?? []).map((c) => <Text key={`c-${c.id}`}>{c.id}: new contact details in the ERP. For 30 days, a bank-detail change for this supplier gets the warning sign "recent contact change".</Text>)}
             {(imported.reassessed ?? []).map((x) => <Text key={`r-${x.issueKey}`}>{x.issueKey} ({x.supplier}) is open, so it was checked again: now {x.risk} risk.{x.commented ? ' Its issue has a comment.' : ''}</Text>)}
             {imported.rejected.map((r) => <Text key={r.line}>Line {r.line}: {r.reason}</Text>)}
