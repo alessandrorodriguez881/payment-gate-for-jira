@@ -4,7 +4,13 @@
 
 ### Changed bank details? The payment file waits
 
-**When a supplier's bank details change, the gate puts the context in front of whoever is about to pay: the email that asked, its warning signs with the policy rule behind each, what the team already knows about the supplier, and the steps still missing. It holds that supplier until the right, separate people have verified the change, and checks every line of the payment file before it goes to the bank.**
+**In 30 seconds:**
+
+1. **The fraud:** an email "from a supplier" asks accounts payable to pay a new bank account. Business email compromise cost $3.05 billion in 2025 ([FBI](https://www.ic3.gov/AnnualReport/Reports/2025_IC3Report.pdf)).
+2. **For:** accounts payable teams that already handle supplier requests in Jira; the buyer is the finance lead (a controller or a CFO) who answers for a payment that went to a fraudster.
+3. **In Jira, where the request arrives:** the gate puts the context in front of whoever is about to pay (the warning signs with their policy rule, what the team already knows about the supplier, the steps still missing) and holds that supplier until separate people verify the change, with a call-back to the number on file.
+4. **Past the hold:** the payment file is signed once two people approve it, and a copy changed on the way is refused before upload; the bank's export is checked after payment; each AI agent pays under a daily mandate.
+5. **Rules decide, not a language model:** people, the Rovo agent and outside AI agents over MCP ask the same gate, and words cannot talk it into a yes.
 
 **Demo video (<DURACION_DEL_VIDEO>):** <URL_DEL_VIDEO> · **Install it on your Jira Cloud site:** <ENLACE_DE_INSTALACION> (Forge installation link) · **Try it:** [3 steps, 2 minutes](#for-judges-3-steps-2-minutes), or [in your browser, with no install](https://alessandrorodriguez881.github.io/payment-gate-for-jira/try/)
 
@@ -13,8 +19,6 @@
 *Two people approved and signed this payment file. Swap one account in it, and the check before upload refuses it and names the line ([step 7 of the full route](docs/ROUTE.md)).*
 
 **Rules, not a language model, decide every payment the gate checks.** The Rovo agent and outside AI agents only ask the gate and explain its answers: they cannot approve a payment or tick a step, the accounts in their answers come back masked, and the key that signs the file for the bank stays in Forge's secret storage.
-
-**Who it is for:** accounts payable and finance teams that already handle supplier requests in Jira. The person who buys it is the finance lead (a controller or a CFO) who answers for a payment that went to a fraudster.
 
 **Three defenses:** a call-back to the phone number on file, never the one in the email; a second person's approval, never the requester's or the caller's (a risky change also needs a third person to confirm it, from the supplier's colleague list where it has one, and two approvers); and a payment file approved by two different people and signed by the app, so "Verify before upload" refuses a copy changed on the way to the bank. Every step counts only for the exact change it was recorded on: another account afterwards is a new change, on hold again with no step done.
 
