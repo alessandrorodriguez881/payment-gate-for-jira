@@ -706,7 +706,9 @@ export async function importSuppliersFor(store: Store, jira: JiraPort, csv: stri
   for (const x of r.reassessed) {
     const status: IssueStatus = { state: 'ON_HOLD', supplier: x.supplier, risk: x.risk };
     await safely(x.issueKey, 'status', () => jira.setProperty(x.issueKey, STATUS_PROP, status));
-    await comment(jira, x.issueKey, laterSignNote(x.supplier, x.signal, x.risk, x.status));
+    const note = laterSignNote(x.supplier, x.signal, x.risk, x.status);
+    // Whether Jira took the comment, so the import tab never says so when it did not.
+    x.commented = jira.addComment ? (await safely(x.issueKey, 'comment', async () => { await jira.addComment!(x.issueKey, note); return true; })) === true : false;
   }
   return r;
 }

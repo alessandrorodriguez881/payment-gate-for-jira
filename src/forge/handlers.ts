@@ -398,10 +398,9 @@ export async function importSuppliers(store: Store, csv: string, by: string, now
   };
 }
 
-/** "a different phone number and a new email domain": what the file brought (planImport's contact key). */
-function contactWords(c: { fields: string[]; contact: string }): string {
-  const added = /(?:^|\|)domains:([^|]+)/.exec(c.contact)?.[1].split(',').length ?? 0;
-  return [c.fields.includes('phone on file') && 'a different phone number', added === 1 ? 'a new email domain' : added > 1 && 'new email domains']
+/** "a different phone number and a new email domain": what the file brought that no import showed before. */
+function contactWords(c: { fields: string[]; domains: number }): string {
+  return [c.fields.includes('phone on file') && 'a different phone number', c.domains === 1 ? 'a new email domain' : c.domains > 1 && 'new email domains']
     .filter(Boolean).join(' and ');
 }
 
@@ -412,28 +411,36 @@ function contactWords(c: { fields: string[]; contact: string }): string {
  * is checked again with it. Steps can only be added that way, never removed: the stricter
  * requirements stay, and steps already recorded still count.
  */
-async function noteContactChanges(store: Store, seen: { id: string; fields: string[]; contact: string }[], by: string, now: string) {
-  const contactChanges: { id: string; fields: string[]; until: string }[] = [];
-  const reassessed: { id: string; issueKey: string; supplier: string; risk: RiskLevel; signal: Signal; status: ChangeStatus }[] = [];
-  const until = new Date(Date.parse(now) + DEFAULT_POLICY.contactChangeDays * 86_400_000).toISOString().slice(0, 10);
+async function noteContactChanges(store: Store, seen: { id: string; fields: string[]; contact: string; domains: number }[], by: string, now: string) {
+  const contactChanges: { id: string; fields: string[] }[] = [];
+  const reassessed: { id: string; issueKey: string; supplier: string; risk: RiskLevel; signal: Signal; status: ChangeStatus; commented?: boolean }[] = [];
+  const days = DEFAULT_POLICY.contactChangeDays;
   for (const c of seen) {
     const rec = await store.getVendor(c.id);
     if (!rec) continue;
     rec.erpContact = c.contact || undefined;
-    if (c.contact) {
+    if (c.fields.length > 0) {
       rec.vendor.contactChangedAt = now;
       rec.vendor.contactChangeNote = `The ERP import showed ${contactWords(c)}`;
-      rec.history.push({ at: now, event: `New contact details in the ERP (${c.fields.join(', ')}): a bank-detail change reported until ${until} gets the warning sign of a recent contact change (§2.5)`, by });
-      contactChanges.push({ id: c.id, fields: c.fields, until });
+      rec.history.push({ at: now, event: `New contact details in the ERP (${c.fields.join(', ')}): for ${days} days, a bank-detail change for this supplier gets the warning sign of a recent contact change (§2.5)`, by });
+      contactChanges.push({ id: c.id, fields: c.fields });
+      // An open change that already has this sign keeps it as it is: its evidence (often "before this
+      // request", the usual order of the fraud) is not replaced, and it is not counted twice.
       const p = rec.pending;
-      const signal = p && contactChangeSignal(rec.vendor, p.request.receivedAt);
+      const signal = p && !p.signals.some((s) => s.code === 'RECENT_CONTACT_CHANGE') ? contactChangeSignal(rec.vendor, p.request.receivedAt) : undefined;
       if (p && signal) {
-        p.signals = [...p.signals.filter((s) => s.code !== signal.code), signal];
+        p.signals = [...p.signals, signal];
         const stricter = requirementsFor(riskLevel(p.signals));
-        p.requirements = { callback: true, approvals: Math.max(p.requirements.approvals, stricter.approvals) as 1 | 2, ownerConfirmation: p.requirements.ownerConfirmation || stricter.ownerConfirmation };
-        p.status = changeStatus(rec.vendor, p.requirements, p.verification, rec.owners);
+        // When every colleague on the supplier's list already asked for the change or did the call-back,
+        // nobody could give a confirmation: the change would be stuck, so the second approval stands for it.
+        const v = p.verification;
+        const nobodyLeft = rec.owners.length > 0 && rec.owners.every((o) => o === v.requestedBy || o === v.callback?.by);
+        const owner = p.requirements.ownerConfirmation || (stricter.ownerConfirmation && !nobodyLeft);
+        p.requirements = { callback: true, approvals: Math.max(p.requirements.approvals, stricter.approvals) as 1 | 2, ownerConfirmation: owner };
+        p.status = changeStatus(rec.vendor, p.requirements, v, rec.owners);
         const risk = riskLevel(p.signals);
-        rec.history.push({ at: now, event: `Open change ${p.issueKey} checked again with this sign: ${risk} risk, ${p.requirements.approvals} approval(s)${p.requirements.ownerConfirmation ? ' and a colleague\'s confirmation' : ''} needed`, by });
+        const instead = stricter.ownerConfirmation && !owner ? ' (no colleague on the supplier\'s list is left to confirm it, so the second approval stands for that)' : '';
+        rec.history.push({ at: now, event: `Open change ${p.issueKey} checked again with this sign: ${risk} risk; it needs ${p.requirements.approvals} approval(s)${owner ? ' and a colleague\'s confirmation' : ''}${instead}`, by });
         reassessed.push({ id: c.id, issueKey: p.issueKey, supplier: rec.vendor.name, risk, signal, status: p.status });
       }
     }

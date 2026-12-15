@@ -48,7 +48,7 @@ test('a new phone in the ERP file is not applied, but a bank-detail change in th
   assert.equal(hasSign(routine(at(3))), false, 'without the import, the routine change has no such sign');
   const r = await importSuppliers(store, row({ phone: FRAUD_PHONE }), 'importer', NOW);
   assert.deepEqual(r.needsVerifiedChange, [{ id: 'V-NORD', fields: ['phone on file'] }]);
-  assert.deepEqual(r.contactChanges, [{ id: 'V-NORD', fields: ['phone on file'], until: '2027-01-06' }]);
+  assert.deepEqual(r.contactChanges, [{ id: 'V-NORD', fields: ['phone on file'] }]);
   const rec = (await store.getVendor('V-NORD'))!;
   assert.equal(rec.vendor.phoneOnFile, nord.phoneOnFile, 'the call-back number is unchanged');
 
@@ -95,6 +95,27 @@ test('importing the same file again does not restart the 30 days; a different ne
   const back = await importSuppliers(store, row({ phone: FRAUD_PHONE }), 'importer', at(60));
   assert.deepEqual(back.contactChanges.map((c) => c.id), ['V-NORD'], 'the earlier number coming back is a new change');
   assert.equal(await dated(), at(60));
+
+  // What an earlier import showed is not dated again when a file leaves part of it out or has empty cells (review, 15-dec).
+  const s2 = new MemoryStore();
+  await setupDemo(s2, NOW);
+  const both = `id,name,country,email,iban,phone\nV-NORD,${nord.name},DE,ap@${nord.domains[0]} ap@nordlicht-billing.example,${nord.verifiedIban},${FRAUD_PHONE}`;
+  assert.deepEqual((await importSuppliers(s2, both, 'importer', NOW)).contactChanges.map((c) => c.fields), [['phone on file', 'email domains']]);
+  assert.deepEqual((await importSuppliers(s2, row({ phone: FRAUD_PHONE }), 'importer', at(20))).contactChanges, [], 'the same phone, without the new domain');
+  const empty = `id,name,country,email,iban,phone\nV-NORD,${nord.name},DE,,${nord.verifiedIban},`;
+  assert.deepEqual((await importSuppliers(s2, empty, 'importer', at(21))).contactChanges, []);
+  assert.deepEqual((await importSuppliers(s2, row({ phone: FRAUD_PHONE }), 'importer', at(25))).contactChanges, [], 'empty cells forget nothing');
+  assert.equal((await s2.getVendor('V-NORD'))!.vendor.contactChangedAt, NOW);
+});
+
+test('the sign counts exactly 30 days, and a change less than a day old says so', () => {
+  const v = { ...nord, contactChangedAt: '2026-12-07T22:00:00Z', contactChangeNote: 'The ERP import showed a different phone number' };
+  const sign = (receivedAt: string) => detectSignals(routine(receivedAt), v, PAYMENTS).find((s) => s.code === 'RECENT_CONTACT_CHANGE')?.evidence;
+  assert.match(sign('2026-12-08T21:00:00Z')!, /less than a day before this request/);
+  assert.match(sign('2026-12-09T21:59:00Z')!, / 1 day before this request/);
+  assert.match(sign('2027-01-06T22:00:00Z')!, / 30 days before this request/);
+  assert.equal(sign('2027-01-06T23:00:00Z'), undefined, '30 days and one hour is outside the window');
+  assert.match(sign('2026-12-07T21:00:00Z')!, /after this request arrived/);
 });
 
 test('an empty cell, the same number written with 00 instead of +, or a domain on file that the file leaves out, is no new contact detail', () => {
@@ -111,6 +132,10 @@ test('an empty cell, the same number written with 00 instead of +, or a domain o
   assert.equal(nord.phoneOnFile, '+49 30 0000 202');
   assert.deepEqual(plan.contactSeen, []);
   assert.deepEqual(plan.needsVerifiedChange, [{ id: 'V-BLUE', fields: ['email domains'] }], 'a missing domain is still reported, and never applied');
+  for (const phone of ['+49 (0)30 0000 202', '0']) {
+    const p = planImport(`id,name,country,email,iban,phone\nV-NORD,${nord.name},DE,ap@${nord.domains[0]},${nord.verifiedIban},${phone}`, VENDORS);
+    assert.deepEqual([p.needsVerifiedChange, p.contactSeen], [[], []], phone);
+  }
 });
 
 test('an open bank-detail change is checked again: the new sign makes it elevated, its issue gets a comment, and the steps already recorded still count', async () => {
@@ -144,7 +169,28 @@ test('an open bank-detail change is checked again: the new sign makes it elevate
   // One approval was enough before the import; now it is not.
   await recordStep(store, 'V-NORD', { kind: 'approve' }, 'approver-1', at(3));
   assert.equal((await store.getVendor('V-NORD'))!.pending?.status.state, 'ON_HOLD');
-  // The same file again changes nothing more on the issue.
-  await importSuppliersFor(store, jira, row({ phone: FRAUD_PHONE }), 'importer', at(4));
+  assert.equal(r.reassessed[0].commented, true);
+  // Another new phone later: the change already has the sign, so its evidence and its steps stay as they are.
+  await importSuppliersFor(store, jira, row({ phone: '+49 30 0000 777' }), 'importer', at(4));
+  assert.deepEqual((await store.getVendor('V-NORD'))!.pending!.signals, p.signals);
   assert.equal(jira.issues.get('PAY-7')!.comments.length, 1);
+});
+
+test('a change is never stuck: when the only colleague on the supplier\'s list did the call-back, the second approval stands for the confirmation', async () => {
+  const store = new MemoryStore();
+  await setupDemo(store, NOW);
+  const jira = new FakeJira();
+  jira.issues.set('PAY-8', { props: {}, comments: [] });
+  await onChangeRequest(store, 'PAY-8', routine(NOW, makeIban('AT', '9999900000000021')), 'clerk', NOW);
+  await recordStep(store, 'V-NORD', { kind: 'callback', phoneUsed: nord.phoneOnFile, confirmed: true }, 'owner-v-nord', at(1));
+  const r = await importSuppliersFor(store, jira, row({ phone: FRAUD_PHONE }), 'importer', at(2));
+  assert.equal(r.reassessed[0].risk, 'elevated');
+  const rec = (await store.getVendor('V-NORD'))!;
+  assert.deepEqual(rec.owners, ['owner-v-nord']);
+  assert.deepEqual(rec.pending!.requirements, { callback: true, approvals: 2, ownerConfirmation: false });
+  assert.match(rec.history.at(-1)!.event, /the second approval stands for that/);
+  await recordStep(store, 'V-NORD', { kind: 'approve' }, 'approver-1', at(3));
+  const done = await recordStep(store, 'V-NORD', { kind: 'approve' }, 'approver-2', at(3));
+  assert.ok(done.ok);
+  assert.equal(done.ok && done.status.state, 'VERIFIED');
 });

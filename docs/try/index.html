@@ -376,10 +376,12 @@ const days = (n) => `${n} day${n === 1 ? '' : 's'}`;
 function contactChangeSignal(vendor, receivedAt, policy = exports.DEFAULT_POLICY) {
     if (!vendor.contactChangedAt)
         return undefined;
-    const d = daysBetween(vendor.contactChangedAt, receivedAt);
-    if (!(d <= policy.contactChangeDays))
+    // Exactly the policy's days (a review on 15-dec found 30 days and 23 hours counted as 30).
+    const ms = Date.parse(receivedAt) - Date.parse(vendor.contactChangedAt);
+    if (!(ms <= policy.contactChangeDays * DAY))
         return undefined;
-    const when = d > 0 ? `${days(d)} before this request` : d === 0 ? 'the same day as this request' : 'after this request arrived';
+    const d = Math.floor(ms / DAY);
+    const when = ms < 0 ? 'after this request arrived' : d === 0 ? 'less than a day before this request' : `${days(d)} before this request`;
     return { code: 'RECENT_CONTACT_CHANGE', severity: 'medium', rule: '§2.5',
         evidence: vendor.contactChangeNote
             ? `${vendor.contactChangeNote} ${when}. Nothing was applied: the call-back and the sender check use the details on file.`
@@ -1522,19 +1524,40 @@ function parseCsv(text) {
 }
 const domainsOf = (cell) => [...new Set(cell.split(/[\s,;|]+/).filter(Boolean).map((x) => (0, domain_1.normalizeDomain)(x.includes('@') ? x.split('@').pop() : x)).filter((d) => d.includes('.')))];
 const sameSet = (a, b) => a.length === b.length && a.every((x) => b.includes(x));
-// "0049 30 …" and "+49 30 …" are the same number: only the digits count, without a leading 00.
-const digits = (p) => p.replace(/\D/g, '').replace(/^00/, '');
+// "0049 30 …", "+49 (0)30 …" and "+49 30 …" are the same number: only the digits count, without a
+// leading 00 or a "(0)". Fewer than 6 digits ("0", "-") is no phone number at all.
+const digits = (p) => p.replace(/\(0\)/g, '').replace(/\D/g, '').replace(/^00/, '');
+const phoneOf = (p) => (digits(p).length >= 6 ? digits(p) : '');
+function readSeen(key) {
+    const part = (name) => key.split('|').find((p) => p.startsWith(`${name}:`))?.slice(name.length + 1).split(',').filter(Boolean) ?? [];
+    return { phones: part('phones'), domains: part('domains') };
+}
+const writeSeen = (s) => [s.phones.length > 0 && `phones:${[...s.phones].sort().join(',')}`, s.domains.length > 0 && `domains:${[...s.domains].sort().join(',')}`].filter(Boolean).join('|');
 /**
- * What a file row brings that is not on file: a different phone number or email domains the supplier
- * does not have (15-dec). A domain missing from the file is no new way to reach anyone, so it is left out.
+ * What a file row brings that no earlier import showed and that is not on file: a different phone
+ * number, or email domains the supplier does not have (15-dec). An empty cell says nothing, and a
+ * domain missing from the file is no new way to reach anyone. A cell that matches the details on file
+ * clears what was remembered for it, so a later difference counts again.
  */
-function contactDiff(phone, domains, old) {
-    const newPhone = digits(phone) && digits(phone) !== digits(old.phoneOnFile) ? digits(phone) : '';
-    const added = domains.filter((d) => !old.domains.includes(d)).sort();
-    return {
-        fields: [newPhone && 'phone on file', added.length > 0 && 'email domains'].filter((f) => Boolean(f)),
-        contact: [newPhone && `phone:${newPhone}`, added.length > 0 && `domains:${added.join(',')}`].filter(Boolean).join('|'),
-    };
+function contactNews(phone, domains, old, before) {
+    const seen = readSeen(before);
+    const fields = [];
+    const p = phoneOf(phone);
+    if (p && p === digits(old.phoneOnFile))
+        seen.phones = [];
+    else if (p && !seen.phones.includes(p)) {
+        fields.push('phone on file');
+        seen.phones.push(p);
+    }
+    const added = domains.filter((d) => !old.domains.includes(d));
+    if (domains.length > 0 && added.length === 0)
+        seen.domains = [];
+    const fresh = added.filter((d) => !seen.domains.includes(d));
+    if (fresh.length > 0) {
+        fields.push('email domains');
+        seen.domains.push(...fresh);
+    }
+    return { fields, contact: writeSeen(seen), domains: fresh.length };
 }
 /** Pure: what an import would do. Nothing is written; the handler applies `created` and `renamed` only. */
 /**
@@ -1585,15 +1608,15 @@ function planImport(csv, existing, claimed = new Map(), lastSeen = new Map()) {
             if ((0, iban_1.normalizeIban)(cell('verifiedIban')) !== (0, iban_1.normalizeIban)(old.verifiedIban))
                 fields.push('bank account');
             // An empty cell is no new phone or domain (an export without them), so it is not reported.
-            if (digits(phone) && digits(phone) !== digits(old.phoneOnFile))
+            if (phoneOf(phone) && phoneOf(phone) !== digits(old.phoneOnFile))
                 fields.push('phone on file');
             if (domains.length > 0 && !sameSet(domains, old.domains))
                 fields.push('email domains');
             if (fields.length > 0)
                 plan.needsVerifiedChange.push({ id, fields });
-            const seen = contactDiff(phone, domains, old);
-            if (seen.contact !== (lastSeen.get(id) ?? ''))
-                plan.contactSeen.push({ id, ...seen });
+            const news = contactNews(phone, domains, old, lastSeen.get(id) ?? '');
+            if (news.fields.length > 0 || news.contact !== (lastSeen.get(id) ?? ''))
+                plan.contactSeen.push({ id, ...news });
             if (name !== old.name)
                 plan.renamed.push({ id, from: old.name, to: name });
             else if (fields.length === 0)
@@ -2012,10 +2035,9 @@ async function importSuppliers(store, csv, by, now) {
         contactChanges, reassessed,
     };
 }
-/** "a different phone number and a new email domain": what the file brought (planImport's contact key). */
+/** "a different phone number and a new email domain": what the file brought that no import showed before. */
 function contactWords(c) {
-    const added = /(?:^|\|)domains:([^|]+)/.exec(c.contact)?.[1].split(',').length ?? 0;
-    return [c.fields.includes('phone on file') && 'a different phone number', added === 1 ? 'a new email domain' : added > 1 && 'new email domains']
+    return [c.fields.includes('phone on file') && 'a different phone number', c.domains === 1 ? 'a new email domain' : c.domains > 1 && 'new email domains']
         .filter(Boolean).join(' and ');
 }
 /**
@@ -2028,26 +2050,34 @@ function contactWords(c) {
 async function noteContactChanges(store, seen, by, now) {
     const contactChanges = [];
     const reassessed = [];
-    const until = new Date(Date.parse(now) + gate_1.DEFAULT_POLICY.contactChangeDays * 86_400_000).toISOString().slice(0, 10);
+    const days = gate_1.DEFAULT_POLICY.contactChangeDays;
     for (const c of seen) {
         const rec = await store.getVendor(c.id);
         if (!rec)
             continue;
         rec.erpContact = c.contact || undefined;
-        if (c.contact) {
+        if (c.fields.length > 0) {
             rec.vendor.contactChangedAt = now;
             rec.vendor.contactChangeNote = `The ERP import showed ${contactWords(c)}`;
-            rec.history.push({ at: now, event: `New contact details in the ERP (${c.fields.join(', ')}): a bank-detail change reported until ${until} gets the warning sign of a recent contact change (§2.5)`, by });
-            contactChanges.push({ id: c.id, fields: c.fields, until });
+            rec.history.push({ at: now, event: `New contact details in the ERP (${c.fields.join(', ')}): for ${days} days, a bank-detail change for this supplier gets the warning sign of a recent contact change (§2.5)`, by });
+            contactChanges.push({ id: c.id, fields: c.fields });
+            // An open change that already has this sign keeps it as it is: its evidence (often "before this
+            // request", the usual order of the fraud) is not replaced, and it is not counted twice.
             const p = rec.pending;
-            const signal = p && (0, gate_1.contactChangeSignal)(rec.vendor, p.request.receivedAt);
+            const signal = p && !p.signals.some((s) => s.code === 'RECENT_CONTACT_CHANGE') ? (0, gate_1.contactChangeSignal)(rec.vendor, p.request.receivedAt) : undefined;
             if (p && signal) {
-                p.signals = [...p.signals.filter((s) => s.code !== signal.code), signal];
+                p.signals = [...p.signals, signal];
                 const stricter = (0, gate_1.requirementsFor)((0, gate_1.riskLevel)(p.signals));
-                p.requirements = { callback: true, approvals: Math.max(p.requirements.approvals, stricter.approvals), ownerConfirmation: p.requirements.ownerConfirmation || stricter.ownerConfirmation };
-                p.status = (0, gate_1.changeStatus)(rec.vendor, p.requirements, p.verification, rec.owners);
+                // When every colleague on the supplier's list already asked for the change or did the call-back,
+                // nobody could give a confirmation: the change would be stuck, so the second approval stands for it.
+                const v = p.verification;
+                const nobodyLeft = rec.owners.length > 0 && rec.owners.every((o) => o === v.requestedBy || o === v.callback?.by);
+                const owner = p.requirements.ownerConfirmation || (stricter.ownerConfirmation && !nobodyLeft);
+                p.requirements = { callback: true, approvals: Math.max(p.requirements.approvals, stricter.approvals), ownerConfirmation: owner };
+                p.status = (0, gate_1.changeStatus)(rec.vendor, p.requirements, v, rec.owners);
                 const risk = (0, gate_1.riskLevel)(p.signals);
-                rec.history.push({ at: now, event: `Open change ${p.issueKey} checked again with this sign: ${risk} risk, ${p.requirements.approvals} approval(s)${p.requirements.ownerConfirmation ? ' and a colleague\'s confirmation' : ''} needed`, by });
+                const instead = stricter.ownerConfirmation && !owner ? ' (no colleague on the supplier\'s list is left to confirm it, so the second approval stands for that)' : '';
+                rec.history.push({ at: now, event: `Open change ${p.issueKey} checked again with this sign: ${risk} risk; it needs ${p.requirements.approvals} approval(s)${owner ? ' and a colleague\'s confirmation' : ''}${instead}`, by });
                 reassessed.push({ id: c.id, issueKey: p.issueKey, supplier: rec.vendor.name, risk, signal, status: p.status });
             }
         }
@@ -3328,7 +3358,9 @@ async function importSuppliersFor(store, jira, csv, by, now) {
     for (const x of r.reassessed) {
         const status = { state: 'ON_HOLD', supplier: x.supplier, risk: x.risk };
         await safely(x.issueKey, 'status', () => jira.setProperty(x.issueKey, issue_notes_1.STATUS_PROP, status));
-        await comment(jira, x.issueKey, (0, issue_notes_1.laterSignNote)(x.supplier, x.signal, x.risk, x.status));
+        const note = (0, issue_notes_1.laterSignNote)(x.supplier, x.signal, x.risk, x.status);
+        // Whether Jira took the comment, so the import tab never says so when it did not.
+        x.commented = jira.addComment ? (await safely(x.issueKey, 'comment', async () => { await jira.addComment(x.issueKey, note); return true; })) === true : false;
     }
     return r;
 }

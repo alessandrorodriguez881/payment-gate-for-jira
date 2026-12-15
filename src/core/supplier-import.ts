@@ -82,32 +82,49 @@ export interface ImportPlan {
   rejected: { line: number; reason: string }[];
   unchanged: number;
   /**
-   * Existing suppliers whose file row brings a different phone or new email domains in a way the last
-   * import did not show (15-dec). `contact` says what is new, as a key to compare with the next import
-   * ('' when the file brings nothing new again). Nothing is applied: the handler dates a new difference
-   * as a recent contact change, a warning sign for 30 days (§2.5).
+   * Existing suppliers whose file row changes what the app remembers of earlier imports (15-dec).
+   * `fields` lists what no earlier import showed: a different phone, or email domains not on file
+   * (`domains` of them). `contact` is the memory to keep for the next import. Nothing is applied: the
+   * handler dates a new difference as a recent contact change, a warning sign for 30 days (§2.5).
    */
-  contactSeen: { id: string; fields: string[]; contact: string }[];
+  contactSeen: { id: string; fields: string[]; contact: string; domains: number }[];
 }
 
 const domainsOf = (cell: string): string[] =>
   [...new Set(cell.split(/[\s,;|]+/).filter(Boolean).map((x) => normalizeDomain(x.includes('@') ? x.split('@').pop()! : x)).filter((d) => d.includes('.')))];
 
 const sameSet = (a: string[], b: string[]) => a.length === b.length && a.every((x) => b.includes(x));
-// "0049 30 …" and "+49 30 …" are the same number: only the digits count, without a leading 00.
-const digits = (p: string) => p.replace(/\D/g, '').replace(/^00/, '');
+// "0049 30 …", "+49 (0)30 …" and "+49 30 …" are the same number: only the digits count, without a
+// leading 00 or a "(0)". Fewer than 6 digits ("0", "-") is no phone number at all.
+const digits = (p: string) => p.replace(/\(0\)/g, '').replace(/\D/g, '').replace(/^00/, '');
+const phoneOf = (p: string) => (digits(p).length >= 6 ? digits(p) : '');
+
+/** What earlier imports showed that is not on file: phone numbers and email domains, kept as one key. */
+type Seen = { phones: string[]; domains: string[] };
+function readSeen(key: string): Seen {
+  const part = (name: string) => key.split('|').find((p) => p.startsWith(`${name}:`))?.slice(name.length + 1).split(',').filter(Boolean) ?? [];
+  return { phones: part('phones'), domains: part('domains') };
+}
+const writeSeen = (s: Seen) =>
+  [s.phones.length > 0 && `phones:${[...s.phones].sort().join(',')}`, s.domains.length > 0 && `domains:${[...s.domains].sort().join(',')}`].filter(Boolean).join('|');
 
 /**
- * What a file row brings that is not on file: a different phone number or email domains the supplier
- * does not have (15-dec). A domain missing from the file is no new way to reach anyone, so it is left out.
+ * What a file row brings that no earlier import showed and that is not on file: a different phone
+ * number, or email domains the supplier does not have (15-dec). An empty cell says nothing, and a
+ * domain missing from the file is no new way to reach anyone. A cell that matches the details on file
+ * clears what was remembered for it, so a later difference counts again.
  */
-function contactDiff(phone: string, domains: string[], old: Vendor): { fields: string[]; contact: string } {
-  const newPhone = digits(phone) && digits(phone) !== digits(old.phoneOnFile) ? digits(phone) : '';
-  const added = domains.filter((d) => !old.domains.includes(d)).sort();
-  return {
-    fields: [newPhone && 'phone on file', added.length > 0 && 'email domains'].filter((f): f is string => Boolean(f)),
-    contact: [newPhone && `phone:${newPhone}`, added.length > 0 && `domains:${added.join(',')}`].filter(Boolean).join('|'),
-  };
+function contactNews(phone: string, domains: string[], old: Vendor, before: string) {
+  const seen = readSeen(before);
+  const fields: string[] = [];
+  const p = phoneOf(phone);
+  if (p && p === digits(old.phoneOnFile)) seen.phones = [];
+  else if (p && !seen.phones.includes(p)) { fields.push('phone on file'); seen.phones.push(p); }
+  const added = domains.filter((d) => !old.domains.includes(d));
+  if (domains.length > 0 && added.length === 0) seen.domains = [];
+  const fresh = added.filter((d) => !seen.domains.includes(d));
+  if (fresh.length > 0) { fields.push('email domains'); seen.domains.push(...fresh); }
+  return { fields, contact: writeSeen(seen), domains: fresh.length };
 }
 
 /** Pure: what an import would do. Nothing is written; the handler applies `created` and `renamed` only. */
@@ -158,11 +175,11 @@ export function planImport(csv: string, existing: Vendor[], claimed: Map<string,
       const fields: string[] = [];
       if (normalizeIban(cell('verifiedIban')) !== normalizeIban(old.verifiedIban)) fields.push('bank account');
       // An empty cell is no new phone or domain (an export without them), so it is not reported.
-      if (digits(phone) && digits(phone) !== digits(old.phoneOnFile)) fields.push('phone on file');
+      if (phoneOf(phone) && phoneOf(phone) !== digits(old.phoneOnFile)) fields.push('phone on file');
       if (domains.length > 0 && !sameSet(domains, old.domains)) fields.push('email domains');
       if (fields.length > 0) plan.needsVerifiedChange.push({ id, fields });
-      const seen = contactDiff(phone, domains, old);
-      if (seen.contact !== (lastSeen.get(id) ?? '')) plan.contactSeen.push({ id, ...seen });
+      const news = contactNews(phone, domains, old, lastSeen.get(id) ?? '');
+      if (news.fields.length > 0 || news.contact !== (lastSeen.get(id) ?? '')) plan.contactSeen.push({ id, ...news });
       if (name !== old.name) plan.renamed.push({ id, from: old.name, to: name });
       else if (fields.length === 0) plan.unchanged++;
       return;

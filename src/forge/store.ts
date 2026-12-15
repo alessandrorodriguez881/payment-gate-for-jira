@@ -22,9 +22,10 @@ export interface VendorRecord {
   /** The issues whose request put this supplier on hold: a late "created" event never applies one again. */
   applied?: string[];
   /**
-   * The phone or email domains the last ERP import showed, where they differ from the ones on file
-   * (15-dec; planImport's contact key). Only a difference the app has not seen before is dated as a
-   * recent contact change, so importing the same file every day does not keep the sign on for ever.
+   * The phone numbers and email domains that ERP imports showed and that are not on file (15-dec;
+   * planImport's contact key). Only one that no earlier import showed is dated as a recent contact
+   * change, so importing the same details again does not keep the sign on for ever. A file whose cell
+   * matches the details on file clears what was kept for that cell; an empty cell keeps it.
    */
   erpContact?: string;
 }

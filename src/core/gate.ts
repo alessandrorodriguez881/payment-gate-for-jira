@@ -154,9 +154,11 @@ const days = (n: number) => `${n} day${n === 1 ? '' : 's'}`;
  */
 export function contactChangeSignal(vendor: Vendor, receivedAt: string, policy: Policy = DEFAULT_POLICY): Signal | undefined {
   if (!vendor.contactChangedAt) return undefined;
-  const d = daysBetween(vendor.contactChangedAt, receivedAt);
-  if (!(d <= policy.contactChangeDays)) return undefined;
-  const when = d > 0 ? `${days(d)} before this request` : d === 0 ? 'the same day as this request' : 'after this request arrived';
+  // Exactly the policy's days (a review on 15-dec found 30 days and 23 hours counted as 30).
+  const ms = Date.parse(receivedAt) - Date.parse(vendor.contactChangedAt);
+  if (!(ms <= policy.contactChangeDays * DAY)) return undefined;
+  const d = Math.floor(ms / DAY);
+  const when = ms < 0 ? 'after this request arrived' : d === 0 ? 'less than a day before this request' : `${days(d)} before this request`;
   return { code: 'RECENT_CONTACT_CHANGE', severity: 'medium', rule: '§2.5',
     evidence: vendor.contactChangeNote
       ? `${vendor.contactChangeNote} ${when}. Nothing was applied: the call-back and the sender check use the details on file.`

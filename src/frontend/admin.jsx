@@ -403,8 +403,8 @@ const ImportSuppliers = ({ onDone, admin }) => {
         ? <SectionMessage appearance="error"><Text>{imported.error ?? imported.message}</Text></SectionMessage>
         : <SectionMessage appearance={imported.needsVerifiedChange.length || imported.rejected.length ? 'warning' : 'success'} title={`Created ${imported.created.length}, renamed ${imported.renamed.length}, unchanged ${imported.unchanged}`}>
             {imported.needsVerifiedChange.map((n) => <Text key={n.id}>{n.id}: the file has a different {n.fields.join(', ')}. Not applied.{n.fields.includes('bank account') ? ' A new account needs a verified bank-detail change: report it as one.' : ''}{n.fields.some((f) => f !== 'bank account') ? ' The app never changes a phone or an email domain on file.' : ''}</Text>)}
-            {(imported.contactChanges ?? []).map((c) => <Text key={`c-${c.id}`}>{c.id}: new contact details in the ERP. A bank-detail change for this supplier reported until {c.until} gets the warning sign "recent contact change".</Text>)}
-            {(imported.reassessed ?? []).map((x) => <Text key={`r-${x.issueKey}`}>{x.issueKey} ({x.supplier}) is open, so it was checked again: now {x.risk} risk. Its issue has a comment.</Text>)}
+            {(imported.contactChanges ?? []).map((c) => <Text key={`c-${c.id}`}>{c.id}: new contact details in the ERP. For 30 days, a bank-detail change for this supplier gets the warning sign "recent contact change".</Text>)}
+            {(imported.reassessed ?? []).map((x) => <Text key={`r-${x.issueKey}`}>{x.issueKey} ({x.supplier}) is open, so it was checked again: now {x.risk} risk.{x.commented ? ' Its issue has a comment.' : ''}</Text>)}
             {imported.rejected.map((r) => <Text key={r.line}>Line {r.line}: {r.reason}</Text>)}
             {imported.created.length > 0 && <Text>Now try the gate on it: in "Payment files" its IBAN gets PAY. A bank-detail change you report for it holds it until other people verify it (the demo personas only act on the five demo suppliers).</Text>}
           </SectionMessage>)}
