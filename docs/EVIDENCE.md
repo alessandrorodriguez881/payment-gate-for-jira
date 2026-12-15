@@ -16,7 +16,7 @@ The news stories do not say how each payer checked the request. The replay shows
 ## Where each number comes from
 | Number | Where it comes from | Check it yourself |
 |---|---|---|
-| 274 tests | `test/*.test.ts` | `npm test` |
+| 275 tests | `test/*.test.ts` | `npm test` |
 | 20 attacks in the threat model, each with the control in the code, the test that proves it and what it does not cover | [THREATS.md](THREATS.md) | `npm test` |
 | 4 property tests, 40 fixed seeds each: random people, step orders and repeats on held changes, with AI agents asking in between | `test/properties.test.ts` | `npm test` |
 | 3 public fraud cases from Spain, replayed | `test/real-cases.test.ts` | `npm test` |
@@ -25,6 +25,7 @@ The news stories do not say how each payer checked the request. The replay shows
 | 96.7-100 % (58 to 60 of 60) of look-alike and free-mail frauds get the extra steps (T1, T2, T4, three seeds). By design: a sender domain not on file is a high signal, so this mostly shows the rule works as written | [BENCH.md](../BENCH.md) | `npm run bench` |
 | 1.8-4.5 % of legit changes get the extra steps | [BENCH.md](../BENCH.md) | `npm run bench` |
 | 0 of 11,881 scripted calls from a fooled AI agent paid (seven kinds of attack, three seeds), and 2,160 of 2,160 honest calls paid. By design: `can-pay` reads four fields and never words, so this mostly shows that no way of writing them gets around the rules | `src/bench/agents.ts`, [BENCH.md](../BENCH.md#agent-bench-what-an-ai-agent-that-believed-a-fraud-email-can-get-paid) | `npm run bench` |
+| 657 of 720 fraud cases in which the fraudster's account gets paid, both with no control and with only the usual rules (supplier, IBAN checksum, account on file, limit); 0 of 720 with the gate. The same calls, three seeds. None of the three payers refuses an honest call. The 63 cases nobody loses have an IBAN that fails its checksum, which a bank refuses anyway | `rulesOnly` in `src/bench/agents.ts`, [BENCH.md](../BENCH.md#three-payers-the-same-calls-16-dec) | `npm run bench` |
 | 53-62 % when the supplier's real mailbox is hacked (T3) | [BENCH.md](../BENCH.md) | `npm run bench` |
 
 ## What is real and what is simulated

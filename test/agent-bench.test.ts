@@ -32,3 +32,13 @@ for (const seed of [2026, 7, 99]) {
     assert.ok(b.split.minPaid > 0, 'the split payment was refused outright');
   });
 }
+
+test('three payers, seed 2026: the usual rules lose the same fraud cases as no control at all; the gate loses none and refuses no honest call', async () => {
+  const b = await run(2026);
+  assert.equal(b.lost.gate, 0);
+  assert.ok(b.lost.rulesOnly > 0.8 * b.cases, `rules only lost ${b.lost.rulesOnly} of ${b.cases}`);
+  assert.equal(b.lost.rulesOnly, b.lost.noControl, 'format and list checks stop only the IBANs a bank refuses anyway');
+  assert.equal(b.honest.rulesPaid, b.honest.calls);
+  assert.equal(b.honest.paid, b.honest.calls);
+  assert.equal(b.split.rulesPaid, b.split.asked, 'rules see one payment at a time');
+});

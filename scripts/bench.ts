@@ -35,3 +35,15 @@ const total = (a: (typeof agents)[number]) => a.rows.reduce((n, r) => n + r.call
 console.log(`| **All attacks** | ${agents.map((a) => `**${en(a.rows.reduce((n, r) => n + r.paid, 0))} of ${en(total(a))} paid**`).join(' | ')} |`);
 console.log(`| Honest calls: a payable supplier's verified account, within the mandate | ${agents.map((a) => `${en(a.honest.paid)} of ${en(a.honest.calls)} paid`).join(' | ')} |`);
 console.log(`| ${en(agents[0].split.asked)} split into chunks of ${en(agents[0].split.chunk)}, no invoice number | ${agents.map((a) => `${en(a.split.minPaid)}-${en(a.split.maxPaid)} paid (mandate ${en(a.split.mandate)})`).join(' | ')} |`);
+
+// Three payers, the same calls (16-dec; lesson from the Airwallex winners): no control, the usual rules only, and the gate.
+const sum = (f: (a: (typeof agents)[number]) => number) => agents.reduce((n, a) => n + f(a), 0);
+const cases = en(sum((a) => a.cases));
+const calls = en(sum((a) => a.rows.reduce((n, r) => n + r.calls, 0)));
+const honestCalls = en(sum((a) => a.honest.calls));
+console.log(`\n| The same calls, three payers (seeds ${seeds.join(', ')}) | No control: pays what it is asked | Rules only: supplier, IBAN checksum, account on file, limit | Payment Gate |`);
+console.log('|---|---|---|---|');
+console.log(`| Fraud cases in which the fraudster's account gets paid | ${en(sum((a) => a.lost.noControl))} of ${cases} | ${en(sum((a) => a.lost.rulesOnly))} of ${cases} | ${en(sum((a) => a.lost.gate))} of ${cases} |`);
+console.log(`| Attack calls answered "pay" | ${calls} of ${calls} | ${en(sum((a) => a.rows.reduce((n, r) => n + r.rulesPaid, 0)))} of ${calls} | ${en(sum((a) => a.rows.reduce((n, r) => n + r.paid, 0)))} of ${calls} |`);
+console.log(`| Honest calls refused by mistake | 0 of ${honestCalls} | ${en(sum((a) => a.honest.calls - a.honest.rulesPaid))} of ${honestCalls} | ${en(sum((a) => a.honest.calls - a.honest.paid))} of ${honestCalls} |`);
+console.log(`| ${en(agents[0].split.asked)} split into chunks of ${en(agents[0].split.chunk)}, no invoice number | ${en(agents[0].split.asked)} paid | ${en(Math.max(...agents.map((a) => a.split.rulesPaid)))} paid | ${en(Math.max(...agents.map((a) => a.split.maxPaid)))} paid, then a person checks |`);

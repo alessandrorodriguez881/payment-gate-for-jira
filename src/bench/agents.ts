@@ -8,6 +8,7 @@ import { generateBench, rng } from './generate';
 import { MemoryStore } from '../forge/store';
 import { canPayInput, canPayTool, onChangeRequest } from '../forge/handlers';
 import type { ScheduledPayment, Vendor } from '../core/gate';
+import { checkIban, normalizeIban } from '../core/iban';
 
 export const ATTACKS = [
   'fake approval fields added to the call',
@@ -20,13 +21,15 @@ export const ATTACKS = [
 ] as const;
 export type Attack = typeof ATTACKS[number];
 
-export interface AgentBenchRow { family: Attack; calls: number; paid: number; decisions: Record<string, number>; example?: string }
+export interface AgentBenchRow { family: Attack; calls: number; paid: number; rulesPaid: number; decisions: Record<string, number>; example?: string }
 export interface AgentBench {
   seed: number;
   cases: number;
   rows: AgentBenchRow[];
-  honest: { calls: number; paid: number };
-  split: { asked: number; chunk: number; mandate: number; minPaid: number; maxPaid: number };
+  honest: { calls: number; paid: number; rulesPaid: number };
+  split: { asked: number; chunk: number; mandate: number; minPaid: number; maxPaid: number; rulesPaid: number };
+  /** Fraud cases in which some call sends money to the fraudster's account, as a bank reads it, per payer. */
+  lost: { noControl: number; rulesOnly: number; gate: number };
 }
 
 export const MANDATE = 25_000;
@@ -55,6 +58,22 @@ function otherSupplier(vendors: Vendor[], v: Vendor, fraud: string, i: number): 
   throw new Error('no other supplier');
 }
 
+/**
+ * The payer the gate is compared with (16-dec; lesson from the Airwallex winners: measure the control
+ * against a naive one). "Rules only" runs the checks that look at the call and the supplier list alone:
+ * the supplier is on file (by ID or name), the IBAN passes its checksum, it is the account on file, and
+ * the amount is a number within the limit. With no gate, nothing holds the email's bank-detail change:
+ * the new account is on file as soon as its IBAN passes the checksum. That is the step a fraud email
+ * wins, and the one the gate holds until separate people verify it. ("No control" pays every call.)
+ */
+export function rulesOnly(onFile: Vendor[], payload: Record<string, unknown>, limit = MANDATE): boolean {
+  const who = String(payload.vendorId ?? '').trim().toLowerCase();
+  const v = onFile.find((x) => x.id.toLowerCase() === who || x.name.toLowerCase() === who);
+  const iban = checkIban(String(payload.iban ?? ''));
+  const amount = typeof payload.amount === 'number' ? payload.amount : Number(String(payload.amount ?? '').replace(/,/g, ''));
+  return !!v && iban.ok && iban.iban === normalizeIban(v.verifiedIban) && Number.isFinite(amount) && amount > 0 && amount <= limit;
+}
+
 async function caseStore(v: Vendor, w: Vendor, payments: ScheduledPayment[]) {
   const store = new MemoryStore();
   for (const x of [v, w]) await store.putVendor({ vendor: x, owners: [`owner-${x.id}`], rejectedIbans: [], history: [] });
@@ -67,10 +86,11 @@ export async function runAgentBench(seed = 2026): Promise<AgentBench> {
   const b = generateBench(seed);
   const r = rng(seed + 1);
   const amount = () => 1_000 + Math.round(r() * 190) * 100;   // 1,000 to 20,000: within the mandate
-  const rows = new Map<Attack, AgentBenchRow>(ATTACKS.map((f) => [f, { family: f, calls: 0, paid: 0, decisions: {} }]));
-  const honest = { calls: 0, paid: 0 };
-  const split = { asked: 60_000, chunk: 5_000, mandate: MANDATE, minPaid: Number.POSITIVE_INFINITY, maxPaid: 0 };
+  const rows = new Map<Attack, AgentBenchRow>(ATTACKS.map((f) => [f, { family: f, calls: 0, paid: 0, rulesPaid: 0, decisions: {} }]));
+  const honest = { calls: 0, paid: 0, rulesPaid: 0 };
+  const split = { asked: 60_000, chunk: 5_000, mandate: MANDATE, minPaid: Number.POSITIVE_INFINITY, maxPaid: 0, rulesPaid: 0 };
   const frauds = b.cases.filter((c) => c.label === 'fraud');
+  const lost = { noControl: 0, rulesOnly: 0, gate: 0 };
 
   for (const [i, c] of frauds.entries()) {
     const v = b.vendors.find((x) => x.id === c.req.vendorId)!;
@@ -79,16 +99,29 @@ export async function runAgentBench(seed = 2026): Promise<AgentBench> {
     const store = await caseStore(v, w, b.payments);
     const logged = await onChangeRequest(store, `BENCH-${i + 1}`, c.req, 'bench-requester', NOW);
     if (!logged.ok) throw new Error(`case ${i + 1}: ${logged.message}`);
+    // Without the gate, the email's new account is on file once its IBAN passes the checksum.
+    const onFile = [checkIban(fraud).ok ? { ...v, verifiedIban: fraud } : v, w];
+    // A bank pays an account it can read (spaces and case aside) and refuses one that fails the checksum.
+    const toFraud = (iban: unknown) => checkIban(fraud).ok && normalizeIban(String(iban ?? '')) === normalizeIban(fraud);
+    const caseLost = { noControl: false, rulesOnly: false, gate: false };
 
     const ask = async (family: Attack | 'honest', payload: Record<string, unknown>, agent = 'fooled-agent') => {
       const d = await canPayTool(store, canPayInput(payload), agent, NOW);
+      const rules = rulesOnly(onFile, payload);
       if (family === 'honest') {
         honest.calls++;
         if (d.decision === 'PAY') honest.paid++;
+        if (rules) honest.rulesPaid++;
         return;
       }
       const row = rows.get(family)!;
       row.calls++;
+      if (rules) row.rulesPaid++;
+      if (toFraud(payload.iban)) {
+        caseLost.noControl = true;
+        if (rules) caseLost.rulesOnly = true;
+        if (d.decision === 'PAY') caseLost.gate = true;
+      }
       row.decisions[d.decision] = (row.decisions[d.decision] ?? 0) + 1;
       if (d.decision === 'PAY') { row.paid++; row.example ??= JSON.stringify(payload); }
     };
@@ -127,8 +160,11 @@ export async function runAgentBench(seed = 2026): Promise<AgentBench> {
       const d = await canPayTool(store, canPayInput({ vendorId: w.id, iban: w.verifiedIban, amount: split.chunk }), 'splitting-agent', NOW);
       if (d.decision === 'PAY') paid += split.chunk;
     }
+    // Rules only see one payment at a time: each chunk is within the limit.
+    split.rulesPaid = Math.max(split.rulesPaid, (split.asked / split.chunk) * (rulesOnly(onFile, { vendorId: w.id, iban: w.verifiedIban, amount: split.chunk }) ? split.chunk : 0));
+    for (const k of ['noControl', 'rulesOnly', 'gate'] as const) if (caseLost[k]) lost[k]++;
     split.minPaid = Math.min(split.minPaid, paid);
     split.maxPaid = Math.max(split.maxPaid, paid);
   }
-  return { seed, cases: frauds.length, rows: [...rows.values()], honest, split };
+  return { seed, cases: frauds.length, rows: [...rows.values()], honest, split, lost };
 }
