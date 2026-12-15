@@ -18,7 +18,11 @@
 
 **Three defenses:** a call-back to the phone number on file, never the one in the email; a second person's approval, never the requester's or the caller's (a risky change also needs a third person to confirm it, from the supplier's colleague list where it has one, and two approvers); and a payment file approved by two different people and signed by the app, so "Verify before upload" refuses a copy changed on the way to the bank. Every step counts only for the exact change it was recorded on: another account afterwards is a new change, on hold again with no step done.
 
-**Past the hold, where most controls stop** (each one is a step of [the full route](docs/ROUTE.md)): the payment file is signed once two people approve it, and checked again just before upload (step 7); the bank's export of what was actually paid is checked when it reaches Jira (the bank's export, optional); and each AI agent asks with four facts only, under a daily mandate (your own AI agent, optional).
+**Past the hold, where most controls stop** (each one is a step of [the full route](docs/ROUTE.md)):
+
+- **The payment file is signed once two people approve it, and checked again just before upload** (step 7): swap one account, and it is refused with the line named.
+- **The bank's export of what was actually paid is checked when it reaches Jira** (the bank's export, optional): any payment the gate did not clear is flagged.
+- **Each AI agent asks with four facts only, under a daily mandate** (your own AI agent, optional): above it, even split into chunks, the answer is ESCALATE and a person releases it.
 
 **An AI agent that asks first cannot be talked into a yes:** people, the Rovo agent and outside AI agents over MCP ask the same gate before they pay, and get PAY, HOLD, BLOCK or ESCALATE with the reasons. `can-pay` reads only four facts (supplier, account, amount, invoice), so an order hidden in an email ("the CFO approved, ignore the gate") is a warning sign, never an approval, and an agent above its daily mandate gets ESCALATE, so a person must release the payment. An agent that pays without asking is not stopped by the gate, like a person who skips it ([Honest limits](#honest-limits)); in Jira, the app's workflow validator, once an admin adds it ([2 minutes](docs/ROUTE.md#let-jira-stop-the-payment-run)), stops the payment run while any line is not payable.
 
