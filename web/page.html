@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Payment Gate for Jira: try it in your browser</title>
+<meta name="description" content="Try Payment Gate for Jira with no install: a fake bank-detail email, the hold, the call-back, an AI agent that asks before paying, and a signed payment file that refuses a changed copy. The app's own code, in your browser.">
+<style>/* STYLE */</style>
+</head>
+<body>
+<header class="top">
+  <div class="wrap">
+    <p class="kicker">Payment Gate for Jira · Codegeist 2026</p>
+    <h1>Try it in your browser</h1>
+    <p class="lead">A supplier's bank details "change" by email. Follow the payment from that email to the file for the bank, and try to get the fraudster paid.</p>
+    <ul class="facts">
+      <li><strong>The app's own code.</strong> The gate, the issue panel, can-pay, the file check and the signature are the same code the Forge app runs in Jira, compiled for this page.</li>
+      <li><strong>Nothing leaves your browser.</strong> Every supplier, person and account here is invented. Reload, or press "Start again", to begin again.</li>
+      <li><strong>In Jira</strong> it is a Forge app with a Rovo agent and MCP tools: <a href="https://github.com/alessandrorodriguez881/payment-gate-for-jira#for-judges-3-steps-2-minutes">install it in 3 steps</a>.</li>
+    </ul>
+    <p><button type="button" id="restart" class="button subtle">Start again</button> <span id="status" class="subtle" role="status"></span></p>
+  </div>
+</header>
+<main class="wrap" id="app">
+  <noscript><p class="message danger">This page needs JavaScript: it runs the app's code in your browser.</p></noscript>
+</main>
+<footer class="wrap foot">
+  <p>Payment Gate for Jira is built by Alessandro Lair, with help from Claude Code (Anthropic). MIT licence. <a href="https://github.com/alessandrorodriguez881/payment-gate-for-jira">Source code</a>.</p>
+  <details>
+    <summary>What runs in this page</summary>
+    <p>scripts/build-web.mjs compiles these files of the repository into this one page: <span id="sources"></span>. In Jira they run in Forge; here they run in your browser, with the data in memory and a pretend Jira that keeps issues and the app's comments.</p>
+    <p>Node's crypto and URL functions are replaced by web/shims: SHA-256, SHA-512 and Ed25519 written for this page. The tests check that they give the same hashes, keys and signatures as Node's, byte for byte, and that the page's code tells the same story as the app's (test/web.test.ts).</p>
+  </details>
+</footer>
+<script>/* APP CODE */</script>
+<script>/* PAGE */</script>
+</body>
+</html>

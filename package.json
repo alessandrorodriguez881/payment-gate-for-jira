@@ -8,6 +8,7 @@
     "bench": "node --import ./tools/ts-resolve.mjs scripts/bench.ts",
     "demo": "node --import ./tools/ts-resolve.mjs scripts/demo.ts",
     "policy-doc": "node --import ./tools/ts-resolve.mjs scripts/policy-doc.ts",
+    "web": "node scripts/build-web.mjs",
     "typecheck": "tsc --noEmit -p tsconfig.json"
   },
   "dependencies": {

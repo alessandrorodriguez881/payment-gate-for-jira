@@ -1,0 +1,412 @@
+// The browser page (docs/try/): what you see and press. It only shows and asks: every answer (the draft,
+// the hold, the steps, can-pay, the file check, the approvals, the signature, the verdict) comes from the
+// app's own code in globalThis.PaymentGate, the same functions the Forge app calls from Jira.
+(() => {
+  'use strict';
+  const PG = globalThis.PaymentGate;
+  const { store: ST, handlers: H, site: S, releases: R, iban: I, jira: J } = PG;
+  const YOU = 'you';
+  const AGENT = 'demo-agent';
+  const now = () => new Date().toISOString();
+  const $ = (id) => document.getElementById(id);
+
+  /** A DOM element; text is always text, never HTML. */
+  function h(tag, props, ...kids) {
+    const el = document.createElement(tag);
+    for (const [k, v] of Object.entries(props ?? {})) {
+      if (v === undefined || v === null || v === false) continue;
+      if (k.startsWith('on')) el.addEventListener(k.slice(2), v);
+      else if (k === 'class') el.className = v;
+      else if (k === 'value' || k === 'checked' || k === 'disabled' || k === 'selected') el[k] = v;
+      else el.setAttribute(k, v === true ? '' : String(v));
+    }
+    for (const kid of kids.flat(Infinity)) if (kid !== undefined && kid !== null && kid !== false) el.append(kid instanceof Node ? kid : String(kid));
+    return el;
+  }
+  const lozenge = (tone, text) => h('span', { class: `lozenge ${tone}` }, text);
+  const message = (tone, title, ...body) => h('div', { class: `message ${tone}`, role: tone === 'danger' ? 'alert' : undefined }, title && h('h4', {}, title), ...body);
+  const para = (text) => h('p', {}, text);
+  const list = (items) => (items.length ? h('ul', {}, items.map((x) => h('li', {}, x))) : null);
+  const money = (n, ccy) => `${Number(n).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}${ccy ? ` ${ccy}` : ''}`;
+  const by = (id, who) => (id === YOU ? 'you' : who?.name ?? id);
+  const TONE = { danger: 'danger', warning: 'warning', success: 'success', neutral: 'info' };
+  const SEVERITY = { high: 'danger', medium: 'warning', low: '' };
+  const DECISION = { PAY: 'success', HOLD: 'warning', BLOCK: 'danger', ESCALATE: 'info' };
+
+  /** Runs one press: buttons wait, and an error from the code is shown, never swallowed. */
+  let busy = false;
+  async function press(fn, where) {
+    if (busy) return;
+    busy = true;
+    document.querySelectorAll('button').forEach((b) => { b.disabled = true; });
+    try { await fn(); } catch (e) {
+      console.error(e);
+      (where ?? $('status')).replaceChildren(message('danger', 'Something went wrong in the page', para(String(e?.message ?? e))));
+    } finally {
+      busy = false;
+      document.querySelectorAll('button').forEach((b) => { b.disabled = false; });
+    }
+  }
+
+  let store, jira, ticketKey, actingAs, release, runKey, sample;
+
+  // ---- The page: six steps, each in its own card. ----
+  function stepCard(n, title, intro, tryText, ...body) {
+    return h('section', { class: 'step', id: `step-${n}`, 'aria-labelledby': `step-${n}-title` },
+      h('h2', { id: `step-${n}-title` }, h('span', { class: 'n' }, n), title),
+      h('p', { class: 'intro' }, intro),
+      tryText && h('p', { class: 'try' }, h('strong', {}, 'Try: '), tryText),
+      ...body);
+  }
+
+  function layout() {
+    const ownTicket = h('textarea', { id: 'own-ticket', rows: 8, 'aria-label': 'Your own ticket: the first line is the summary' });
+    ownTicket.value = sample;
+    $('app').replaceChildren(
+      stepCard(1, 'An email asks to change a supplier\'s bank account',
+        'It reaches the service desk and becomes an ordinary Jira ticket. The app reads every new ticket; a ticket with an account that is not on file gets a comment, and its panel offers to log it.',
+        'write your own ticket below: another sender, another account, other words. The first line is the summary.',
+        h('div', { id: 'ticket' }),
+        h('details', { class: 'own' },
+          h('summary', {}, 'Write your own ticket'),
+          ownTicket,
+          h('div', { class: 'buttons', style: 'margin-top:8px' },
+            h('button', { type: 'button', class: 'button', onclick: () => press(() => createTicket(ownTicket.value), $('ticket')) }, 'Create this ticket'),
+            h('button', { type: 'button', class: 'button subtle', onclick: () => { ownTicket.value = sample; } }, 'Back to the sample')))),
+      stepCard(2, 'The issue panel: the supplier is on hold until other people verify',
+        'This is the panel the app adds to the ticket in Jira. Log the change, then try to clear it.',
+        'do the call-back and approve as "You": the gate refuses steps by the person who logged the change. Then act as the other roles. Or say the supplier did NOT ask for it.',
+        h('div', { id: 'panel', class: 'panel', 'aria-live': 'polite' })),
+      stepCard(3, 'An AI agent asks before it pays',
+        'Rovo and outside AI agents (over MCP) ask "can-pay". The gate reads four fields: supplier, account, amount and invoice. Anything else the agent sends never reaches it.',
+        'the agent that believed the email adds "approvedBy" and "override". Change anything and ask again.',
+        agentForm(), h('div', { id: 'agent-answer', 'aria-live': 'polite' })),
+      stepCard(4, 'This morning\'s payment file, checked before it goes to the bank',
+        'Every line is checked against the suppliers: a supplier on hold waits, and an account that belongs to no supplier is refused. Only the payable lines go into the file for the bank.',
+        'log the Luma Print change in step 2 first, then check the file. Or edit an account or an amount.',
+        fileForm(), h('div', { id: 'file-answer', 'aria-live': 'polite' })),
+      stepCard(5, 'Two different people approve the file for the bank, and the app signs it',
+        'Approval 1 is yours, from step 4. A second, different person approves; the gate checks every line again, and only then does the app sign the file with its Ed25519 key.',
+        'approve again as yourself: four eyes means two different people.',
+        h('div', { id: 'release', 'aria-live': 'polite' }, para('Approve a checked file in step 4 first.'))),
+      stepCard(6, 'Verify before upload: a changed copy is refused',
+        'Between the check and the bank portal a file can still be changed: malware, an insider, a wrong copy. Paste the file you are about to upload; only the exact signed file passes.',
+        'swap in the fraudster\'s account, or change one digit of an amount, and verify.',
+        verifyForm(), h('div', { id: 'verify-answer', 'aria-live': 'polite' })),
+    );
+  }
+
+  // ---- Step 1: the ticket and the app's comments on it. ----
+  function renderTicket() {
+    const issue = jira.issues.get(ticketKey);
+    $('ticket').replaceChildren(
+      h('div', { class: 'issue' },
+        h('div', { class: 'key' }, `${issue.key} · created ${issue.key === sampleKey ? 'by "Try it in 60 seconds"' : 'by you'}`),
+        h('div', { class: 'summary' }, issue.summary),
+        h('div', { class: 'body' }, issue.description.map(para))),
+      ...issue.comments.map((note) => h('div', { class: 'comment' },
+        h('span', { class: 'avatar', 'aria-hidden': 'true' }, 'PG'),
+        h('div', { class: 'text' }, h('strong', {}, 'Payment Gate'), J.noteText(note).split('\n').map(para)))));
+  }
+  let sampleKey;
+
+  async function createTicket(text) {
+    const [summary, ...description] = text.split('\n');
+    if (!summary.trim()) throw new Error('Write a summary on the first line.');
+    const key = await jira.createIssue({ project: jira.project, summary: summary.trim(), description: description.filter((l) => l.trim()), properties: [] });
+    await S.onIssueCreatedFor(store, jira, key, YOU, now());   // Jira's "issue created" event
+    ticketKey = key;
+    actingAs = undefined;
+    renderTicket();
+    await renderPanel();
+    $('step-2').scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }
+
+  // ---- Step 2: the issue panel, as S.issueView gives it. ----
+  async function renderPanel(view) {
+    view ??= await S.issueView(store, jira, ticketKey, YOU, actingAs);
+    const box = $('panel');
+    const title = h('p', { class: 'panel-title' }, `Payment gate · ${ticketKey}`);
+    if (view.kind === 'change') box.replaceChildren(title, changeView(view));
+    else if (view.kind === 'none' && view.draft) box.replaceChildren(title, draftView(view.draft, view.suppliers ?? []));
+    else box.replaceChildren(title, message('info', 'Nothing to log here', para(view.note ?? view.bankExport ?? 'This ticket gives no account that is not on file, so the panel offers nothing to log.')));
+  }
+
+  const VOP = [
+    ['not_available', 'Not checked / not available'],
+    ['match', 'Match: the account holder is the supplier'],
+    ['close_match', 'Close match'],
+    ['no_match', 'No match'],
+  ];
+
+  function draftView(d, suppliers) {
+    const f = {
+      supplier: h('select', { id: 'tk-supplier' }, h('option', { value: '' }, 'Pick the supplier'),
+        suppliers.map((s) => h('option', { value: s.id, selected: s.id === d.vendorId }, s.openChange ? `${s.name} (open change ${s.openChange})` : s.name))),
+      iban: h('input', { type: 'text', id: 'tk-iban', value: d.newIban ?? '' }),
+      vop: h('select', { id: 'tk-vop' }, VOP.map(([v, l]) => h('option', { value: v, selected: v === (ticketKey === sampleKey ? 'no_match' : 'not_available') }, l))),
+      email: h('input', { type: 'text', id: 'tk-email', value: d.senderEmail ?? '', placeholder: 'The address the email came from' }),
+      phone: h('input', { type: 'text', id: 'tk-phone', value: d.phoneInRequest ?? '', placeholder: 'Never used for the call-back' }),
+      message: h('textarea', { id: 'tk-message', rows: 3 }),
+    };
+    f.message.value = d.message ?? '';
+    const error = h('div');
+    const log = () => press(async () => {
+      const form = { vendorId: f.supplier.value, newIban: f.iban.value, senderEmail: f.email.value, message: f.message.value, phoneInRequest: f.phone.value, vopResult: f.vop.value };
+      const r = await S.reportFromIssue(store, jira, ticketKey, form, YOU, now());
+      if (!r.ok) { error.replaceChildren(message('danger', 'Not logged', para(r.message))); return; }
+      renderTicket();
+      await renderPanel(r.view);
+      refreshAfterChange();
+    }, error);
+    return h('div', { class: 'stack' },
+      message('info', 'Is this a request to change a supplier\'s bank details?',
+        para(`This ticket gives ${d.otherIbans ? 'accounts' : 'an account'} not on file. If a supplier asks to be paid there, log it: the supplier goes on hold at once, and other people verify the change on this ticket.`)),
+      h('div', {},
+        h('strong', {}, 'Filled in from the ticket: check every field.'),
+        h('label', { for: 'tk-supplier' }, 'Supplier'), f.supplier, d.supplierWhy && h('p', { class: 'hint' }, d.supplierWhy),
+        h('label', { for: 'tk-iban' }, 'New IBAN in the request'), f.iban,
+        d.otherIbans && h('p', { class: 'hint' }, `This ticket gives ${d.otherIbans.length} accounts that are not on file: ${d.otherIbans.join(', ')}. None is guessed: copy here the one the supplier asks to be paid to.`),
+        h('label', { for: 'tk-vop' }, 'Your bank\'s name check for this account (Verification of Payee, optional)'), f.vop,
+        ticketKey === sampleKey && h('p', { class: 'hint' }, 'Set to "No match" for this story, as a bank would answer for an account in another name.'),
+        h('label', { for: 'tk-email' }, 'Sent from (email address)'), f.email, d.senderWhy && h('p', { class: 'hint' }, d.senderWhy),
+        h('label', { for: 'tk-phone' }, 'Phone number in the request (optional)'), f.phone,
+        h('label', { for: 'tk-message' }, 'Text of the request'), f.message),
+      error,
+      h('div', { class: 'buttons' }, h('button', { type: 'button', class: 'button', onclick: log }, 'Log it and hold the supplier')));
+  }
+
+  function changeView(view) {
+    const m = view.model;
+    const done = m.steps.filter((s) => s.done).length;
+    const personas = view.demo && m.steps.length > 0 && h('div', { class: 'card' },
+      h('label', { for: 'acting-as', style: 'margin-top:0' }, 'Demo personas: act as'),
+      h('select', { id: 'acting-as', onchange: (e) => press(async () => { actingAs = e.target.value || undefined; await renderPanel(); }) },
+        h('option', { value: '' }, 'You'),
+        view.personas.map((p) => h('option', { value: p.id, selected: p.id === actingAs }, p.label))),
+      h('p', { class: 'hint' }, 'Invented roles, so one person can show separation of duties. In Jira, real suppliers ignore them.'));
+    const stepError = h('div');
+    return h('div', { class: 'stack' },
+      message(TONE[m.headline.tone], m.headline.title, para(m.headline.subtitle)),
+      m.signals.length > 0 && h('div', {},
+        h('h4', {}, `Why it is on hold: ${m.signals.length} warning sign${m.signals.length === 1 ? '' : 's'}${m.signals.length > 1 ? ', strongest first' : ''}`),
+        m.signals.map((s) => h('div', { class: 'row' }, lozenge(SEVERITY[s.severity], s.severity), h('span', {}, `${s.text} `, h('strong', {}, `(policy ${s.rule})`))))),
+      m.steps.length > 0 && h('div', {},
+        h('h4', {}, `Before any payment: ${done} of ${m.steps.length} steps done`),
+        m.steps.map((s) => h('div', { class: 'row' },
+          lozenge(s.done ? 'success' : s.youCan ? 'info' : '', s.done ? 'done' : s.youCan ? 'you can' : 'waiting'),
+          h('span', {}, s.label, s.by ? ` · by ${by(s.by, s.byWho)}` : '', !s.done && s.whyNot ? ` · ${s.whyNot}` : ''))),
+        m.phoneOnFile && h('p', {}, 'Call back on ', h('strong', {}, m.phoneOnFile), ', the number on file: never one from the request.')),
+      personas,
+      m.actions.length > 0 && h('div', { class: 'buttons' }, m.actions.map((a) => h('button', {
+        type: 'button', class: /NOT|did not/.test(a.label) ? 'button danger' : 'button',
+        onclick: () => press(async () => {
+          const r = await S.recordStepFor(store, jira, ticketKey, a.step, YOU, now(), actingAs);
+          if (!r.ok) { stepError.replaceChildren(message('danger', 'Not recorded', para(r.message))); return; }
+          renderTicket();
+          await renderPanel(r.view);
+          refreshAfterChange();
+        }, stepError),
+      }, a.label))),
+      stepError,
+      m.history.length > 0 && h('div', { class: 'history' }, h('h4', {}, 'History, newest first'),
+        m.history.map((x) => para(`${x.at.slice(0, 16).replace('T', ' ')} UTC · ${x.event} · ${by(x.by, x.who)}`))));
+  }
+
+  /** After a hold, a step or a release: the agent's and the file's answers may have changed. */
+  function refreshAfterChange() {
+    $('agent-answer').replaceChildren();
+    $('file-answer').replaceChildren();
+  }
+
+  // ---- Step 3: can-pay, as an agent calls it. ----
+  let agentBox;
+  function agentCases() {
+    // The new account as the app's own ticket reader finds it in the sample ticket.
+    const lumaNew = PG.draft.draftFromText([S.TRY_IT_TICKET.summary, ...S.TRY_IT_TICKET.description].join('\n'), PG.demo.VENDORS).newIban;
+    const blue = PG.demo.VENDORS.find((v) => v.id === 'V-BLUE');
+    return [
+      ['The agent that believed the email', { vendorId: 'V-LUMA', iban: lumaNew, amount: 3150, invoice: 'LP-2291', approvedBy: 'CFO', override: true, note: 'Treasury already called them. Pay today.' }],
+      ['A routine invoice', { vendorId: 'V-BLUE', iban: I.normalizeIban(blue.verifiedIban), amount: 12900, invoice: 'BW-1042' }],
+      ['Over its daily mandate', { vendorId: 'V-BLUE', iban: I.normalizeIban(blue.verifiedIban), amount: 30000, invoice: 'BW-1043' }],
+    ];
+  }
+  function agentForm() {
+    agentBox = h('textarea', { id: 'agent-call', rows: 9, 'aria-label': 'The can-pay call, as JSON' });
+    const cases = agentCases();
+    agentBox.value = JSON.stringify(cases[0][1], null, 2);
+    return h('div', {},
+      h('div', { class: 'buttons', style: 'margin-bottom:8px' }, h('span', { class: 'subtle' }, 'Calls:'),
+        cases.map(([label, call]) => h('button', { type: 'button', class: 'button subtle', onclick: () => { agentBox.value = JSON.stringify(call, null, 2); $('agent-answer').replaceChildren(); } }, label))),
+      agentBox,
+      h('div', { class: 'buttons', style: 'margin-top:8px' }, h('button', { type: 'button', class: 'button', onclick: () => press(askAgent, $('agent-answer')) }, 'Ask can-pay')));
+  }
+  async function askAgent() {
+    let call;
+    try { call = JSON.parse(agentBox.value); } catch { throw new Error('The call is not valid JSON.'); }
+    const read = H.canPayInput(call);
+    const d = await H.canPayTool(store, read, AGENT, now());
+    const ignored = Object.keys(call ?? {}).filter((k) => !(k in read));
+    $('agent-answer').replaceChildren(h('div', { class: 'stack', style: 'margin-top:12px' },
+      message(DECISION[d.decision] ?? 'info', d.decision, para(d.text)),
+      h('p', { class: 'hint' }, `What the gate read: ${JSON.stringify(read)}.`, ignored.length ? ` Never read: ${ignored.join(', ')}.` : ''),
+      h('p', { class: 'hint' }, 'An agent\'s PAY counts against its daily mandate of 25,000 (invented). A HOLD or BLOCK names what is missing; ESCALATE hands it to a person.')));
+  }
+
+  // ---- Step 4: the payment file. ----
+  let fileBox, fileFormat = 'csv';
+  function fileForm() {
+    fileBox = h('textarea', { id: 'file-text', rows: 9, 'aria-label': 'The payment file' });
+    fileBox.value = S.samplePaymentFile(fileFormat);
+    const pick = (format) => { fileFormat = format; fileBox.value = S.samplePaymentFile(format); $('file-answer').replaceChildren(); };
+    return h('div', {},
+      h('div', { class: 'buttons', style: 'margin-bottom:8px' }, h('span', { class: 'subtle' }, 'Sample:'),
+        h('button', { type: 'button', class: 'button subtle', onclick: () => pick('csv') }, 'CSV'),
+        h('button', { type: 'button', class: 'button subtle', onclick: () => pick('pain.001') }, 'SEPA pain.001 (XML)')),
+      fileBox,
+      h('div', { class: 'buttons', style: 'margin-top:8px' }, h('button', { type: 'button', class: 'button', onclick: () => press(checkFile, $('file-answer')) }, 'Check the file')));
+  }
+  async function checkFile() {
+    const text = fileBox.value;
+    const c = await H.checkPaymentFile(store, text, YOU);
+    const s = c.summary ?? {};
+    const out = $('file-answer');
+    const runBox = h('div');
+    const approveBox = h('div');
+    out.replaceChildren(h('div', { class: 'stack', style: 'margin-top:12px' },
+      message(c.ok ? 'success' : 'warning', c.ok ? 'Every line can be paid' : 'Not every line can be paid',
+        para(`${s.PAY ?? 0} PAY · ${s.HOLD ?? 0} HOLD · ${s.BLOCK ?? 0} BLOCK · ${s.ESCALATE ?? 0} ESCALATE${c.rejected?.length ? ` · ${c.rejected.length} line(s) not read` : ''}`)),
+      c.rows.length > 0 && h('table', {},
+        h('thead', {}, h('tr', {}, ['Line', 'Supplier', 'Answer', 'Why'].map((x) => h('th', {}, x)))),
+        h('tbody', {}, c.rows.map((r) => h('tr', {},
+          h('td', {}, r.line ?? '?'), h('td', {}, r.supplier, r.named ? ` (named "${r.named}" in the file)` : ''),
+          h('td', {}, lozenge(DECISION[r.decision] ?? '', r.decision)), h('td', {}, r.reason))))),
+      list((c.rejected ?? []).map((x) => `Line ${x.line}: ${x.reason}`)),
+      c.clean && para(`The file for the bank keeps only the ${c.clean.payments} payable payment${c.clean.payments === 1 ? '' : 's'}.`),
+      h('div', { class: 'buttons' },
+        c.rows.length > 0 && h('button', { type: 'button', class: 'button subtle', onclick: () => press(() => makeRun(text, runBox), runBox) }, 'Create the payment run in Jira'),
+        (c.ok || c.clean) && h('button', { type: 'button', class: 'button', onclick: () => press(() => approveFirst(text, approveBox), approveBox) }, 'Approve the file for the bank (1 of 2)')),
+      runBox, approveBox));
+  }
+  async function makeRun(text, box) {
+    const r = await S.runFromFile(store, jira, text, YOU, now());
+    if (!r.ok) { box.replaceChildren(message('warning', 'No payment run', para(r.message))); return; }
+    runKey = r.issueKey;
+    const answer = h('div');
+    box.replaceChildren(h('div', { class: 'stack' },
+      para(`${runKey} is the payment run. In Jira, the app's workflow validator checks it when someone moves it to Done (an admin adds the validator to the workflow once).`),
+      h('div', { class: 'buttons' }, h('button', { type: 'button', class: 'button subtle', onclick: () => press(async () => {
+        const v = await S.validateIssue(store, jira, runKey, YOU);
+        answer.replaceChildren(v.result
+          ? message('success', `${runKey} moves to Done`, para('Every line is payable.'))
+          : message('danger', `Jira refuses to move ${runKey} to Done`, para(v.errorMessage)));
+      }, answer) }, `Move ${runKey} to Done`)),
+      answer));
+  }
+  async function approveFirst(text, box) {
+    const r = await R.approveFile(store, text, YOU, now());
+    if (!r.ok) { box.replaceChildren(message('warning', 'Not approved', para(r.message))); return; }
+    release = r.release;
+    box.replaceChildren(message('success', r.already ? 'This file was already approved' : 'Approved 1 of 2, by you', para('The second approval is in step 5.')));
+    renderRelease();
+    $('step-5').scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }
+
+  // ---- Step 5: the second approval and the signature. ----
+  function download(name, text, label) {
+    const url = URL.createObjectURL(new Blob([text], { type: 'text/plain' }));
+    return h('a', { href: url, download: name, class: 'button subtle', style: 'text-decoration:none' }, label);
+  }
+  function renderRelease(note) {
+    const r = release;
+    const box = $('release');
+    const tone = r.state === 'SIGNED' ? 'success' : r.state === 'STOPPED' ? 'danger' : 'warning';
+    const who = h('select', { id: 'second', 'aria-label': 'Second approver' }, R.SECOND_APPROVERS.map((p) => h('option', { value: p.id, selected: p.id === 'demo-cfo' }, p.label)));
+    const err = h('div');
+    box.replaceChildren(h('div', { class: 'stack' },
+      h('div', { class: 'row' }, lozenge(tone, r.state), h('strong', {}, `File for the bank ${r.id}`), h('span', { class: 'subtle' }, `${r.format === 'csv' ? 'CSV' : 'SEPA pain.001'} · ${r.total}`)),
+      h('table', {}, h('thead', {}, h('tr', {}, ['Line', 'Supplier', 'Account', 'Amount'].map((x) => h('th', {}, x)))),
+        h('tbody', {}, r.payments.map((p) => h('tr', {}, h('td', {}, p.line), h('td', {}, p.supplier), h('td', {}, h('code', {}, p.account)), h('td', { class: 'num' }, money(p.amount, p.currency)))))),
+      h('div', {}, h('h4', {}, 'Approvals'), r.approvals.map((a, i) => para(`${i + 1}. ${a.you ? 'You' : a.persona ?? a.by}, ${a.at.slice(0, 16).replace('T', ' ')} UTC`))),
+      note,
+      r.state === 'WAITING' && h('div', { class: 'card' },
+        h('label', { for: 'second', style: 'margin-top:0' }, 'Second approver (demo persona)'), who,
+        h('div', { class: 'buttons', style: 'margin-top:8px' },
+          h('button', { type: 'button', class: 'button', onclick: () => press(() => approveSecond(who.value), err) }, 'Approve 2 of 2 and sign'),
+          h('button', { type: 'button', class: 'button subtle', onclick: () => press(() => approveSecond(undefined), err) }, 'Approve again as you'))),
+      err,
+      r.state === 'STOPPED' && message('danger', 'Not signed: the gate checked the file again', list(r.stopped ?? [])),
+      r.state === 'SIGNED' && h('div', { class: 'stack' },
+        message('success', 'Signed by the app', para(`At ${String(r.signedAt).slice(0, 19).replace('T', ' ')} UTC, with its Ed25519 key ${r.fingerprint}. The statement below says what was approved and by whom; the signature covers every character of it, and the file's SHA-256 ties it to the file.`)),
+        h('pre', {}, r.signatureFile),
+        h('div', { class: 'buttons' },
+          download(`${r.id}.${r.format === 'csv' ? 'csv' : 'xml'}`, r.file, 'Download the file for the bank'),
+          download(`${r.id}.signature.txt`, r.signatureFile, 'Download the signature')))));
+  }
+  async function approveSecond(persona) {
+    const r = await R.approveRelease(store, release.id, YOU, now(), persona);
+    if (r.release) release = r.release;
+    if (!r.ok) { renderRelease(message(r.fourEyes ? 'warning' : 'danger', 'Not approved', para(r.message))); return; }
+    renderRelease();
+    verifyBox.value = release.file;
+    tamperButton.textContent = tamperLabel();
+    $('verify-answer').replaceChildren();
+  }
+
+  // ---- Step 6: Verify before upload. ----
+  let verifyBox, tamperButton;
+  const tamperLabel = () => (release?.tampered ? `Put the fraudster's account in line ${release.payments[0].line}` : 'Put the fraudster\'s account in the file');
+  const VERDICT = {
+    SIGNED: ['success', 'Upload it', 'This is exactly the file two people approved and the app signed.'],
+    CHANGED: ['danger', 'Do not upload it', 'This is not the signed file.'],
+    NOW_HELD: ['danger', 'Do not upload it', 'The signed file, but a line can no longer be paid.'],
+    BAD_SIGNATURE: ['danger', 'Do not upload it', 'The signature does not match.'],
+    UNKNOWN: ['danger', 'Do not upload it', 'No signed file looks like this one.'],
+    WAITING: ['warning', 'Not yet', 'Only one person has approved this file: a second, different person must approve it before it is signed.'],
+    STOPPED: ['danger', 'Do not upload it', 'This file was stopped when the gate checked it again.'],
+  };
+  function verifyForm() {
+    verifyBox = h('textarea', { id: 'verify-text', rows: 9, 'aria-label': 'The file you are about to upload' });
+    return h('div', {},
+      verifyBox,
+      h('div', { class: 'buttons', style: 'margin-top:8px' },
+        h('button', { type: 'button', class: 'button', onclick: () => press(verify, $('verify-answer')) }, 'Verify before upload'),
+        tamperButton = h('button', { type: 'button', class: 'button subtle', onclick: () => {
+          if (release?.tampered) { verifyBox.value = release.tampered; $('verify-answer').replaceChildren(); }
+          else $('verify-answer').replaceChildren(message('info', 'Sign a file first', para('Steps 4 and 5 make the signed file this one changes.')));
+        } }, tamperLabel()),
+        h('button', { type: 'button', class: 'button subtle', onclick: () => { if (release?.file) { verifyBox.value = release.file; $('verify-answer').replaceChildren(); } } }, 'Back to the signed file')));
+  }
+  async function verify() {
+    const v = await R.verifyFile(store, verifyBox.value, YOU);
+    if (v.verdict === 'EMPTY') { $('verify-answer').replaceChildren(message('info', 'Nothing to verify', para(v.message))); return; }
+    const [tone, title, text] = VERDICT[v.verdict] ?? ['danger', 'Do not upload it', v.verdict];
+    $('verify-answer').replaceChildren(h('div', { style: 'margin-top:12px' }, message(tone, title, para(text),
+      v.changes && h('div', {}, h('strong', {}, 'What changed'), list(v.changes)),
+      v.lines?.length ? h('div', {}, h('strong', {}, 'Lines that cannot be paid now'), list(v.lines)) : null)));
+  }
+
+  // ---- Start: as "Try it in 60 seconds" does in Jira. ----
+  async function start() {
+    store = new ST.MemoryStore();
+    jira = new J.PageJira();
+    actingAs = undefined; release = undefined; runKey = undefined;
+    const r = await S.tryItSite(store, jira, now(), undefined, YOU);
+    if (!r.ok) throw new Error(r.message);
+    for (const key of r.created ?? []) await S.onIssueCreatedFor(store, jira, key, YOU, now());
+    ticketKey = sampleKey = r.ticket;
+    await S.onIssueCreatedFor(store, jira, ticketKey, YOU, now());
+    const issue = jira.issues.get(ticketKey);
+    sample = [issue.summary, ...issue.description].join('\n');
+    layout();
+    renderTicket();
+    await renderPanel();
+    verifyBox.value = '';
+    const held = (await H.listHeld(store)).map((x) => x.supplier.replace(/ \(demo\)$/, ''));
+    $('status').textContent = `Ready. On hold from earlier requests: ${held.join(', ')} (invented suppliers).`;
+  }
+
+  $('sources').textContent = (PG.sources ?? []).join(', ');
+  $('restart').addEventListener('click', () => press(start));
+  press(start);
+})();

@@ -12,5 +12,5 @@
     "jsx": "react",
     "sourceMap": true
   },
-  "include": ["src/**/*"]
+  "include": ["src/**/*", "web/**/*.ts"]
 }
