@@ -28,7 +28,7 @@ const Held = ({ data }) => {
   const head = { cells: [{ key: 'v', content: 'Supplier' }, { key: 'i', content: 'Request' }, { key: 'r', content: 'Risk' }] };
   const rows = (data?.held ?? []).map((h) => ({
     key: h.vendorId,
-    cells: [{ key: 'v', content: h.supplier }, { key: 'i', content: <Link href={`/browse/${h.issueKey}`}>{h.issueKey}</Link> }, { key: 'r', content: <Lozenge appearance={h.risk === 'elevated' ? 'removed' : 'moved'}>{h.risk}</Lozenge> }],
+    cells: [{ key: 'v', content: h.supplier }, { key: 'i', content: <Link href={`/browse/${h.issueKey}`}>{h.issueKey}</Link> }, { key: 'r', content: <Lozenge appearance={h.risk === 'elevated' ? 'removed' : 'moved'}>{h.risk.charAt(0).toUpperCase() + h.risk.slice(1)}</Lozenge> }],
   }));
   if (data === undefined) return <Spinner label="Loading" />;
   if (data.error) return <SectionMessage appearance="error" title="Could not load the suppliers on hold"><Text>{data.error}</Text></SectionMessage>;
@@ -174,12 +174,12 @@ const PaymentFile = ({ onApproved }) => {
       {check && !check.error && (
         <Stack space="space.100">
           <SectionMessage appearance={check.ok ? 'success' : 'warning'} title={check.ok ? 'Every line can be paid' : `Do not send this file as it is: ${check.summary.HOLD} on hold, ${check.summary.BLOCK} blocked${check.rejected.length ? `, ${check.rejected.length} unreadable` : ''}`}>
-            <Text>{check.format === 'csv' ? 'CSV file' : 'SEPA pain.001 file'}: {check.rows.length} payment(s) checked, {check.summary.PAY} can be paid.</Text>
+            <Text>{check.format === 'csv' ? 'CSV file' : 'SEPA pain.001 file'}: {plural(check.rows.length, 'payment')} checked, {check.summary.PAY} can be paid.</Text>
             {check.rejected.map((r) => <Text key={`x${r.line}`}>Line {r.line}: {r.reason}</Text>)}
           </SectionMessage>
           {rows.length > 0 && <DynamicTable head={head} rows={rows} />}
           {check.clean && (
-            <SectionMessage appearance="success" title={`The file for the bank: only the ${check.clean.payments} payment(s) that can be paid`}>
+            <SectionMessage appearance="success" title={`The file for the bank: only the ${plural(check.clean.payments, 'payment')} that can be paid`}>
               <Text>The same file without the lines that must wait{check.format === 'pain.001' ? ', totals updated' : ''}. Send this one to the bank instead of the original; the other lines go once a person clears them.</Text>
             </SectionMessage>
           )}
@@ -305,7 +305,7 @@ const SignForBank = ({ version }) => {
       {page.releases.map((r) => (
         <Stack key={r.id} space="space.100">
           <Inline space="space.100" alignBlock="center"><Heading size="xsmall">{r.id}</Heading><Lozenge appearance={RELEASE[r.state][0]}>{RELEASE[r.state][1]}</Lozenge></Inline>
-          <Text>{r.format === 'csv' ? 'CSV' : 'SEPA pain.001'} file, {r.payments.length} payment(s), total {r.total}:</Text>
+          <Text>{r.format === 'csv' ? 'CSV' : 'SEPA pain.001'} file, {plural(r.payments.length, 'payment')}, total {r.total}:</Text>
           {r.payments.map((p) => <Text key={`${r.id}-p${p.line}`}>• Line {p.line}: {p.supplier}, {p.account}, {money(p.amount)}{p.currency ? ` ${p.currency}` : ''}</Text>)}
           <Text>Approved by:</Text>
           {r.approvals.map((a, i) => <Approval key={`${r.id}-a${i}`} a={a} n={i + 1} />)}
@@ -375,6 +375,7 @@ const AdminOnly = ({ what }) => (
 );
 
 // 15-dec, night (seen on the dev site): "a different bank account, phone on file" read badly; the codes stay as they are.
+const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
 const FIELD_WORDS = { 'phone on file': 'phone number' };
 const fieldWords = (fields) => {
   const w = fields.map((f) => FIELD_WORDS[f] ?? f);
@@ -399,7 +400,11 @@ const ImportSuppliers = ({ onDone, admin }) => {
   };
   return (
     <Stack space="space.150">
-      <Text>Columns: supplier id, name, country, email, iban, phone (SAP and Spanish headers work too). New suppliers are created. For a supplier you already have, only the name can change: a file never changes a bank account, a phone or an email domain. A new bank account needs a verified bank-detail change. A new phone or email domain in the file is not applied, but for 30 days it is a warning sign on any bank-detail change for that supplier, including an open one: fraudsters often change the contact details first.</Text>
+      {/* 15-dec, night (a fresh design review: a wall of text with no heading) */}
+      <Heading size="small">Import your suppliers</Heading>
+      <Text>Columns: supplier id, name, country, email, iban, phone (SAP and Spanish headers work too).</Text>
+      <Text>New suppliers are created. For a supplier you already have, only the name can change: a file never changes its bank account, phone or email domain.</Text>
+      <Text>A new bank account needs a verified bank-detail change. A new phone or email domain in the file is not applied, but for 30 days it is a warning sign on any bank-detail change for that supplier, including an open one: fraudsters often change the contact details first.</Text>
       <Box><Button isDisabled={busy} onClick={example}>Load an example</Button></Box>
       <Label labelFor="imp-csv">CSV</Label>
       <TextArea id="imp-csv" key={`csv-${csvKey}`} placeholder="id;name;country;email;iban;phone" defaultValue={csv} onChange={(e) => setCsv(e.target.value)} />
@@ -424,7 +429,7 @@ const CARD = xcss({ borderRadius: 'radius.medium' });
 const DEFENSES = [
   ['1', 'Call-back', 'to the number on file, never to the one in the email'],
   ['2', 'Second approval', 'by someone other than the person who logged the request'],
-  ['3', 'Signed payment file', 'two people approve it, and it is checked again just before upload'],
+  ['3', 'Signed payment file', 'that two people approve, checked again just before upload'],
 ];
 
 const PolicyLine = ({ policy }) => {
@@ -517,7 +522,7 @@ const OnThisSite = () => {
   const lines = r?.ok ? [rovoLine, ...r.checks.map((c) => [c.part, c.state, c.text])] : [];
   return (
     <Stack space="space.100">
-      <Heading size="small">On this site</Heading>
+      <Heading size="small">What this Jira site has</Heading>
       <Text>The gate needs Jira alone. Rovo, Confluence and Teamwork Graph add to it where a site has them: check what this one has (nothing is changed).</Text>
       <Box><Button isDisabled={busy} onClick={() => go(false)}>{busy ? 'Checking…' : 'Check this site'}</Button></Box>
       {r && !r.ok && <SectionMessage appearance="warning"><Text>{r.message}</Text></SectionMessage>}
@@ -570,8 +575,8 @@ const StartHere = ({ data, admin, onSetup }) => {
       </Stack>
       <Box backgroundColor="color.background.neutral" padding="space.300" xcss={CARD}>
         <Stack space="space.150">
-          <Heading size="small">Try it in 60 seconds</Heading>
-          <Text>Invented suppliers, and a fraud email forwarded to Jira as an ordinary ticket. You open the ticket and log it.</Text>
+          <Heading size="small">See it stop a fraud email</Heading>
+          <Text>The button sets up invented suppliers and forwards a fraud email to Jira as an ordinary ticket. Then you open the ticket and log it.</Text>
           {admin === false && <AdminOnly what="set up the demo" />}
           <Box><Button appearance="primary" isDisabled={!!busy || admin === false} onClick={() => run('tryIt')}>{busy === 'tryIt' ? 'Setting up…' : 'Try it in 60 seconds'}</Button></Box>
           {result && <Ready r={result} />}
@@ -584,10 +589,8 @@ const StartHere = ({ data, admin, onSetup }) => {
         </Inline>
         <Held data={data} />
       </Stack>
-      <Inline space="space.100" alignBlock="center">
-        <Button appearance="subtle" isDisabled={!!busy || admin === false} onClick={() => run('setupDemo')}>{busy === 'setupDemo' ? 'Resetting…' : 'Reset the demo (no new ticket)'}</Button>
-        <Text>Your own suppliers: tab "Suppliers".</Text>
-      </Inline>
+      <Box><Button appearance="subtle" isDisabled={!!busy || admin === false} onClick={() => run('setupDemo')}>{busy === 'setupDemo' ? 'Resetting…' : 'Reset the demo (no new ticket)'}</Button></Box>
+      <Text>To try it with your own suppliers, open the "Suppliers" tab.</Text>
       <LookBack />
       <OnThisSite />
     </Stack>
