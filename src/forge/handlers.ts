@@ -2,8 +2,8 @@
 // The same canPay handler backs the Rovo action, the rovo:mcp tool (external agents such as
 // Claude) and the payment-run workflow validator: one gate, every path.
 import {
-  canPay, changeStatus, detectSignals, requirementsFor, riskLevel, validatePaymentRun,
-  DEFAULT_POLICY, type Caller, type ChangeRequest, type PayDecision, type RunLine, type Signal, type VendorState,
+  canPay, changeStatus, contactChangeSignal, detectSignals, requirementsFor, riskLevel, validatePaymentRun,
+  DEFAULT_POLICY, type Caller, type ChangeRequest, type ChangeStatus, type PayDecision, type RiskLevel, type RunLine, type Signal, type VendorState,
 } from '../core/gate';
 import { maskIban, normalizeIban, oddAccountReason } from '../core/iban';
 import { CHANGE_REQUESTS, PAYMENTS, VENDORS } from '../core/demo-data';
@@ -369,7 +369,8 @@ export async function importSuppliers(store: Store, csv: string, by: string, now
     for (const x of r.rejectedIbans) claimed.set(normalizeIban(x), `this account was rejected as suspected fraud for ${r.vendor.name}`);
     if (r.pending) claimed.set(normalizeIban(r.pending.request.newIban), `this account is the unverified new account of ${r.vendor.name}`);
   }
-  const plan = planImport(csv, existing.map((r) => r.vendor), claimed);
+  const lastSeen = new Map(existing.flatMap((r) => (r.erpContact ? [[r.vendor.id, r.erpContact] as const] : [])));
+  const plan = planImport(csv, existing.map((r) => r.vendor), claimed, lastSeen);
   for (const v of plan.created) {
     await store.putVendor({ vendor: v, owners: [], rejectedIbans: [], history: [{ at: now, event: 'Supplier created from the ERP import', by }] });
   }
@@ -389,10 +390,56 @@ export async function importSuppliers(store: Store, csv: string, by: string, now
     rec.history.push({ at: now, event: `ERP import tried to change the ${n.fields.join(', ')}: NOT applied (${why})`, by });
     await store.putVendor(rec);
   }
+  const { contactChanges, reassessed } = await noteContactChanges(store, plan.contactSeen, by, now);
   return {
     created: plan.created.map((v) => v.id), renamed: plan.renamed.map((r) => r.id),
     needsVerifiedChange: plan.needsVerifiedChange, rejected: plan.rejected, unchanged: plan.unchanged,
+    contactChanges, reassessed,
   };
+}
+
+/** "a different phone number and a new email domain": what the file brought (planImport's contact key). */
+function contactWords(c: { fields: string[]; contact: string }): string {
+  const added = /(?:^|\|)domains:([^|]+)/.exec(c.contact)?.[1].split(',').length ?? 0;
+  return [c.fields.includes('phone on file') && 'a different phone number', added === 1 ? 'a new email domain' : added > 1 && 'new email domains']
+    .filter(Boolean).join(' and ');
+}
+
+/**
+ * A new phone or email domain in the ERP is how this fraud often starts (15-dec, threat model): change
+ * the contact details first, then the bank account. The import never applies it, but now dates it: a
+ * bank-detail change in the next 30 days gets the RECENT_CONTACT_CHANGE sign (§2.5), and an open one
+ * is checked again with it. Steps can only be added that way, never removed: the stricter
+ * requirements stay, and steps already recorded still count.
+ */
+async function noteContactChanges(store: Store, seen: { id: string; fields: string[]; contact: string }[], by: string, now: string) {
+  const contactChanges: { id: string; fields: string[]; until: string }[] = [];
+  const reassessed: { id: string; issueKey: string; supplier: string; risk: RiskLevel; signal: Signal; status: ChangeStatus }[] = [];
+  const until = new Date(Date.parse(now) + DEFAULT_POLICY.contactChangeDays * 86_400_000).toISOString().slice(0, 10);
+  for (const c of seen) {
+    const rec = await store.getVendor(c.id);
+    if (!rec) continue;
+    rec.erpContact = c.contact || undefined;
+    if (c.contact) {
+      rec.vendor.contactChangedAt = now;
+      rec.vendor.contactChangeNote = `The ERP import showed ${contactWords(c)}`;
+      rec.history.push({ at: now, event: `New contact details in the ERP (${c.fields.join(', ')}): a bank-detail change reported until ${until} gets the warning sign of a recent contact change (§2.5)`, by });
+      contactChanges.push({ id: c.id, fields: c.fields, until });
+      const p = rec.pending;
+      const signal = p && contactChangeSignal(rec.vendor, p.request.receivedAt);
+      if (p && signal) {
+        p.signals = [...p.signals.filter((s) => s.code !== signal.code), signal];
+        const stricter = requirementsFor(riskLevel(p.signals));
+        p.requirements = { callback: true, approvals: Math.max(p.requirements.approvals, stricter.approvals) as 1 | 2, ownerConfirmation: p.requirements.ownerConfirmation || stricter.ownerConfirmation };
+        p.status = changeStatus(rec.vendor, p.requirements, p.verification, rec.owners);
+        const risk = riskLevel(p.signals);
+        rec.history.push({ at: now, event: `Open change ${p.issueKey} checked again with this sign: ${risk} risk, ${p.requirements.approvals} approval(s)${p.requirements.ownerConfirmation ? ' and a colleague\'s confirmation' : ''} needed`, by });
+        reassessed.push({ id: c.id, issueKey: p.issueKey, supplier: rec.vendor.name, risk, signal, status: p.status });
+      }
+    }
+    await store.putVendor(rec);
+  }
+  return { contactChanges, reassessed };
 }
 
 /**

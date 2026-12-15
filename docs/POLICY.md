@@ -52,7 +52,7 @@ Low: the message uses two or more pressure words ("urgent", "immediately", "toda
 
 Low: the request gives a phone number that is not the one on file. Never use it for the call-back.
 
-Medium: the supplier's contact details changed in the 30 days before the request.
+Medium: the supplier's contact details changed in the 30 days before the request, or while it is open. A new phone number or email domain in the ERP import counts as such a change, though the import never applies it.
 
 ### §2.6 Orders for AI assistants
 

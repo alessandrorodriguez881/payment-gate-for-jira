@@ -136,6 +136,17 @@ export function notAppliedNote(message: string): Note {
   return [[`${HEAD}not applied. ${message}`]];
 }
 
+/**
+ * A warning sign that came after the hold (15-dec): the ERP import showed new contact details for the
+ * supplier of this open change, so the change is checked again. Steps can be added, never removed.
+ */
+export function laterSignNote(supplier: string, sign: Signal, risk: RiskLevel, status: ChangeStatus): Note {
+  const note: Note = [[`${HEAD}new warning sign for ${supplier}: ${sign.evidence} (${POLICY} ${sign.rule})`]];
+  const missing = status.state === 'ON_HOLD' && status.missing.length ? ` To verify: ${status.missing.join('; ')}.` : '';
+  note.push([`This change is now ${risk} risk and stays ON HOLD.${missing}`]);
+  return note;
+}
+
 /** One verification step, and where the change stands after it. */
 export function stepNote(event: string, by: string, status: ChangeStatus, newAccount: string, closed = false): Note {
   const note: Note = [[`${HEAD}${event}. Recorded by `, person(by), '.']];

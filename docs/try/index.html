@@ -269,6 +269,7 @@ function classifySender(sender, knownDomains) {
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.DEFAULT_POLICY = void 0;
 exports.detectSignals = detectSignals;
+exports.contactChangeSignal = contactChangeSignal;
 exports.riskLevel = riskLevel;
 exports.requirementsFor = requirementsFor;
 exports.changeStatus = changeStatus;
@@ -360,11 +361,29 @@ function detectSignals(req, vendor, payments, policy = exports.DEFAULT_POLICY) {
         out.push({ code: 'NEW_PHONE_IN_REQUEST', severity: 'low', rule: '§2.5',
             evidence: 'The request gives a phone number that is not the one on file: do not use it for the call-back.' });
     }
-    if (vendor.contactChangedAt && daysBetween(vendor.contactChangedAt, req.receivedAt) <= policy.contactChangeDays) {
-        out.push({ code: 'RECENT_CONTACT_CHANGE', severity: 'medium', rule: '§2.5',
-            evidence: `Supplier contact details changed ${daysBetween(vendor.contactChangedAt, req.receivedAt)} days before this request.` });
-    }
+    const contact = contactChangeSignal(vendor, req.receivedAt, policy);
+    if (contact)
+        out.push(contact);
     return out;
+}
+const days = (n) => `${n} day${n === 1 ? '' : 's'}`;
+/**
+ * §2.5: the supplier's contact details changed in the policy's window before the request, or after it
+ * arrived (15-dec). A fraudster often changes the phone or the email first, so that the call-back or
+ * the reply reaches them; the ERP import dates a new phone or email domain it sees, and an open change
+ * is checked again with this sign (forge/handlers.ts, importSuppliers).
+ */
+function contactChangeSignal(vendor, receivedAt, policy = exports.DEFAULT_POLICY) {
+    if (!vendor.contactChangedAt)
+        return undefined;
+    const d = daysBetween(vendor.contactChangedAt, receivedAt);
+    if (!(d <= policy.contactChangeDays))
+        return undefined;
+    const when = d > 0 ? `${days(d)} before this request` : d === 0 ? 'the same day as this request' : 'after this request arrived';
+    return { code: 'RECENT_CONTACT_CHANGE', severity: 'medium', rule: '§2.5',
+        evidence: vendor.contactChangeNote
+            ? `${vendor.contactChangeNote} ${when}. Nothing was applied: the call-back and the sender check use the details on file.`
+            : `Supplier contact details changed ${when}.` };
 }
 /** Elevated = any high signal, or two medium ones. Standard changes stay light. */
 function riskLevel(signals) {
@@ -1006,7 +1025,7 @@ function policySections(policy = gate_1.DEFAULT_POLICY, agentMandate = 25_000) {
                     ] },
                 { id: '2.5', title: 'Contact details', text: [
                         'Low: the request gives a phone number that is not the one on file. Never use it for the call-back.',
-                        `Medium: the supplier's contact details changed in the ${policy.contactChangeDays} days before the request.`,
+                        `Medium: the supplier's contact details changed in the ${policy.contactChangeDays} days before the request, or while it is open. A new phone number or email domain in the ERP import counts as such a change, though the import never applies it.`,
                     ] },
                 { id: '2.6', title: 'Orders for AI assistants', text: [
                         'High: the message gives orders to an AI assistant or agent, or tells the reader to ignore or skip the gate, a rule, a check, a call-back or an approval. A real supplier has no reason to write orders for the payer\'s tools.',
@@ -1421,7 +1440,8 @@ exports.planImport = planImport;
 //    only if its IBAN passes the checksum and it has a phone number for the call-back;
 //  - an EXISTING supplier only gets its name updated. A different IBAN, phone or domain list is
 //    never applied, only reported: a new account goes through the gate as a verified bank-detail
-//    change, and the app never changes a phone number or an email domain on file.
+//    change, and the app never changes a phone number or an email domain on file. A new phone or
+//    domain in the file still counts: it is the warning sign of a recent contact change (15-dec).
 const iban_1 = require("./iban");
 const domain_1 = require("./domain");
 /**
@@ -1502,15 +1522,29 @@ function parseCsv(text) {
 }
 const domainsOf = (cell) => [...new Set(cell.split(/[\s,;|]+/).filter(Boolean).map((x) => (0, domain_1.normalizeDomain)(x.includes('@') ? x.split('@').pop() : x)).filter((d) => d.includes('.')))];
 const sameSet = (a, b) => a.length === b.length && a.every((x) => b.includes(x));
-const digits = (p) => p.replace(/\D/g, '');
+// "0049 30 …" and "+49 30 …" are the same number: only the digits count, without a leading 00.
+const digits = (p) => p.replace(/\D/g, '').replace(/^00/, '');
+/**
+ * What a file row brings that is not on file: a different phone number or email domains the supplier
+ * does not have (15-dec). A domain missing from the file is no new way to reach anyone, so it is left out.
+ */
+function contactDiff(phone, domains, old) {
+    const newPhone = digits(phone) && digits(phone) !== digits(old.phoneOnFile) ? digits(phone) : '';
+    const added = domains.filter((d) => !old.domains.includes(d)).sort();
+    return {
+        fields: [newPhone && 'phone on file', added.length > 0 && 'email domains'].filter((f) => Boolean(f)),
+        contact: [newPhone && `phone:${newPhone}`, added.length > 0 && `domains:${added.join(',')}`].filter(Boolean).join('|'),
+    };
+}
 /** Pure: what an import would do. Nothing is written; the handler applies `created` and `renamed` only. */
 /**
  * claimed: accounts already spoken for (another supplier's verified account, the new account of an open
  * change, an account rejected as fraud), with the reason. A new supplier with one of them is refused:
  * otherwise a re-import could make a held or rejected fraud account payable (fresh-eyes review, 21-nov).
+ * lastSeen: for each supplier, the contact key the last import showed (`contactSeen`), if any.
  */
-function planImport(csv, existing, claimed = new Map()) {
-    const plan = { created: [], renamed: [], needsVerifiedChange: [], rejected: [], unchanged: 0 };
+function planImport(csv, existing, claimed = new Map(), lastSeen = new Map()) {
+    const plan = { created: [], renamed: [], needsVerifiedChange: [], rejected: [], unchanged: 0, contactSeen: [] };
     const rows = parseCsv(csv);
     if (rows.length < 2) {
         plan.rejected.push({ line: 1, reason: 'The file needs a header row and at least one supplier.' });
@@ -1550,12 +1584,16 @@ function planImport(csv, existing, claimed = new Map()) {
             const fields = [];
             if ((0, iban_1.normalizeIban)(cell('verifiedIban')) !== (0, iban_1.normalizeIban)(old.verifiedIban))
                 fields.push('bank account');
-            if (digits(phone) !== digits(old.phoneOnFile))
+            // An empty cell is no new phone or domain (an export without them), so it is not reported.
+            if (digits(phone) && digits(phone) !== digits(old.phoneOnFile))
                 fields.push('phone on file');
             if (domains.length > 0 && !sameSet(domains, old.domains))
                 fields.push('email domains');
             if (fields.length > 0)
                 plan.needsVerifiedChange.push({ id, fields });
+            const seen = contactDiff(phone, domains, old);
+            if (seen.contact !== (lastSeen.get(id) ?? ''))
+                plan.contactSeen.push({ id, ...seen });
             if (name !== old.name)
                 plan.renamed.push({ id, from: old.name, to: name });
             else if (fields.length === 0)
@@ -1944,7 +1982,8 @@ async function importSuppliers(store, csv, by, now) {
         if (r.pending)
             claimed.set((0, iban_1.normalizeIban)(r.pending.request.newIban), `this account is the unverified new account of ${r.vendor.name}`);
     }
-    const plan = (0, supplier_import_1.planImport)(csv, existing.map((r) => r.vendor), claimed);
+    const lastSeen = new Map(existing.flatMap((r) => (r.erpContact ? [[r.vendor.id, r.erpContact]] : [])));
+    const plan = (0, supplier_import_1.planImport)(csv, existing.map((r) => r.vendor), claimed, lastSeen);
     for (const v of plan.created) {
         await store.putVendor({ vendor: v, owners: [], rejectedIbans: [], history: [{ at: now, event: 'Supplier created from the ERP import', by }] });
     }
@@ -1966,10 +2005,55 @@ async function importSuppliers(store, csv, by, now) {
         rec.history.push({ at: now, event: `ERP import tried to change the ${n.fields.join(', ')}: NOT applied (${why})`, by });
         await store.putVendor(rec);
     }
+    const { contactChanges, reassessed } = await noteContactChanges(store, plan.contactSeen, by, now);
     return {
         created: plan.created.map((v) => v.id), renamed: plan.renamed.map((r) => r.id),
         needsVerifiedChange: plan.needsVerifiedChange, rejected: plan.rejected, unchanged: plan.unchanged,
+        contactChanges, reassessed,
     };
+}
+/** "a different phone number and a new email domain": what the file brought (planImport's contact key). */
+function contactWords(c) {
+    const added = /(?:^|\|)domains:([^|]+)/.exec(c.contact)?.[1].split(',').length ?? 0;
+    return [c.fields.includes('phone on file') && 'a different phone number', added === 1 ? 'a new email domain' : added > 1 && 'new email domains']
+        .filter(Boolean).join(' and ');
+}
+/**
+ * A new phone or email domain in the ERP is how this fraud often starts (15-dec, threat model): change
+ * the contact details first, then the bank account. The import never applies it, but now dates it: a
+ * bank-detail change in the next 30 days gets the RECENT_CONTACT_CHANGE sign (§2.5), and an open one
+ * is checked again with it. Steps can only be added that way, never removed: the stricter
+ * requirements stay, and steps already recorded still count.
+ */
+async function noteContactChanges(store, seen, by, now) {
+    const contactChanges = [];
+    const reassessed = [];
+    const until = new Date(Date.parse(now) + gate_1.DEFAULT_POLICY.contactChangeDays * 86_400_000).toISOString().slice(0, 10);
+    for (const c of seen) {
+        const rec = await store.getVendor(c.id);
+        if (!rec)
+            continue;
+        rec.erpContact = c.contact || undefined;
+        if (c.contact) {
+            rec.vendor.contactChangedAt = now;
+            rec.vendor.contactChangeNote = `The ERP import showed ${contactWords(c)}`;
+            rec.history.push({ at: now, event: `New contact details in the ERP (${c.fields.join(', ')}): a bank-detail change reported until ${until} gets the warning sign of a recent contact change (§2.5)`, by });
+            contactChanges.push({ id: c.id, fields: c.fields, until });
+            const p = rec.pending;
+            const signal = p && (0, gate_1.contactChangeSignal)(rec.vendor, p.request.receivedAt);
+            if (p && signal) {
+                p.signals = [...p.signals.filter((s) => s.code !== signal.code), signal];
+                const stricter = (0, gate_1.requirementsFor)((0, gate_1.riskLevel)(p.signals));
+                p.requirements = { callback: true, approvals: Math.max(p.requirements.approvals, stricter.approvals), ownerConfirmation: p.requirements.ownerConfirmation || stricter.ownerConfirmation };
+                p.status = (0, gate_1.changeStatus)(rec.vendor, p.requirements, p.verification, rec.owners);
+                const risk = (0, gate_1.riskLevel)(p.signals);
+                rec.history.push({ at: now, event: `Open change ${p.issueKey} checked again with this sign: ${risk} risk, ${p.requirements.approvals} approval(s)${p.requirements.ownerConfirmation ? ' and a colleague\'s confirmation' : ''} needed`, by });
+                reassessed.push({ id: c.id, issueKey: p.issueKey, supplier: rec.vendor.name, risk, signal, status: p.status });
+            }
+        }
+        await store.putVendor(rec);
+    }
+    return { contactChanges, reassessed };
 }
 /**
  * Agents pass the supplier as the person named it: its ID ("V-ACME", "v_acme"), its name ("Acme
@@ -2024,6 +2108,7 @@ exports.holdNote = holdNote;
 exports.suggestNote = suggestNote;
 exports.exportNote = exportNote;
 exports.notAppliedNote = notAppliedNote;
+exports.laterSignNote = laterSignNote;
 exports.stepNote = stepNote;
 // What the gate writes on the Jira issue of a bank-detail change (8-dec; mid-term jury: "the hold should
 // show in Jira itself"): a comment when the supplier goes on hold, one per verification step, and the
@@ -2140,6 +2225,16 @@ function exportNote(s, flagged, unreadable) {
 /** A change the gate did not apply (another change is open, or the supplier is unknown). */
 function notAppliedNote(message) {
     return [[`${HEAD}not applied. ${message}`]];
+}
+/**
+ * A warning sign that came after the hold (15-dec): the ERP import showed new contact details for the
+ * supplier of this open change, so the change is checked again. Steps can be added, never removed.
+ */
+function laterSignNote(supplier, sign, risk, status) {
+    const note = [[`${HEAD}new warning sign for ${supplier}: ${sign.evidence} (${POLICY} ${sign.rule})`]];
+    const missing = status.state === 'ON_HOLD' && status.missing.length ? ` To verify: ${status.missing.join('; ')}.` : '';
+    note.push([`This change is now ${risk} risk and stays ON HOLD.${missing}`]);
+    return note;
 }
 /** One verification step, and where the change stands after it. */
 function stepNote(event, by, status, newAccount, closed = false) {
@@ -2542,6 +2637,7 @@ exports.supplierChoices = supplierChoices;
 exports.reportChange = reportChange;
 exports.reportFromIssue = reportFromIssue;
 exports.runFromFile = runFromFile;
+exports.importSuppliersFor = importSuppliersFor;
 exports.sampleSupplierCsv = sampleSupplierCsv;
 exports.samplePaymentFile = samplePaymentFile;
 exports.sampleBankExport = sampleBankExport;
@@ -3221,6 +3317,20 @@ async function runFromFile(store, jira, text, accountId, now) {
         ],
     }, { kind: 'run', lines: check.lines, by: accountId });
     return { ok: true, issueKey, summary: s };
+}
+/**
+ * "Import suppliers" (admin page). When the file shows new contact details for a supplier with an open
+ * change, that change gets a new warning sign (15-dec): its issue says so, and its searchable status
+ * gets the new risk. Jira can refuse either; the gate's storage decides.
+ */
+async function importSuppliersFor(store, jira, csv, by, now) {
+    const r = await (0, handlers_1.importSuppliers)(store, csv, by, now);
+    for (const x of r.reassessed) {
+        const status = { state: 'ON_HOLD', supplier: x.supplier, risk: x.risk };
+        await safely(x.issueKey, 'status', () => jira.setProperty(x.issueKey, issue_notes_1.STATUS_PROP, status));
+        await comment(jira, x.issueKey, (0, issue_notes_1.laterSignNote)(x.supplier, x.signal, x.risk, x.status));
+    }
+    return r;
 }
 // One more invented supplier for the "Import suppliers" tab, so a judge can try the gate on a supplier
 // they created themselves, not only on the demo's five (25-nov). Same conventions as the demo: a test

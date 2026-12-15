@@ -5,7 +5,8 @@
 //    only if its IBAN passes the checksum and it has a phone number for the call-back;
 //  - an EXISTING supplier only gets its name updated. A different IBAN, phone or domain list is
 //    never applied, only reported: a new account goes through the gate as a verified bank-detail
-//    change, and the app never changes a phone number or an email domain on file.
+//    change, and the app never changes a phone number or an email domain on file. A new phone or
+//    domain in the file still counts: it is the warning sign of a recent contact change (15-dec).
 import { checkIban, normalizeIban } from './iban';
 import { normalizeDomain } from './domain';
 import type { Vendor } from './gate';
@@ -14,7 +15,7 @@ import type { Vendor } from './gate';
  * Header names seen in ERP exports (English, Spanish, SAP field names), compared as headerKey gives
  * them. In each list the more specific names go first: columnOf picks by this order.
  */
-const ALIASES: Record<keyof Omit<Vendor, 'contactChangedAt'>, string[]> = {
+const ALIASES: Record<keyof Omit<Vendor, 'contactChangedAt' | 'contactChangeNote'>, string[]> = {
   id: ['supplierid', 'vendorid', 'suppliercode', 'vendorcode', 'suppliernumber', 'vendornumber', 'lifnr', 'codproveedor', 'codigoproveedor', 'vendor', 'supplier', 'proveedor', 'id'],
   name: ['suppliername', 'vendorname', 'companyname', 'legalname', 'razonsocial', 'name1', 'name', 'nombre', 'company'],
   country: ['country', 'countrycode', 'land1', 'pais', 'codpais'],
@@ -80,22 +81,44 @@ export interface ImportPlan {
   needsVerifiedChange: { id: string; fields: string[] }[];
   rejected: { line: number; reason: string }[];
   unchanged: number;
+  /**
+   * Existing suppliers whose file row brings a different phone or new email domains in a way the last
+   * import did not show (15-dec). `contact` says what is new, as a key to compare with the next import
+   * ('' when the file brings nothing new again). Nothing is applied: the handler dates a new difference
+   * as a recent contact change, a warning sign for 30 days (§2.5).
+   */
+  contactSeen: { id: string; fields: string[]; contact: string }[];
 }
 
 const domainsOf = (cell: string): string[] =>
   [...new Set(cell.split(/[\s,;|]+/).filter(Boolean).map((x) => normalizeDomain(x.includes('@') ? x.split('@').pop()! : x)).filter((d) => d.includes('.')))];
 
 const sameSet = (a: string[], b: string[]) => a.length === b.length && a.every((x) => b.includes(x));
-const digits = (p: string) => p.replace(/\D/g, '');
+// "0049 30 …" and "+49 30 …" are the same number: only the digits count, without a leading 00.
+const digits = (p: string) => p.replace(/\D/g, '').replace(/^00/, '');
+
+/**
+ * What a file row brings that is not on file: a different phone number or email domains the supplier
+ * does not have (15-dec). A domain missing from the file is no new way to reach anyone, so it is left out.
+ */
+function contactDiff(phone: string, domains: string[], old: Vendor): { fields: string[]; contact: string } {
+  const newPhone = digits(phone) && digits(phone) !== digits(old.phoneOnFile) ? digits(phone) : '';
+  const added = domains.filter((d) => !old.domains.includes(d)).sort();
+  return {
+    fields: [newPhone && 'phone on file', added.length > 0 && 'email domains'].filter((f): f is string => Boolean(f)),
+    contact: [newPhone && `phone:${newPhone}`, added.length > 0 && `domains:${added.join(',')}`].filter(Boolean).join('|'),
+  };
+}
 
 /** Pure: what an import would do. Nothing is written; the handler applies `created` and `renamed` only. */
 /**
  * claimed: accounts already spoken for (another supplier's verified account, the new account of an open
  * change, an account rejected as fraud), with the reason. A new supplier with one of them is refused:
  * otherwise a re-import could make a held or rejected fraud account payable (fresh-eyes review, 21-nov).
+ * lastSeen: for each supplier, the contact key the last import showed (`contactSeen`), if any.
  */
-export function planImport(csv: string, existing: Vendor[], claimed: Map<string, string> = new Map()): ImportPlan {
-  const plan: ImportPlan = { created: [], renamed: [], needsVerifiedChange: [], rejected: [], unchanged: 0 };
+export function planImport(csv: string, existing: Vendor[], claimed: Map<string, string> = new Map(), lastSeen: Map<string, string> = new Map()): ImportPlan {
+  const plan: ImportPlan = { created: [], renamed: [], needsVerifiedChange: [], rejected: [], unchanged: 0, contactSeen: [] };
   const rows = parseCsv(csv);
   if (rows.length < 2) {
     plan.rejected.push({ line: 1, reason: 'The file needs a header row and at least one supplier.' });
@@ -134,9 +157,12 @@ export function planImport(csv: string, existing: Vendor[], claimed: Map<string,
     if (old) {
       const fields: string[] = [];
       if (normalizeIban(cell('verifiedIban')) !== normalizeIban(old.verifiedIban)) fields.push('bank account');
-      if (digits(phone) !== digits(old.phoneOnFile)) fields.push('phone on file');
+      // An empty cell is no new phone or domain (an export without them), so it is not reported.
+      if (digits(phone) && digits(phone) !== digits(old.phoneOnFile)) fields.push('phone on file');
       if (domains.length > 0 && !sameSet(domains, old.domains)) fields.push('email domains');
       if (fields.length > 0) plan.needsVerifiedChange.push({ id, fields });
+      const seen = contactDiff(phone, domains, old);
+      if (seen.contact !== (lastSeen.get(id) ?? '')) plan.contactSeen.push({ id, ...seen });
       if (name !== old.name) plan.renamed.push({ id, from: old.name, to: name });
       else if (fields.length === 0) plan.unchanged++;
       return;

@@ -15,6 +15,8 @@ export interface Vendor {
   verifiedIban: string;       // the bank account payments go to today
   phoneOnFile: string;        // for the call-back: never the number in the request
   contactChangedAt?: string;  // ISO date of the last change of contact details
+  /** Where the app saw that change (15-dec), e.g. "The ERP import showed a different phone number". */
+  contactChangeNote?: string;
 }
 
 export interface ChangeRequest {
@@ -137,11 +139,28 @@ export function detectSignals(
     out.push({ code: 'NEW_PHONE_IN_REQUEST', severity: 'low', rule: '§2.5',
       evidence: 'The request gives a phone number that is not the one on file: do not use it for the call-back.' });
   }
-  if (vendor.contactChangedAt && daysBetween(vendor.contactChangedAt, req.receivedAt) <= policy.contactChangeDays) {
-    out.push({ code: 'RECENT_CONTACT_CHANGE', severity: 'medium', rule: '§2.5',
-      evidence: `Supplier contact details changed ${daysBetween(vendor.contactChangedAt, req.receivedAt)} days before this request.` });
-  }
+  const contact = contactChangeSignal(vendor, req.receivedAt, policy);
+  if (contact) out.push(contact);
   return out;
+}
+
+const days = (n: number) => `${n} day${n === 1 ? '' : 's'}`;
+
+/**
+ * §2.5: the supplier's contact details changed in the policy's window before the request, or after it
+ * arrived (15-dec). A fraudster often changes the phone or the email first, so that the call-back or
+ * the reply reaches them; the ERP import dates a new phone or email domain it sees, and an open change
+ * is checked again with this sign (forge/handlers.ts, importSuppliers).
+ */
+export function contactChangeSignal(vendor: Vendor, receivedAt: string, policy: Policy = DEFAULT_POLICY): Signal | undefined {
+  if (!vendor.contactChangedAt) return undefined;
+  const d = daysBetween(vendor.contactChangedAt, receivedAt);
+  if (!(d <= policy.contactChangeDays)) return undefined;
+  const when = d > 0 ? `${days(d)} before this request` : d === 0 ? 'the same day as this request' : 'after this request arrived';
+  return { code: 'RECENT_CONTACT_CHANGE', severity: 'medium', rule: '§2.5',
+    evidence: vendor.contactChangeNote
+      ? `${vendor.contactChangeNote} ${when}. Nothing was applied: the call-back and the sender check use the details on file.`
+      : `Supplier contact details changed ${when}.` };
 }
 
 export type RiskLevel = 'standard' | 'elevated';

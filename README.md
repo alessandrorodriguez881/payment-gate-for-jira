@@ -59,7 +59,7 @@ That is the idea: a changed bank account waits until the right, separate people 
 One gate, in three moments:
 1. **When the email arrives,** as a Jira issue:
    - **Starts from the ticket the email arrived in:** the app comments on the ticket, and its panel proposes the request filled in from the email. A person checks it and logs it.
-   - **Reads each bank-detail change** (one Jira issue each) for warning signs: a look-alike or unknown sender domain, the IBAN's checksum and country, the bank's name check, a big payment due soon, pressure words, a new phone number, orders aimed at an AI assistant, and an account another supplier already has. Each sign cites its rule on a policy page in Confluence.
+   - **Reads each bank-detail change** (one Jira issue each) for warning signs: a look-alike or unknown sender domain, the IBAN's checksum and country, the bank's name check, a big payment due soon, pressure words, a new phone number, a recent change of contact details (also one the ERP import shows), orders aimed at an AI assistant, and an account another supplier already has. Each sign cites its rule on a policy page in Confluence.
    - **Shows what the team knows about the supplier,** from a Jira search and Teamwork Graph: whether its earlier issues give the account on file or the requested one (an earlier invoice with the account on file, and no trace of the new one, says a lot), who worked on its issues and pages, and the related work. It only suggests people: who may confirm a change is still the colleague list on file.
 
    ![The fraud email is an ordinary Jira ticket; the panel holds Luma Print at once and links each warning sign to its rule in the policy](media/1-on-hold.png)
@@ -88,7 +88,7 @@ One gate, in three moments:
 
    *Two people approve and the app signs. A copy changed on the way to the bank is refused, and here the check names the changed line.*
 
-And it **imports suppliers from your ERP** without ever swapping a bank account, a phone number or an email domain.
+And it **imports suppliers from your ERP** without ever swapping a bank account, a phone number or an email domain; a new phone or email domain in the file is a warning sign for 30 days instead.
 
 Each one in detail: [docs/FEATURES.md](docs/FEATURES.md).
 
@@ -96,7 +96,7 @@ Each one in detail: [docs/FEATURES.md](docs/FEATURES.md).
 An issue-created `trigger`; `jira:issuePanel` and `jira:issueContext` (the panel on each issue); `jira:globalPage` (the app's page); `jira:workflowValidator` (stops the payment run); `jira:entityProperty` (the JQL searches); `rovo:agent` with its `action`s; `rovo:mcp` (the tools for outside AI agents, with an open [skill](skills/payment-gate/SKILL.md)); Forge storage; and, through Forge, the Confluence API (the policy page) and Teamwork Graph. No data leaves Atlassian. The panel and the page use UI Kit (React). `manifest.yml` also declares `dev-check`, a web trigger we use only on our own test site; the build the installation link gives you leaves it out ([`scripts/judge-manifest.mjs`](scripts/judge-manifest.mjs)).
 
 ## Tests and evidence
-- `npm test` (Node.js 24 or later): 267 tests, with no keys, no network and no Jira site ([what each test file covers](docs/TESTS.md)).
+- `npm test` (Node.js 24 or later): 272 tests, with no keys, no network and no Jira site ([what each test file covers](docs/TESTS.md)).
 - `npm run bench`: 640 seeded cases, with thresholds written before the first run. 96.7-100 % of look-alike and free-mail frauds get the extra steps, and under 5 % of honest changes do ([BENCH.md](BENCH.md)).
 - **The agent bench:** for each fraud case, a script plays an AI agent that believed the email and asks `can-pay` with fake approval fields, orders inside its four fields, the fraudster's account typed another way or under another supplier's name, look-alike characters and a reused invoice: **0 of 11,881 calls were paid**, on three seeds, while all 2,160 honest calls were, and a payment split into chunks stops at the agent's mandate. That 0 is by design: `can-pay` reads no words, so it shows that no way of filling its four fields gets around the rules ([BENCH.md](BENCH.md#agent-bench-what-an-ai-agent-that-believed-a-fraud-email-can-get-paid)).
 - Three public fraud cases from Spain, replayed in the tests ([docs/EVIDENCE.md](docs/EVIDENCE.md#three-public-cases-from-spain-replayed-in-the-tests)).

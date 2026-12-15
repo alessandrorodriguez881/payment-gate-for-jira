@@ -60,7 +60,8 @@ test('a re-import cannot swap an existing supplier\'s bank account: it is report
   const rec = (await store.getVendor('V-ACME'))!;
   assert.equal(rec.vendor.verifiedIban, acme.verifiedIban, 'the verified account on file is unchanged');
   assert.equal(rec.vendor.phoneOnFile, acme.phoneOnFile, 'the call-back number is unchanged');
-  assert.match(rec.history.at(-1)!.event, /NOT applied/);
+  assert.match(rec.history.at(-2)!.event, /NOT applied/);
+  assert.match(rec.history.at(-1)!.event, /^New contact details in the ERP \(phone on file\)/, 'the new phone is not applied, but it counts as a recent contact change');
   const d = await canPayTool(store, { vendorId: 'V-ACME', iban: attackerIban, amount: 100 }, 'agent-1');
   assert.equal(d.decision, 'BLOCK');
 });

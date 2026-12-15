@@ -21,6 +21,12 @@ export interface VendorRecord {
   history: { at: string; event: string; by: string }[];
   /** The issues whose request put this supplier on hold: a late "created" event never applies one again. */
   applied?: string[];
+  /**
+   * The phone or email domains the last ERP import showed, where they differ from the ones on file
+   * (15-dec; planImport's contact key). Only a difference the app has not seen before is dated as a
+   * recent contact change, so importing the same file every day does not keep the sign on for ever.
+   */
+  erpContact?: string;
 }
 
 export interface Store {

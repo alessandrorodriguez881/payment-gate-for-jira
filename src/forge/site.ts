@@ -14,14 +14,14 @@ import { randomUUID } from 'node:crypto';
 import { type ChangeRequest, type RunLine, type Vendor } from '../core/gate';
 import { makeIban, maskAccountsIn, maskIban, normalizeIban } from '../core/iban';
 import { CHANGE_REQUESTS, PAYMENTS, VENDORS } from '../core/demo-data';
-import { checkPaymentFile, gateRow, NAME_IN_FILE, onChangeRequest, recordStep, setupDemo, toState, validateRun, withRuleLinks, type GateRow, type Step } from './handlers';
+import { checkPaymentFile, gateRow, importSuppliers, NAME_IN_FILE, onChangeRequest, recordStep, setupDemo, toState, validateRun, withRuleLinks, type GateRow, type Step } from './handlers';
 import { policyLink } from '../core/policy-text';
 import { publishPolicyPage, type PolicyPageResult } from './policy-page';
 import type { ConfluencePort } from './confluence';
 import { panelModel, type PanelModel } from './panel-model';
 import type { JiraPort } from './jira';
 import {
-  EXPORT_PROP, exportNote, holdNote, notAppliedNote, stepNote, STATUS_PROP, SUGGEST_PROP, suggestNote,
+  EXPORT_PROP, exportNote, holdNote, laterSignNote, notAppliedNote, stepNote, STATUS_PROP, SUGGEST_PROP, suggestNote,
   type ExportLine, type ExportStatus, type IssueStatus, type Note,
 } from './issue-notes';
 import { draftFromText, type RequestDraft } from '../core/request-draft';
@@ -694,6 +694,21 @@ export async function runFromFile(store: Store, jira: JiraPort, text: string, ac
     ],
   }, { kind: 'run', lines: check.lines, by: accountId });
   return { ok: true as const, issueKey, summary: s };
+}
+
+/**
+ * "Import suppliers" (admin page). When the file shows new contact details for a supplier with an open
+ * change, that change gets a new warning sign (15-dec): its issue says so, and its searchable status
+ * gets the new risk. Jira can refuse either; the gate's storage decides.
+ */
+export async function importSuppliersFor(store: Store, jira: JiraPort, csv: string, by: string, now: string) {
+  const r = await importSuppliers(store, csv, by, now);
+  for (const x of r.reassessed) {
+    const status: IssueStatus = { state: 'ON_HOLD', supplier: x.supplier, risk: x.risk };
+    await safely(x.issueKey, 'status', () => jira.setProperty(x.issueKey, STATUS_PROP, status));
+    await comment(jira, x.issueKey, laterSignNote(x.supplier, x.signal, x.risk, x.status));
+  }
+  return r;
 }
 
 // One more invented supplier for the "Import suppliers" tab, so a judge can try the gate on a supplier

@@ -8,12 +8,12 @@ import { ForgeConfluence } from './forge/confluence';
 import { ForgeTeamworkGraph } from './forge/teamwork-graph';
 import { supplierContext } from './forge/supplier-context';
 import { publishPolicyPage } from './forge/policy-page';
-import { canPayInput, canPayTool, explainHold, importSuppliers, listHeld, listHeldTool } from './forge/handlers';
+import { canPayInput, canPayTool, explainHold, listHeld, listHeldTool } from './forge/handlers';
 import { agentAccount } from './forge/caller';
 import { checkPaymentFile } from './forge/handlers';
 import { approveFile, approveRelease, releasesPage, verifyFile } from './forge/releases';
 import { decodeUpload, fileTooBig } from './core/payment-file';
-import { adminOnly, adminStatus, appIssue, issueView, onIssueCreatedFor, recordStepFor, reportChange, reportFromIssue, runFromFile, samplePaymentFile, sampleSupplierCsv, setupSite, supplierChoices, tryItSite, takeIn, validateIssue } from './forge/site';
+import { adminOnly, adminStatus, appIssue, importSuppliersFor, issueView, onIssueCreatedFor, recordStepFor, reportChange, reportFromIssue, runFromFile, samplePaymentFile, sampleSupplierCsv, setupSite, supplierChoices, tryItSite, takeIn, validateIssue } from './forge/site';
 import type { Step } from './forge/handlers';
 import { lookBack } from './forge/look-back';
 import { siteCheck } from './forge/site-check';
@@ -92,7 +92,7 @@ resolver.define('tryIt', async ({ context }: any) =>
   adminOnly(jira, accountOf(context), 'set up the demo', () => tryItSite(store, jira, now(), confluence, accountOf(context))));
 resolver.define('listHeld', async () => ({ held: await listHeld(store), issues: await store.getDemoIssues() }));
 resolver.define('importSuppliers', async ({ payload, context }: any) =>
-  adminOnly(jira, accountOf(context), 'import suppliers', () => importSuppliers(store, String(payload?.csv ?? '').slice(0, 200_000), accountOf(context), now())));
+  adminOnly(jira, accountOf(context), 'import suppliers', () => importSuppliersFor(store, jira, String(payload?.csv ?? '').slice(0, 200_000), accountOf(context), now())));
 resolver.define('listSuppliers', async () => supplierChoices(store));
 resolver.define('reportChange', async ({ payload, context }: any) => reportChange(store, jira, payload?.form, accountOf(context), now()));
 // The issue panel of an ordinary ticket (an email to the service desk): this ticket becomes the request (8-dec).

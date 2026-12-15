@@ -7,7 +7,7 @@ Node.js 24 or later (`npm install` only adds the Forge SDK; the rules and their 
 npm test
 npm run bench
 ```
-`npm test` runs 267 tests:
+`npm test` runs 272 tests:
 - `test/core.test.ts`: the rules, with planted cases;
 - `test/demo-script.test.ts`: `npm run demo` (14-dec) tells the Luma story offline as the README says: the ticket read, Luma on hold with the order to AI assistants as a sign, HOLD for the fooled agent, the payment file (1 payable), the two approvals and the signature, and the changed copy refused.
 - `test/policy-doc.test.ts`: `docs/POLICY.md` matches the rules in the code (`npm run policy-doc`, 14-dec).
@@ -21,6 +21,7 @@ npm run bench
 - `test/agent-bench.test.ts`: the agent bench. For each fraud case, a script plays a fooled AI agent and asks `can-pay` in seven ways (about 3,950 calls per seed) and none is paid, while every honest call is, and a split payment stops at the agent's mandate. Thresholds written before the first run;
 - `test/site.test.ts`: the demo setup, the trigger, the issue panel and the demo personas against a fake Jira. A step is recorded only if the panel offered it to that person;
 - `test/import.test.ts`: the supplier import from an ERP CSV. A re-import can never swap a supplier's bank account, call-back phone or email domains. The import tab's example creates a supplier the gate checks like any real one;
+- `test/contact-change.test.ts` (15-dec): a new phone or email domain in the ERP file is not applied, but for 30 days it is the recent-contact-change sign on a bank-detail change; an open change is checked again with it (it becomes elevated, its issue gets a comment, the steps already recorded still count); the same file again does not restart the 30 days; an empty cell, the same number written with 00 instead of +, or a domain the file leaves out is no new detail;
 - `test/import-example.test.ts`: that example (Kite Freight) in detail: valid test data, a second import changes nothing, found by name, PAY in a payment file without changing the sample files' answers, and a change for it stays on hold, because the Demo personas only act on the demo's own suppliers;
 - `test/inputs.test.ts`: the "Report a change" form (the person who sends it is the requester, even though the app creates the issue) and the payment file (CSV or SEPA pain.001) checked line by line and turned into a payment run. A judge's own export is read whatever its columns are called: the headers of a bank portal, an ERP, SAP ("Amount in LC"), a German bank ("Betrag in EUR") and a Spanish bank ("Importe (€)"), and a supplier list with "Company name" or "IBAN (verified)";; an account pasted in the message of the form reaches Jira masked (14-dec).
 - `test/fresh-eyes.test.ts`: the ways a fresh-eyes review (21-nov) found to fool the gate, each now refused: a decoy account hidden in a SEPA file, an import that would make a held or rejected fraud account payable, an elevated change on an imported supplier that could never be finished, and buttons on a second request that would always fail.
