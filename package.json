@@ -1,6 +1,7 @@
 {
   "name": "codegeist-2026-payment-gate",
   "private": true,
+  "license": "MIT",
   "type": "module",
   "scripts": {
     "test": "node --import ./tools/ts-resolve.mjs --test test/*.test.ts",
