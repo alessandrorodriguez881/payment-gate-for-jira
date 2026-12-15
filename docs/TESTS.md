@@ -7,7 +7,7 @@ Node.js 24 or later (`npm install` only adds the Forge SDK; the rules and their 
 npm test
 npm run bench
 ```
-`npm test` runs 256 tests:
+`npm test` runs 260 tests:
 - `test/core.test.ts`: the rules, with planted cases;
 - `test/demo-script.test.ts`: `npm run demo` (14-dec) tells the Luma story offline as the README says: the ticket read, Luma on hold with the order to AI assistants as a sign, HOLD for the fooled agent, the payment file (1 payable), the two approvals and the signature, and the changed copy refused.
 - `test/policy-doc.test.ts`: `docs/POLICY.md` matches the rules in the code (`npm run policy-doc`, 14-dec).
@@ -15,6 +15,7 @@ npm run bench
 - `test/look-back.test.ts`: "Look back: the last 90 days" (14-dec): a ticket nobody logged comes first, a logged one says so, one logged before a demo reset reads "Logged earlier" (from the gate's status on the issue), each row starts with its key, the "Try it" ticket reads "Not logged" until someone logs it (as the README tells judges), "only the newest 100" only when there were more, every status read (40 of 40), an invoice with the account on file and the app's own masked requests are not listed, one search for recent issues only (no account sent to Jira), accounts masked also in titles, a failed search said, and Forge's request for consent passed on.
 - `test/handlers.test.ts`: the demo story end to end, with an in-memory store, and each step tied to the exact change (another account after the approvals is a new change, on hold with no step done; 14-dec);
 - `test/panel.test.ts`: what the issue panel shows each person. It only offers the steps the gate would accept from that person;
+- `test/properties.test.ts`: property-style tests (15-dec), on the same 40 fixed seeds every run. Random people (the requester, the caller, the colleague, approvers, the same person again, strangers) try the steps of held changes in random orders and repeats, through the panel and straight on the rule, while AI agents ask `can-pay` with "approved" fields in between: a change is cleared, and its new account paid, only once separate, right people did every required step (§3.2). After any approval, another account for the same supplier is a new change, on hold with no step done. Whatever an admin writes on the Confluence policy page or into an issue's own data, the gate's answers stay the same. Which attack each test covers: [THREATS.md](THREATS.md);
 - `test/bench.test.ts`: a noise bench of 640 seeded cases, with thresholds written before the first run;
 - `test/agent-bench.test.ts`: the agent bench. For each fraud case, a script plays a fooled AI agent and asks `can-pay` in seven ways (about 3,950 calls per seed) and none is paid, while every honest call is, and a split payment stops at the agent's mandate. Thresholds written before the first run;
 - `test/site.test.ts`: the demo setup, the trigger, the issue panel and the demo personas against a fake Jira. A step is recorded only if the panel offered it to that person;
