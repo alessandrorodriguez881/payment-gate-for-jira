@@ -4,7 +4,8 @@
 //  - a NEW supplier is created from the file (the ERP is the source of truth at onboarding), but
 //    only if its IBAN passes the checksum and it has a phone number for the call-back;
 //  - an EXISTING supplier only gets its name updated. A different IBAN, phone or domain list is
-//    never applied: it is reported as "needs a verified bank-detail change", which goes through the gate.
+//    never applied, only reported: a new account goes through the gate as a verified bank-detail
+//    change, and the app never changes a phone number or an email domain on file.
 import { checkIban, normalizeIban } from './iban';
 import { normalizeDomain } from './domain';
 import type { Vendor } from './gate';

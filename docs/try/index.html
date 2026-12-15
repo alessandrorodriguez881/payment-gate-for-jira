@@ -1420,7 +1420,8 @@ exports.planImport = planImport;
 //  - a NEW supplier is created from the file (the ERP is the source of truth at onboarding), but
 //    only if its IBAN passes the checksum and it has a phone number for the call-back;
 //  - an EXISTING supplier only gets its name updated. A different IBAN, phone or domain list is
-//    never applied: it is reported as "needs a verified bank-detail change", which goes through the gate.
+//    never applied, only reported: a new account goes through the gate as a verified bank-detail
+//    change, and the app never changes a phone number or an email domain on file.
 const iban_1 = require("./iban");
 const domain_1 = require("./domain");
 /**
@@ -1930,8 +1931,9 @@ async function setupDemo(store, now) {
 }
 /**
  * Supplier master import (CSV from the ERP). New suppliers are created; existing ones only get a new
- * name. A different bank account, phone or domain list is reported, never applied: it needs a
- * verified bank-detail change through the gate (see src/core/supplier-import.ts).
+ * name. A different bank account, phone or domain list is reported, never applied: a new account
+ * needs a verified bank-detail change through the gate, and a phone or a domain is never changed
+ * (see src/core/supplier-import.ts).
  */
 async function importSuppliers(store, csv, by, now) {
     const existing = await store.listVendors();
@@ -1958,7 +1960,10 @@ async function importSuppliers(store, csv, by, now) {
         const rec = await store.getVendor(n.id);
         if (!rec)
             continue;
-        rec.history.push({ at: now, event: `ERP import tried to change the ${n.fields.join(', ')}: NOT applied, needs a verified bank-detail change`, by });
+        // Only an account can change, through the gate; a phone or a domain never does (threat model, 15-dec).
+        const why = [n.fields.includes('bank account') && 'a new account needs a verified bank-detail change',
+            n.fields.some((f) => f !== 'bank account') && 'the app never changes a phone number or email domains on file'].filter(Boolean).join('; ');
+        rec.history.push({ at: now, event: `ERP import tried to change the ${n.fields.join(', ')}: NOT applied (${why})`, by });
         await store.putVendor(rec);
     }
     return {

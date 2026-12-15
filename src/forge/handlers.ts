@@ -358,8 +358,9 @@ export async function setupDemo(store: Store, now: string) {
 
 /**
  * Supplier master import (CSV from the ERP). New suppliers are created; existing ones only get a new
- * name. A different bank account, phone or domain list is reported, never applied: it needs a
- * verified bank-detail change through the gate (see src/core/supplier-import.ts).
+ * name. A different bank account, phone or domain list is reported, never applied: a new account
+ * needs a verified bank-detail change through the gate, and a phone or a domain is never changed
+ * (see src/core/supplier-import.ts).
  */
 export async function importSuppliers(store: Store, csv: string, by: string, now: string) {
   const existing = await store.listVendors();
@@ -382,7 +383,10 @@ export async function importSuppliers(store: Store, csv: string, by: string, now
   for (const n of plan.needsVerifiedChange) {
     const rec = await store.getVendor(n.id);
     if (!rec) continue;
-    rec.history.push({ at: now, event: `ERP import tried to change the ${n.fields.join(', ')}: NOT applied, needs a verified bank-detail change`, by });
+    // Only an account can change, through the gate; a phone or a domain never does (threat model, 15-dec).
+    const why = [n.fields.includes('bank account') && 'a new account needs a verified bank-detail change',
+      n.fields.some((f) => f !== 'bank account') && 'the app never changes a phone number or email domains on file'].filter(Boolean).join('; ');
+    rec.history.push({ at: now, event: `ERP import tried to change the ${n.fields.join(', ')}: NOT applied (${why})`, by });
     await store.putVendor(rec);
   }
   return {
