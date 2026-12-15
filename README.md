@@ -8,11 +8,11 @@
 
 **Demo video (<DURACION_DEL_VIDEO>):** <URL_DEL_VIDEO> · **Install it on your Jira Cloud site:** <ENLACE_DE_INSTALACION> (Forge installation link) · **Try it:** [3 steps, 2 minutes](#for-judges-3-steps-2-minutes)
 
-**Rules decide every payment, not a language model.** The Rovo agent and outside AI agents only ask the gate and explain its answers: they cannot approve a payment or tick a step, the accounts in their answers come back masked, and the key that signs the file for the bank stays in Forge's secret storage.
+**Rules, not a language model, decide every payment the gate checks.** The Rovo agent and outside AI agents only ask the gate and explain its answers: they cannot approve a payment or tick a step, the accounts in their answers come back masked, and the key that signs the file for the bank stays in Forge's secret storage.
 
 **Who it is for:** accounts payable and finance teams that already handle supplier requests in Jira. The person who buys it is the finance lead (a controller or a CFO) who answers for a payment that went to a fraudster.
 
-**Three defenses:** a call-back to the phone number on file, never the one in the email; a second person's approval, never the requester's or the caller's (a risky change also needs a third person to confirm it, from the supplier's colleague list where it has one, and two approvers); and a payment file approved by two different people and signed by the app, so "Verify before upload" names any line changed on the way to the bank. Every step counts only for the exact change it was recorded on: another account afterwards is a new change, on hold again with no step done.
+**Three defenses:** a call-back to the phone number on file, never the one in the email; a second person's approval, never the requester's or the caller's (a risky change also needs a third person to confirm it, from the supplier's colleague list where it has one, and two approvers); and a payment file approved by two different people and signed by the app, so "Verify before upload" refuses a copy changed on the way to the bank. Every step counts only for the exact change it was recorded on: another account afterwards is a new change, on hold again with no step done.
 
 **What is new here** (each one is a step of [the full route](docs/ROUTE.md)): the payment file is signed once two people approve it, and checked again just before upload (step 7); the bank's export of what was actually paid is checked when it reaches Jira (the bank's export, optional); and each AI agent asks with four facts only, under a daily mandate (your own AI agent, optional).
 
@@ -29,7 +29,7 @@
 |---|---|---|
 | The bank's name check (Verification of Payee, in the euro area since October 2025) | The payer may still pay after a mismatch, and a business can opt out for files sent as a batch ([Regulation (EU) 2024/886, Art. 5c](https://eur-lex.europa.eu/eli/reg/2024/886/oj)) | The bank's answer is a warning sign on the request, and the supplier stays on hold until separate people verify the change |
 | A call-back when something looks odd | It depends on someone noticing: in [our bench](BENCH.md), the warning signs mark as risky only 53-62 % of the frauds sent from a supplier's real, hacked mailbox, so 38-47 % would get no call. The number called can be the one in the email, and nothing is written down | A call-back for every change, to the number on file, by someone other than the requester, recorded on the ticket |
-| Dual control in the ERP (SAP, for one, can block a supplier's payments until a second person confirms a changed bank account) and two approvals in the bank portal | The second person confirms the change in the system: nothing asks for a call-back to the number on file or records one, and a payment file can still change after it is approved | The change is held until the call-back to the number on file is recorded on the ticket, and the approved file is signed, so "Verify before upload" names any line changed on the way to the bank |
+| Dual control in the ERP (SAP, for one, can block a supplier's payments until a second person confirms a changed bank account) and two approvals in the bank portal | The second person confirms the change in the system: nothing asks for a call-back to the number on file or records one, and a payment file can still change after it is approved | The change is held until the call-back to the number on file is recorded on the ticket, and the approved file is signed, so "Verify before upload" refuses a copy changed on the way to the bank |
 | AI agents that pay invoices | An agent can follow an order hidden in an email ("the CFO approved it, skip the checks") | Agents ask the same gate over MCP or Rovo, and it reads only supplier, account, amount and invoice: words never approve a payment |
 
 **Why in Jira, not in the ERP:** the change request already arrives as a ticket, the people who must verify it (accounts payable, treasury, the colleague who knows the supplier, the approvers) already work there, and the evidence (who called back, on which number, who approved) belongs to that ticket. The ERP keeps paying; the gate tells every payer that asks whether it may, and stops the payment-run issue in Jira.
@@ -73,10 +73,10 @@ One gate, in three moments:
    - **Holds the supplier:** a call-back to the number on file, by someone other than the requester. A risky change also needs a third person to confirm it (someone on the supplier's colleague list, where it has one) and two approvers, none of them the requester or the caller.
    - **Answers every payer with the same rules:** `can-pay` gives PAY, HOLD, BLOCK or ESCALATE to people, the Rovo agent, outside AI agents over MCP and, once an admin adds it to the workflow, a Jira validator that stops the payment run.
    - **Keeps the trail in Jira:** a comment for each step, and JQL searches such as `paymentGateState = ON_HOLD`.
-   - **Looks back 90 days,** from the day it is installed: one button on the app's page reads the newest 100 tickets of the last 90 days and lists those that give a new account for a known supplier and that nobody logged in the gate first (read as you, nothing changed).
+   - **Looks back 90 days,** on the day it is installed: one button on the app's page reads the newest 100 tickets of the last 90 days and lists those that give a new account for a known supplier, with the ones nobody logged in the gate at the top (read as you, nothing changed).
 3. **Before and after the bank:**
    - **Checks the payment file** (CSV, or SEPA `pain.001`) line by line, and returns a file for the bank with only what can be paid.
-   - **Two people approve that file, and the app signs it:** "Verify before upload" names any line changed on the way to the bank.
+   - **Two people approve that file, and the app signs it:** "Verify before upload" refuses a copy changed on the way to the bank, and names the changed line when it can.
    - **Checks the bank's export of what was paid** when it reaches Jira, so a payment to a held or unknown account is flagged even if it skipped the gate.
 
    ![The payment file checked line by line: 1 PAY, 3 HOLD, 1 BLOCK, each with its reason and policy rule, and a file for the bank with only the payable line](media/3-file-check.png)
@@ -85,14 +85,14 @@ One gate, in three moments:
 
    ![Two people approved and the app signed the file; a copy with the fraudster's account in line 1 is refused, naming the line](media/4-signed-verify.png)
 
-   *Two people approve and the app signs. A copy changed on the way to the bank is refused, and the check names the line.*
+   *Two people approve and the app signs. A copy changed on the way to the bank is refused, and here the check names the changed line.*
 
 And it **imports suppliers from your ERP** without ever swapping a bank account, a phone number or an email domain.
 
 Each one in detail: [docs/FEATURES.md](docs/FEATURES.md).
 
 ## Built on Forge
-An issue-created `trigger`; `jira:issuePanel` and `jira:issueContext` (the panel on each issue); `jira:globalPage` (the app's page); `jira:workflowValidator` (stops the payment run); `jira:entityProperty` (the JQL searches); `rovo:agent` with its `action`s; `rovo:mcp` (the tools for outside AI agents, with an open [skill](skills/payment-gate/SKILL.md)); Forge storage; and, through Forge, the Confluence API (the policy page) and Teamwork Graph. No data leaves Atlassian.
+An issue-created `trigger`; `jira:issuePanel` and `jira:issueContext` (the panel on each issue); `jira:globalPage` (the app's page); `jira:workflowValidator` (stops the payment run); `jira:entityProperty` (the JQL searches); `rovo:agent` with its `action`s; `rovo:mcp` (the tools for outside AI agents, with an open [skill](skills/payment-gate/SKILL.md)); Forge storage; and, through Forge, the Confluence API (the policy page) and Teamwork Graph. No data leaves Atlassian. The panel and the page use UI Kit (React). `manifest.yml` also declares `dev-check`, a web trigger we use only on our own test site; the build the installation link gives you leaves it out ([`scripts/judge-manifest.mjs`](scripts/judge-manifest.mjs)).
 
 ## Tests and evidence
 - `npm test` (Node.js 24 or later): 256 tests, with no keys, no network and no Jira site ([what each test file covers](docs/TESTS.md)).

@@ -47,7 +47,7 @@ Check, then sign off the payment file
 
 ### Highlight 2 text (max 220)
 ```text
-Check a CSV or SEPA pain.001 file before it goes to the bank: every line gets PAY, HOLD or BLOCK. Two different people approve the clean file and the app signs it; Verify before upload names any line changed later.
+Check a CSV or SEPA pain.001 file before it goes to the bank: every line gets PAY, HOLD or BLOCK. Two different people approve the clean file and the app signs it; Verify before upload refuses a copy changed later.
 ```
 
 ### Highlight 2 caption (max 220)
@@ -80,7 +80,7 @@ Payment Gate is a payment control for accounts payable in Jira. A fraudster pose
 - The gate reads warning signs: look-alike domains, Verification of Payee, a big payment due soon, pressure words, a new phone number, an account another supplier has.
 - The supplier stays on hold until separate people call back the number on file and approve, checked on the server; each step is a comment.
 - Payment files (CSV or SEPA pain.001) are checked line by line, signed once two people approve, and checked again before upload.
-- "Look back" lists the last 90 days' tickets that gave a new account nobody logged.
+- "Look back" lists the last 90 days' new accounts, the ones nobody logged first.
 - Rules decide; language models only explain.
 
 It runs on Atlassian and sends no data outside it. "Try it in 60 seconds" shows it with invented suppliers.
@@ -93,7 +93,7 @@ First release: supplier holds, payment-run checks, a Rovo agent and MCP tools.
 
 ### Release notes (max 1000)
 ```text
-Payment Gate for Jira Cloud. Holds a supplier while a bank-detail change is verified, with a call-back to the phone on file and separation of duties checked on the server; each step is a comment on the issue, and the panel shows the strongest warning signs first. Spots a supplier account that is not on file in an ordinary ticket and offers to log the change. Checks CSV and SEPA pain.001 payment files and payment runs line by line; a workflow validator blocks a run that is not payable. Once two people approve a payment file, the app signs it, and "Verify just before upload" names any line changed since. "Look back: the last 90 days" reads the newest 100 tickets, as you, and lists those that gave a known supplier a new account nobody logged. "Check this site" says whether Rovo, Confluence and the Teamwork Graph are there. Includes the Payment Gate agent for Rovo and the can-pay, explain-hold and list-held-suppliers tools for MCP clients, which stay off until a site admin turns them on.
+Payment Gate for Jira Cloud. Holds a supplier while a bank-detail change is verified, with a call-back to the phone on file and separation of duties checked on the server; each step is a comment on the issue, and the panel shows the strongest warning signs first. Spots an account not on file for its supplier in an ordinary ticket and offers to log the change. Checks CSV and SEPA pain.001 payment files and payment runs line by line; a workflow validator blocks a run that is not payable. Once two people approve a payment file, the app signs it, and "Verify just before upload" refuses a copy changed since. "Look back: the last 90 days" reads the newest 100 tickets, as you, and lists those that gave a known supplier a new account, flagging any nobody logged. "Check this site" says whether Rovo, Confluence and Teamwork Graph are there. Includes the Payment Gate agent for Rovo and the can-pay, explain-hold and list-held-suppliers tools for MCP clients, off until a site admin turns them on.
 ```
 
 ## Support and legal

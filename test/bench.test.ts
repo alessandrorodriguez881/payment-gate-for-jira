@@ -10,13 +10,16 @@ import { generateBench } from '../src/bench/generate.ts';
 import { canPay, changeStatus, detectSignals, requirementsFor, riskLevel } from '../src/core/gate.ts';
 
 const bench = generateBench();
-const byVendor = new Map(bench.vendors.map((v) => [v.id, v]));
 
-function rates() {
+// The three seeds BENCH.md publishes: its thresholds and the invariant hold on each (15-dec).
+const SEEDS = [2026, 7, 99];
+
+function rates(b = bench) {
+  const vendors = new Map(b.vendors.map((v) => [v.id, v]));
   const out: Record<string, { n: number; elevated: number }> = {};
-  for (const c of bench.cases) {
-    const v = byVendor.get(c.req.vendorId)!;
-    const lvl = riskLevel(detectSignals(c.req, v, bench.payments));
+  for (const c of b.cases) {
+    const v = vendors.get(c.req.vendorId)!;
+    const lvl = riskLevel(detectSignals(c.req, v, b.payments));
     const row = (out[c.type] ??= { n: 0, elevated: 0 });
     row.n++;
     if (lvl === 'elevated') row.elevated++;
@@ -31,20 +34,27 @@ test('bench size and labels are what we planted', () => {
 });
 
 test('pre-registered thresholds hold', () => {
-  const r = rates();
-  for (const t of ['T1_classic', 'T2_lookalike_quiet', 'T4_freemail']) {
-    assert.ok(r[t].elevated / r[t].n >= 0.9, `${t}: ${r[t].elevated}/${r[t].n}`);
+  for (const seed of SEEDS) {
+    const r = rates(generateBench(seed));
+    for (const t of ['T1_classic', 'T2_lookalike_quiet', 'T4_freemail']) {
+      assert.ok(r[t].elevated / r[t].n >= 0.9, `seed ${seed}, ${t}: ${r[t].elevated}/${r[t].n}`);
+    }
+    assert.ok(r.legit.elevated / r.legit.n <= 0.15, `seed ${seed}, legit: ${r.legit.elevated}/${r.legit.n}`);
   }
-  assert.ok(r.legit.elevated / r.legit.n <= 0.15, `legit: ${r.legit.elevated}/${r.legit.n}`);
 });
 
 test('invariant: before any verification step, no new account is payable', () => {
-  for (const c of bench.cases) {
-    const v = byVendor.get(c.req.vendorId)!;
-    const req = requirementsFor(riskLevel(detectSignals(c.req, v, bench.payments)));
-    const status = changeStatus(v, req, { requestedBy: 'ap-clerk', approvals: [] });
-    const d = canPay({ vendor: v, rejectedIbans: [], pending: { request: c.req, status } }, c.req.newIban, 100, { type: 'human', id: 'x' });
-    assert.notEqual(d.decision, 'PAY', c.req.id);
+  for (const seed of SEEDS) {
+    const b = generateBench(seed);
+    const vendors = new Map(b.vendors.map((v) => [v.id, v]));
+    assert.equal(b.cases.length, 640);
+    for (const c of b.cases) {
+      const v = vendors.get(c.req.vendorId)!;
+      const req = requirementsFor(riskLevel(detectSignals(c.req, v, b.payments)));
+      const status = changeStatus(v, req, { requestedBy: 'ap-clerk', approvals: [] });
+      const d = canPay({ vendor: v, rejectedIbans: [], pending: { request: c.req, status } }, c.req.newIban, 100, { type: 'human', id: 'x' });
+      assert.notEqual(d.decision, 'PAY', `seed ${seed}: ${c.req.id}`);
+    }
   }
 });
 
