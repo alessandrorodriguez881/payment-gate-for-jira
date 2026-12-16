@@ -24,7 +24,7 @@ Three defenses against fake bank-detail changes: a call-back to the phone on fil
 
 ## Highlights (exactly 3)
 
-Screenshots: 1840 × 900 px, plus a 580 × 330 crop of each (`marketplace/art/`).
+Screenshots: 1840 × 900 px, `marketplace/art/highlight1.png` to `highlight3.png` (the dev site on 16-dec, with Jira's sidebar cropped out). The form no longer asks for the 580 × 330 crops.
 
 ### Highlight 1 title (max 50)
 ```text
@@ -53,7 +53,7 @@ Check a CSV or SEPA pain.001 file before it goes to the bank: every line gets PA
 
 ### Highlight 2 caption (max 220)
 ```text
-A payment run checked line by line: a line to a supplier on hold, or to an account that no supplier has, is blocked.
+A SEPA payment file checked line by line: lines to suppliers on hold wait, a line to an account no supplier has is blocked, and the bank gets a file with only the line that can be paid.
 ```
 
 ### Highlight 3 title (max 50)
@@ -68,7 +68,7 @@ The Payment Gate agent in Rovo explains why a supplier is on hold. AI agents ask
 
 ### Highlight 3 caption (max 220)
 ```text
-Asked "Can we pay Acme Supplies today?", the Payment Gate agent answers with the gate's decision, what is still missing and the policy rule.
+Asked "Can we pay supplier V-LUMA now?", the Payment Gate agent in Rovo answers HOLD, with the warning signs and the steps still missing; the issue notes that an agent asked, and for whom.
 ```
 
 ## More details
