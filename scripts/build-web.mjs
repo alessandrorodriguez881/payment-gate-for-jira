@@ -1,7 +1,7 @@
 // "npm run web" (15-dec): builds docs/try/index.html, the page where anyone tries Payment Gate in a browser,
 // with no Jira site, no account and no install. It runs the app's own code: the same files of src/ that the
 // Forge app and "npm run demo" run (the gate, the ticket reader, the panel, can-pay, the payment-file check,
-// the two approvals, the signature and "Verify before upload"), on an in-memory store, compiled from
+// the two approvals, the signature, "Verify before upload" and, since 16-dec, the bank's export forwarded as a ticket), on an in-memory store, compiled from
 // TypeScript here. Node's crypto and url modules are replaced by web/shims/, which test/web.test.ts checks
 // against Node's own. The page is one file, so it also opens from disk.
 //   npm run web            writes docs/try/index.html

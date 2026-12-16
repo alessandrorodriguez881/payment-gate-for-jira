@@ -50,7 +50,7 @@
 
   let store, jira, ticketKey, actingAs, release, runKey, sample;
 
-  // ---- The page: six steps, each in its own card. ----
+  // ---- The page: seven steps, each in its own card (the 7th, the bank's export, since 16-dec). ----
   function stepCard(n, title, intro, tryText, ...body) {
     return h('section', { class: 'step', id: `step-${n}`, 'aria-labelledby': `step-${n}-title` },
       h('h2', { id: `step-${n}-title` }, h('span', { class: 'n' }, n), title),
@@ -93,6 +93,10 @@
         'Between the check and the bank portal a file can still be changed: malware, an insider, a wrong copy. Paste the file you are about to upload; only the exact signed file passes.',
         'swap in the fraudster\'s account, or change one digit of an amount, and verify.',
         verifyForm(), h('div', { id: 'verify-answer', 'aria-live': 'polite' })),
+      stepCard(7, 'The morning after: the bank\'s export, checked in Jira',
+        'Some payments skip the gate: a person paying in the bank portal, or an agent that never asked. Each morning the bank\'s export of what it paid is forwarded to Jira as an ordinary ticket, and the app checks every line with the same rules. It cannot undo a payment: it flags it, so someone calls the supplier and asks the bank for a recall.',
+        'copy the fraudster\'s account from the email in step 1 into Bluewave\'s line, and forward the export again.',
+        exportForm(), h('div', { id: 'export-answer', 'aria-live': 'polite' })),
     );
   }
 
@@ -384,6 +388,34 @@
     $('verify-answer').replaceChildren(h('div', { style: 'margin-top:12px' }, message(tone, title, para(text),
       v.changes && h('div', {}, h('strong', {}, 'What changed'), list(v.changes)),
       v.lines?.length ? h('div', {}, h('strong', {}, 'Lines that cannot be paid now'), list(v.lines)) : null)));
+  }
+
+  // ---- Step 7: the bank's export, forwarded to Jira as an ordinary ticket (16-dec). The same trigger as
+  // step 1 (Jira's "issue created" event): a summary that names a bank export makes the app check its lines
+  // with the payment-file check and comment on the ticket, once. ----
+  function exportForm() {
+    const text = h('textarea', { id: 'export-text', rows: 5, 'aria-label': 'The bank\'s export: one payment per line, after its header' });
+    text.value = S.sampleBankExport();
+    return h('div', {},
+      text,
+      h('div', { class: 'buttons', style: 'margin-top:8px' },
+        h('button', { type: 'button', class: 'button', onclick: () => press(() => forwardExport(text.value), $('export-answer')) }, 'Forward it to Jira'),
+        h('button', { type: 'button', class: 'button subtle', onclick: () => { text.value = S.sampleBankExport(); } }, 'Back to the sample')));
+  }
+
+  async function forwardExport(text) {
+    const description = text.split('\n').filter((l) => l.trim());
+    const key = await jira.createIssue({ project: jira.project, summary: 'Bank export 10-Dec-2026', description, properties: [] });
+    await S.onIssueCreatedFor(store, jira, key, YOU, now());   // Jira's "issue created" event, as in step 1
+    const issue = jira.issues.get(key);
+    $('export-answer').replaceChildren(
+      h('div', { class: 'issue' },
+        h('div', { class: 'key' }, `${issue.key} · forwarded by you`),
+        h('div', { class: 'summary' }, issue.summary),
+        h('div', { class: 'body' }, issue.description.map(para))),
+      ...issue.comments.map((note) => h('div', { class: 'comment' },
+        h('span', { class: 'avatar', 'aria-hidden': 'true' }, 'PG'),
+        h('div', { class: 'text' }, h('strong', {}, 'Payment Gate'), J.noteText(note).split('\n').map(para)))));
   }
 
   // ---- Start: as "Try it in 60 seconds" does in Jira. ----

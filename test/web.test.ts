@@ -126,6 +126,10 @@ async function story(m: Modules) {
   const signed = await m.releases.verifyFile(st, second.release.file, YOU);
   const changed = await m.releases.verifyFile(st, second.release.tampered, YOU);
   out.verify = { signed: signed.verdict, changed: changed.verdict, changes: changed.changes, lines: changed.lines };
+  // Step 7 of the page (16-dec): the bank's export, forwarded to Jira as an ordinary ticket the morning after.
+  const exportKey = await jr.createIssue({ project: jr.project, summary: 'Bank export 10-Dec-2026', description: m.site.sampleBankExport().split('\n'), properties: [] });
+  await m.site.onIssueCreatedFor(st, jr, exportKey, YOU, NOW);
+  out.bankExport = jr.issues.get(exportKey).comments.map(m.jira.noteText);
   const statement = (await st.listReleases()).find((r: any) => r.state === 'SIGNED');
   out.statement = statement.statement.replace(/R-\d{8}-\w{6}/, 'R-id').replace(/Ed25519 [0-9A-F ]{19}/, 'Ed25519 key');
   return JSON.parse(JSON.stringify(out));
@@ -159,6 +163,10 @@ test('web page: its code, run with no Node at all, tells the same Luma story as 
   assert.equal((inNode.release as any).second.release.state, 'SIGNED');
   assert.deepEqual([(inNode.verify as any).signed, (inNode.verify as any).changed], ['SIGNED', 'CHANGED']);
   assert.match(String((inNode.verify as any).changes[0]), /^Line 1 \(.+\): the account is not the approved one/);
+  // Step 7: Acme's unverified new account (HOLD) and the account no supplier has (BLOCK); Bluewave is cleared.
+  assert.match(String(inNode.bankExport), /bank export checked\. 2 of 3 payments flagged/);
+  assert.match(String(inNode.bankExport), /Acme Supplies S\.L\. \(demo\), LT.+HOLD/);
+  assert.match(String(inNode.bankExport), /no supplier \(the export says Orbis Facility Services\).+BLOCK/);
 });
 
 test('web page: the page script parses, and the page names its sources and the authorship', () => {
