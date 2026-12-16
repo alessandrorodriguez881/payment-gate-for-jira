@@ -22,6 +22,7 @@ On your Atlassian site, the app:
   - the verification steps recorded on a change, with the Atlassian account ID of the person who recorded each step and the time;
   - the scheduled payments and payment runs it checks;
   - the daily limit set for each agent.
+  - for 48 hours after an AI agent is told HOLD, or BLOCK while a supplier has an open change: the day, that change's issue and the Atlassian account ID the agent acted for, so the issue gets one comment a day per agent.
 - **writes one policy page in Confluence**, if the app is also installed in Confluence, when someone sets up the demo. It reads that page to link the rules.
 
 The data the demo creates is invented: the companies, people, phone numbers and bank accounts are not real.
@@ -30,6 +31,7 @@ The data the demo creates is invented: the companies, people, phone numbers and 
 
 - **Rovo:** if your site uses Rovo, the Payment Gate agent answers questions in Rovo by calling the app's own actions. Rovo is an Atlassian service, provided under your agreement with Atlassian.
 - **MCP:** if a site admin turns on the app's tools for MCP clients (they are off by default), an AI client chosen by your organization can call the same actions through Atlassian's MCP server. It receives their answers, for example a supplier's name, the gate's decision and the reasons. What that client does with the answers is governed by your agreement with its provider.
+- **What an agent's ask leaves in Jira:** when the gate answers an AI agent (through Rovo or MCP) HOLD, or BLOCK while the supplier has an open bank-detail change, the app adds one comment a day per agent to the issue of that change: whom the agent acted for (mentioned, so Jira notifies that person), what it asked, with the account masked, and the answer with what is still missing. The answer to the agent is the same with or without the comment.
 
 ## Who can see the data
 
