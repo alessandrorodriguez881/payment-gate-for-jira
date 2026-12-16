@@ -1,7 +1,9 @@
 name: tests
 
-# Adapted from the shared template (hackathons/plantillas/tests.yml) for a Node project:
-# the rules and their tests have no dependencies, so there is nothing to install.
+# Adapted from the shared template (hackathons/plantillas/tests.yml) for a Node project.
+# The rules need no packages, but one test rebuilds the browser demo (docs/try) to check it is up
+# to date, and that needs the dev dependencies (TypeScript, esbuild): so `npm ci` first, as the
+# README asks judges to do. Found on 16-dec in a clean clone without node_modules: 1 test failed.
 
 on:
   push:
@@ -15,6 +17,9 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: "24"
+          cache: npm
+      - name: Install the exact dependencies (package-lock.json)
+        run: npm ci
       - name: Offline tests (no keys, no network)
         run: npm test
       - name: Noise bench table
