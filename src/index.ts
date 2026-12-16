@@ -157,7 +157,18 @@ export async function devCheck(request: any) {
   else if (action === 'can-pay') {
     const vendorId = q('vendorId') ?? 'V-ACME';
     const rec = await store.getVendor(vendorId);
-    body = await canPayTool(store, { vendorId, iban: q('iban') ?? rec?.vendor.verifiedIban ?? '', amount: Number(q('amount') ?? 100), invoice: q('invoice') ?? undefined }, 'dev-check-agent');
+    const input = { vendorId, iban: q('iban') ?? rec?.vendor.verifiedIban ?? '', amount: q('amount') ?? 100, invoice: q('invoice') ?? undefined };
+    const answer = await canPayTool(store, input, 'dev-check-agent');
+    body = answer;
+    // trail=1 (16-dec): the agent trail as canPayAction runs it (agent-trail.ts), then the issue's last comment.
+    const key = rec?.pending?.issueKey;
+    if (q('trail') === '1' && key) {
+      const t0 = Date.now();
+      await agentTrail(store, jira, input, 'dev-check-agent', answer);
+      const ms = Date.now() - t0;
+      const res = await api.asApp().requestJira(route`/rest/api/3/issue/${key}/comment?orderBy=-created&maxResults=1`);
+      body = { answer, trail: { issueKey: key, ms, status: res.status, last: (await res.text()).slice(0, 2500) } };
+    }
   } else {
     const issues = await store.getDemoIssues();
     const views: Record<string, unknown> = {};
