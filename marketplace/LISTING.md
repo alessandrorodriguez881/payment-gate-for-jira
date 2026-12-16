@@ -100,7 +100,7 @@ Payment Gate for Jira Cloud. Holds a supplier while a bank-detail change is veri
 
 | Field | Value |
 |---|---|
-| Support contact | [email removed] |
+| Support contact | the email of the partner profile on Marketplace (set there on 16-dec; not repeated here) |
 | Response time | We reply within 3 business days (Madrid time). |
 | Documentation | https://github.com/alessandrorodriguez881/payment-gate-for-jira#readme |
 | Privacy policy | https://github.com/alessandrorodriguez881/payment-gate-for-jira/blob/main/PRIVACY.md |
@@ -122,7 +122,7 @@ Not required, but Atlassian says a missing tab slows the review.
 - **Data residency:** 🔬 check what Atlassian says for an app that only uses Forge storage, before answering.
 - **Authentication and authorization:** handled by Forge. The admin-only actions (supplier import, setting up the demo) are checked on the server as the person who pressed the button.
 - **AI:** the app itself calls no language model. Rules decide; the Rovo agent (Atlassian's Rovo) only explains the gate's answer.
-- **Security contact:** [email removed].
+- **Security contact:** the email of the partner profile on Marketplace.
 
 ### Why each scope
 | Scope | Why the app needs it |
