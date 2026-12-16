@@ -10,6 +10,7 @@ import { supplierContext } from './forge/supplier-context';
 import { publishPolicyPage } from './forge/policy-page';
 import { canPayInput, canPayTool, explainHold, listHeld, listHeldTool } from './forge/handlers';
 import { agentAccount } from './forge/caller';
+import { agentTrail } from './forge/agent-trail';
 import { checkPaymentFile } from './forge/handlers';
 import { approveFile, approveRelease, releasesPage, verifyFile } from './forge/releases';
 import { decodeUpload, fileTooBig } from './core/payment-file';
@@ -40,7 +41,11 @@ export async function onIssueCreated(event: any) {
 
 /** Rovo actions, also exposed to external agents (Claude, Cursor…) through rovo:mcp. */
 export async function canPayAction(payload: any, context: any) {
-  return canPayTool(store, canPayInput(payload), agentAccount(context));
+  const answer = await canPayTool(store, canPayInput(payload), agentAccount(context));
+  // The trail (16-dec, forge/agent-trail.ts): a HOLD, or a BLOCK while the supplier's change is open, gets one
+  // comment a day per agent on that change's issue. It never throws and waits at most 3 s; the answer stays as it is.
+  await agentTrail(store, jira, canPayInput(payload), agentAccount(context), answer);
+  return answer;
 }
 export async function explainHoldAction(payload: any) {
   return explainHold(store, payload?.vendorId);

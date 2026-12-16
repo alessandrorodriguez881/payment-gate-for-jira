@@ -1642,7 +1642,7 @@ function planImport(csv, existing, claimed = new Map(), lastSeen = new Map()) {
 "src/forge/handlers.ts": [{"../core/gate":"src/core/gate.ts","../core/iban":"src/core/iban.ts","../core/demo-data":"src/core/demo-data.ts","../core/supplier-import":"src/core/supplier-import.ts","../core/payment-file":"src/core/payment-file.ts","../core/policy-text":"src/core/policy-text.ts","../core/request-draft":"src/core/request-draft.ts","./store":"src/forge/store.ts"}, function (require, module, exports) {
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.NAME_IN_FILE = exports.NO_SUPPLIER = exports.NO_SUPPLIERS = exports.canPayInput = exports.toState = void 0;
+exports.invoiceRef = exports.agentAmount = exports.NAME_IN_FILE = exports.NO_SUPPLIER = exports.NO_SUPPLIERS = exports.canPayInput = exports.toState = void 0;
 exports.onChangeRequest = onChangeRequest;
 exports.recordStep = recordStep;
 exports.canPayTool = canPayTool;
@@ -1813,9 +1813,9 @@ async function canPayTool(store, input, agentId, now = new Date().toISOString())
         const d = { decision: 'BLOCK', reasons: [reason], rule: `${gate_1.DEFAULT_POLICY.id} §1.1`, account: (0, iban_1.maskIban)(typeof input.iban === 'string' ? input.iban : '') };
         return { ...d, text: `BLOCK. ${reason}` };
     }
-    const amount = agentAmount(input.amount);
+    const amount = (0, exports.agentAmount)(input.amount);
     const account = accountText(input.iban);
-    const invoice = invoiceRef(input.invoice);
+    const invoice = (0, exports.invoiceRef)(input.invoice);
     // Read the day's total, decide and add, with no other mandate check in between.
     const decide = async () => {
         const rec = found.rec ? await store.getVendor(found.rec.vendor.id) : undefined;
@@ -2127,8 +2127,10 @@ const clip = (x) => { const s = typeof x === 'string' ? x.trim() : typeof x === 
 const accountText = (x) => (typeof x === 'string' ? x : typeof x === 'number' && Number.isFinite(x) ? String(x) : '');
 /** Amounts from agents: a finite number, or text read like a payment file's amount ("12,900.50"); never true, "0x10" or [5]. */
 const agentAmount = (x) => (typeof x === 'number' ? x : typeof x === 'string' ? ((0, payment_file_1.parseAmount)(x) ?? Number.NaN) : Number.NaN);
+exports.agentAmount = agentAmount;
 /** An invoice number as an agent sent it: trimmed, one space between words, upper case, at most 64 characters. */
 const invoiceRef = (x) => (typeof x === 'string' || (typeof x === 'number' && Number.isFinite(x)) ? String(x).trim().replace(/\s+/g, ' ').toUpperCase().slice(0, 64) : '');
+exports.invoiceRef = invoiceRef;
 }],
 "src/forge/issue-notes.ts": [{"../core/gate":"src/core/gate.ts","../core/iban":"src/core/iban.ts","../core/policy-text":"src/core/policy-text.ts","./panel-model":"src/forge/panel-model.ts"}, function (require, module, exports) {
 "use strict";
@@ -2139,6 +2141,7 @@ exports.suggestNote = suggestNote;
 exports.exportNote = exportNote;
 exports.notAppliedNote = notAppliedNote;
 exports.laterSignNote = laterSignNote;
+exports.agentAskNote = agentAskNote;
 exports.stepNote = stepNote;
 // What the gate writes on the Jira issue of a bank-detail change (8-dec; mid-term jury: "the hold should
 // show in Jira itself"): a comment when the supplier goes on hold, one per verification step, and the
@@ -2265,6 +2268,25 @@ function laterSignNote(supplier, sign, risk, status) {
     const missing = status.state === 'ON_HOLD' && status.missing.length ? ` To verify: ${status.missing.join('; ')}.` : '';
     note.push([`This change is now ${risk} risk and stays ON HOLD.${missing}`]);
     return note;
+}
+/**
+ * The comment for an AI agent's ask that the gate did not clear: who it acted for, what it asked and
+ * the answer with its rule. Rovo and the MCP server reach the same function, so it says "an AI agent".
+ * Every piece goes through maskAccountsIn, so no full account reaches Jira, even one the agent wrote
+ * into the invoice number.
+ */
+function agentAskNote(a) {
+    const amount = a.amount === undefined ? '' : ` ${money(a.amount)}${a.currency ? ` ${a.currency}` : ''}`;
+    const asked = `asked to pay ${a.supplier}${amount}${a.account ? ` to ${a.account}` : ''}${a.invoice ? ` for invoice ${quoted(a.invoice, 64)}` : ''}.`;
+    const answer = ` The gate answered ${a.decision} ${cite(a.rule)}${a.reason ? `: ${a.reason}` : '.'}`;
+    const forWhom = (0, panel_model_1.who)(a.agentId).accountId;
+    const note = [forWhom
+            ? [`${HEAD}an AI agent, acting for `, { mention: forWhom }, `, ${asked}${answer}`]
+            : [`${HEAD}an AI agent ${asked}${answer}`]];
+    if (a.missing.length)
+        note.push([`To verify: ${a.missing.join('; ')}.`]);
+    note.push(['One comment a day per agent on this issue: later asks today are not repeated here.']);
+    return note.map((p) => p.map((x) => (typeof x === 'string' ? (0, iban_1.maskAccountsIn)(x) : x)));
 }
 /** One verification step, and where the change stands after it. */
 function stepNote(event, by, status, newAccount, closed = false) {
@@ -3463,13 +3485,16 @@ async function adminStatus(jira, accountId) {
 "src/forge/store.ts": [{}, function (require, module, exports) {
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.MemoryStore = exports.invoiceKey = exports.MandateBusy = void 0;
+exports.MemoryStore = exports.agentTrailKey = exports.invoiceKey = exports.MandateBusy = void 0;
 class MandateBusy extends Error {
 }
 exports.MandateBusy = MandateBusy;
 /** One entry per agent and invoice; JSON keeps any agent id and invoice text apart. */
 const invoiceKey = (agentId, ref) => JSON.stringify([agentId, ref]);
 exports.invoiceKey = invoiceKey;
+/** One trail marker per UTC day, issue and agent; JSON keeps any agent id and issue key apart. */
+const agentTrailKey = (agentId, issueKey, day) => JSON.stringify([day, issueKey, agentId]);
+exports.agentTrailKey = agentTrailKey;
 class MemoryStore {
     vendors = new Map();
     payments = [];
@@ -3523,6 +3548,14 @@ class MemoryStore {
     async deleteRelease(id) { this.releases.delete(id); }
     async getSigningKey() { return this.signingKey ? { ...this.signingKey } : undefined; }
     async putSigningKey(k) { this.signingKey = { ...k }; }
+    agentTrails = new Set();
+    async markAgentTrail(agentId, issueKey, day) {
+        const key = (0, exports.agentTrailKey)(agentId, issueKey, day);
+        if (this.agentTrails.has(key))
+            return false;
+        this.agentTrails.add(key);
+        return true;
+    }
 }
 exports.MemoryStore = MemoryStore;
 }],

@@ -79,6 +79,12 @@ export interface Store {
   /** The site's signing key. In Forge it lives in secret storage (encrypted) and never goes to the page. */
   getSigningKey(): Promise<SigningKey | undefined>;
   putSigningKey(k: SigningKey): Promise<void>;
+  /**
+   * The trail of an AI agent's ask (16-dec, agent-trail.ts): true only the first time for this agent, this
+   * issue and this UTC day (YYYY-MM-DD), so the issue gets one comment a day per agent however often it
+   * asks. Of two calls at the same time, only one gets true.
+   */
+  markAgentTrail(agentId: string, issueKey: string, day: string): Promise<boolean>;
 }
 
 /**
@@ -97,6 +103,8 @@ export type ClearedInvoice = { vendorId: string; account: string; amount: number
 export const invoiceKey = (agentId: string, ref: string) => JSON.stringify([agentId, ref]);
 /** The agents' day: totals and invoices together, so a new day starts with neither. */
 export type DayUse = { day: string; byAgent: Record<string, number>; invoices?: Record<string, ClearedInvoice> };
+/** One trail marker per UTC day, issue and agent; JSON keeps any agent id and issue key apart. */
+export const agentTrailKey = (agentId: string, issueKey: string, day: string) => JSON.stringify([day, issueKey, agentId]);
 
 export class MemoryStore implements Store {
   vendors = new Map<string, VendorRecord>();
@@ -150,4 +158,11 @@ export class MemoryStore implements Store {
   async deleteRelease(id: string) { this.releases.delete(id); }
   async getSigningKey() { return this.signingKey ? { ...this.signingKey } : undefined; }
   async putSigningKey(k: SigningKey) { this.signingKey = { ...k }; }
+  agentTrails = new Set<string>();
+  async markAgentTrail(agentId: string, issueKey: string, day: string) {
+    const key = agentTrailKey(agentId, issueKey, day);
+    if (this.agentTrails.has(key)) return false;
+    this.agentTrails.add(key);
+    return true;
+  }
 }

@@ -1,16 +1,24 @@
-// Store backed by the Forge Key-Value Store. Not loaded by the local tests (they use MemoryStore).
+// Store backed by the Forge Key-Value Store. The local tests use MemoryStore; only the agent trail's
+// marker is also checked here against a faked Forge fetch (test/agent-trail.test.ts, 16-dec).
 // Query API checked against @forge/kvs 2.1.2 types (17-nov); behaviour checked on the dev site.
+import { createHash } from 'node:crypto';
 import { kvs, WhereConditions } from '@forge/kvs';
 import type { ScheduledPayment } from '../core/gate';
 import type { PolicyPageInfo } from '../core/policy-text';
 import type { Release, SigningKey } from '../core/release';
-import { MandateBusy, invoiceKey, type ClearedInvoice, type DayUse, type IssueRecord, type Store, type VendorRecord } from './store';
+import { MandateBusy, agentTrailKey, invoiceKey, type ClearedInvoice, type DayUse, type IssueRecord, type Store, type VendorRecord } from './store';
 
 const VENDOR = 'vendor:';
 const RELEASE = 'release:';
 // Forge KVS keys must match ^(?!\s+$)[a-zA-Z0-9:._\s-#]+$ (seen on the dev site, 17-nov): no '*'.
 const KEY_OK = /^[a-zA-Z0-9:._#-]+$/;
 const mandateKey = (agentId: string) => (agentId === '*' ? 'mandate:default' : `mandate:agent:${agentId}`);
+// Day, issue and agent as they are (account ids and issue keys are valid key characters); anything else
+// hashed, so an odd id still gets its own marker instead of a crash.
+const trailKey = (agentId: string, issueKey: string, day: string) => {
+  const key = `agent-trail:${day}:${issueKey}:${agentId}`;
+  return KEY_OK.test(key) && key.length <= 300 ? key : `agent-trail:${createHash('sha256').update(agentTrailKey(agentId, issueKey, day)).digest('hex')}`;
+};
 
 export class KvsStore implements Store {
   // An id with characters Forge keys do not allow cannot be a stored supplier: unknown, not a crash.
@@ -105,4 +113,13 @@ export class KvsStore implements Store {
   // Secret storage: encrypted, not returned by queries, and only this server code reads it.
   async getSigningKey() { return (await kvs.getSecret('signing:key')) as SigningKey | undefined; }
   async putSigningKey(k: SigningKey) { await kvs.setSecret('signing:key', k); }
+  // Read first, so the usual repeat (the same agent asking again today) is one read and no error. Then
+  // written with FAIL_IF_EXISTS, as the mandate lock is, so of two calls at once only one writes: the
+  // other throws, and the trail logs it and writes no comment. It expires by itself after 48 hours.
+  async markAgentTrail(agentId: string, issueKey: string, day: string) {
+    const key = trailKey(agentId, issueKey, day);
+    if ((await kvs.get(key)) !== undefined) return false;
+    await kvs.set(key, day, { ttl: { value: 48 * 3600, unit: 'SECONDS' }, keyPolicy: 'FAIL_IF_EXISTS' });
+    return true;
+  }
 }

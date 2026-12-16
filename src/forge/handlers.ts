@@ -487,6 +487,6 @@ const clip = (x: unknown) => { const s = typeof x === 'string' ? x.trim() : type
 /** An account sent as text or as a number; anything else counts as no account. */
 const accountText = (x: unknown) => (typeof x === 'string' ? x : typeof x === 'number' && Number.isFinite(x) ? String(x) : '');
 /** Amounts from agents: a finite number, or text read like a payment file's amount ("12,900.50"); never true, "0x10" or [5]. */
-const agentAmount = (x: unknown) => (typeof x === 'number' ? x : typeof x === 'string' ? (parseAmount(x) ?? Number.NaN) : Number.NaN);
+export const agentAmount = (x: unknown) => (typeof x === 'number' ? x : typeof x === 'string' ? (parseAmount(x) ?? Number.NaN) : Number.NaN);
 /** An invoice number as an agent sent it: trimmed, one space between words, upper case, at most 64 characters. */
-const invoiceRef = (x: unknown) => (typeof x === 'string' || (typeof x === 'number' && Number.isFinite(x)) ? String(x).trim().replace(/\s+/g, ' ').toUpperCase().slice(0, 64) : '');
+export const invoiceRef = (x: unknown) => (typeof x === 'string' || (typeof x === 'number' && Number.isFinite(x)) ? String(x).trim().replace(/\s+/g, ' ').toUpperCase().slice(0, 64) : '');

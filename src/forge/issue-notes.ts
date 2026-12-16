@@ -147,6 +147,36 @@ export function laterSignNote(supplier: string, sign: Signal, risk: RiskLevel, s
   return note;
 }
 
+/**
+ * What an AI agent asked `can-pay` about this issue's supplier, and the gate's answer (16-dec,
+ * agent-trail.ts). `agentId`: the account Forge gave the call, a mention when it is an Atlassian account;
+ * otherwise no person is named. `account`: masked already, as the gate gives it. `missing`: what the
+ * answer says is still missing, if anything.
+ */
+export type AgentAsk = {
+  supplier: string; decision: 'HOLD' | 'BLOCK'; rule: string; reason?: string; missing: string[]; agentId: string;
+  account?: string; amount?: number; currency?: string; invoice?: string;
+};
+
+/**
+ * The comment for an AI agent's ask that the gate did not clear: who it acted for, what it asked and
+ * the answer with its rule. Rovo and the MCP server reach the same function, so it says "an AI agent".
+ * Every piece goes through maskAccountsIn, so no full account reaches Jira, even one the agent wrote
+ * into the invoice number.
+ */
+export function agentAskNote(a: AgentAsk): Note {
+  const amount = a.amount === undefined ? '' : ` ${money(a.amount)}${a.currency ? ` ${a.currency}` : ''}`;
+  const asked = `asked to pay ${a.supplier}${amount}${a.account ? ` to ${a.account}` : ''}${a.invoice ? ` for invoice ${quoted(a.invoice, 64)}` : ''}.`;
+  const answer = ` The gate answered ${a.decision} ${cite(a.rule)}${a.reason ? `: ${a.reason}` : '.'}`;
+  const forWhom = who(a.agentId).accountId;
+  const note: Note = [forWhom
+    ? [`${HEAD}an AI agent, acting for `, { mention: forWhom }, `, ${asked}${answer}`]
+    : [`${HEAD}an AI agent ${asked}${answer}`]];
+  if (a.missing.length) note.push([`To verify: ${a.missing.join('; ')}.`]);
+  note.push(['One comment a day per agent on this issue: later asks today are not repeated here.']);
+  return note.map((p) => p.map((x) => (typeof x === 'string' ? maskAccountsIn(x) : x)));
+}
+
 /** One verification step, and where the change stands after it. */
 export function stepNote(event: string, by: string, status: ChangeStatus, newAccount: string, closed = false): Note {
   const note: Note = [[`${HEAD}${event}. Recorded by `, person(by), '.']];
