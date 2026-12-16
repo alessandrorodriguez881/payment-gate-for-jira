@@ -9,7 +9,7 @@
 1. **The fraud:** an email "from a supplier" asks accounts payable to pay a new bank account. Business email compromise cost $3.05 billion in 2025 ([FBI](https://www.ic3.gov/AnnualReport/Reports/2025_IC3Report.pdf)).
 2. **For:** accounts payable teams that already handle supplier requests in Jira; the buyer is the finance lead (a controller or a CFO) who answers for a payment that went to a fraudster.
 3. **In Jira, where the request arrives:** the gate puts the context in front of whoever is about to pay (the warning signs with their policy rule, what the team already knows about the supplier, the steps still missing) and holds that supplier until separate people verify the change, with a call-back to the number on file.
-4. **Past the hold:** the payment file is signed once two people approve it, and a copy changed on the way is refused before upload; the bank's export is checked after payment; each AI agent pays under a daily mandate.
+4. **Past the hold:** the payment file is signed once two people approve it, and the check before upload refuses a copy changed on the way; the bank's export is checked after payment; each AI agent pays under a daily mandate.
 5. **Rules decide, not a language model:** people, the Rovo agent and outside AI agents over MCP ask the same gate, and words cannot talk it into a yes.
 
 **Demo video (<DURACION_DEL_VIDEO>):** <URL_DEL_VIDEO> · **Install it on your Jira Cloud site:** <ENLACE_DE_INSTALACION> (Forge installation link) · **Try it:** [3 steps, 2 minutes](#for-judges-3-steps-2-minutes), or [in your browser, with no install](https://alessandrorodriguez881.github.io/payment-gate-for-jira/try/)
