@@ -13,8 +13,9 @@ Payment Gate for Jira
 
 ### Tagline (max 130)
 ```text
-Hold a supplier when its bank details change, verify by call-back, and block payment runs that would pay the wrong account.
+Hold a supplier when its bank details change, verify by call-back, and block payment runs that would pay the wrong account
 ```
+Marketplace refuses a tagline that ends with a sign, so it has no final period (16-dec).
 
 ### Summary (max 250)
 ```text
