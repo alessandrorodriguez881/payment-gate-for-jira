@@ -15,6 +15,7 @@ The gate's tools are served by the Atlassian MCP server for the Jira site where 
 
 - **Claude Code:** `claude mcp add --transport http payment-gate https://mcp.atlassian.com/forge/014aa882-9d16-4345-bb75-71b974d27767`, then sign in when asked.
 - **Other MCP clients (Cursor and others):** add an HTTP MCP server with the same URL.
+- **Rovo Studio (an agent of your own inside Atlassian, no MCP client):** **Create agent** → **Start from blank** → **Add tools** → **Connected apps** → **Payment Gate**, where the tools show as "Can we pay this supplier?", "Explain a supplier hold" and "List suppliers on hold". Put the rules below in the agent's instructions.
 
 Tool names can carry an environment suffix (for example `can-pay_development` on a test site). Use whichever `can-pay`, `explain-hold` and `list-held-suppliers` tools you see.
 
