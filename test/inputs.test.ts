@@ -105,7 +105,7 @@ test('unreadable lines are listed, and a file with any of them is never turned i
   assert.equal(run.ok, false);
   assert.match((run as { message: string }).message, /Fix the file first: line 2/);
   assert.equal(jira.issues.size, before);
-  assert.match(parsePaymentFile('supplier;amount\nV-1;10').rejected[0].reason, /Missing column\(s\): iban/);
+  assert.match(parsePaymentFile('supplier;amount\nV-1;10').rejected[0].reason, /Missing column: iban/);
   assert.match(parsePaymentFile('<Document><CstmrCdtTrfInitn/></Document>').rejected[0].reason, /No credit transfer/);
 });
 

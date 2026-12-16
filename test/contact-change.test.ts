@@ -158,7 +158,7 @@ test('an open bank-detail change is checked again: the new sign makes it elevate
   assert.match(p.signals[1].evidence, /^The ERP import showed a different phone number after this request arrived\./);
   assert.equal(p.verification.callback?.confirmed, true, 'the call-back already recorded still counts');
   assert.deepEqual(p.status, { state: 'ON_HOLD', violations: [],
-    missing: ['Confirmation from a colleague who works with this supplier', '2 more approval(s) from different people'] });
+    missing: ['Confirmation from a colleague who works with this supplier', '2 more approvals from different people'] });
 
   const issue = jira.issues.get('PAY-7')!;
   assert.deepEqual(issue.props[STATUS_PROP], { state: 'ON_HOLD', supplier: nord.name, risk: 'elevated' });

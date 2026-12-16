@@ -121,7 +121,9 @@ export function detectSignals(
   if (soon.length > 0) {
     const total = soon.reduce((s, p) => s + p.amount, 0);
     out.push({ code: 'LARGE_PAYMENT_SOON', severity: 'medium', rule: '§3.1',
-      evidence: `${soon.length} payment(s) of ${total.toLocaleString('en-US')} ${soon[0].currency} due within ${policy.paymentSoonDays} days.` });
+      evidence: soon.length === 1
+        ? `1 payment of ${total.toLocaleString('en-US')} ${soon[0].currency} due within ${policy.paymentSoonDays} days.`
+        : `${soon.length} payments, ${total.toLocaleString('en-US')} ${soon[0].currency} in total, due within ${policy.paymentSoonDays} days.` });
   }
 
   const text = req.message.toLowerCase();
@@ -225,7 +227,8 @@ export function changeStatus(
     if (a.by === v.requestedBy || a.by === v.callback?.by) violations.push('An approver cannot be the requester or the person who did the call-back.');
     else approvers.add(a.by);
   }
-  if (approvers.size < req.approvals) missing.push(`${req.approvals - approvers.size} more approval(s) from different people`);
+  const more = req.approvals - approvers.size;
+  if (more > 0) missing.push(`${more} more ${more === 1 ? 'approval' : 'approvals'} from different people`);
 
   return missing.length === 0 && violations.length === 0 ? { state: 'VERIFIED' } : { state: 'ON_HOLD', missing, violations };
 }

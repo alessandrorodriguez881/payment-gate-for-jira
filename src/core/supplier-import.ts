@@ -148,7 +148,7 @@ export function planImport(csv: string, existing: Vendor[], claimed: Map<string,
   }
   const missingCols = (Object.keys(col) as (keyof typeof ALIASES)[]).filter((f) => col[f] < 0);
   if (missingCols.length > 0) {
-    plan.rejected.push({ line: 1, reason: `Missing column(s): ${missingCols.join(', ')}. Expected headers like: supplier id, name, country, email, iban, phone.` });
+    plan.rejected.push({ line: 1, reason: `Missing ${missingCols.length === 1 ? 'column' : 'columns'}: ${missingCols.join(', ')}. Expected headers like: supplier id, name, country, email, iban, phone.` });
     return plan;
   }
   const byId = new Map(existing.map((v) => [v.id, v]));

@@ -65,7 +65,7 @@ test('HOLD: the issue of the open change gets one comment: whom the agent acted 
   const [note] = jira.comments.get('PAY-1')!;
   assert.equal(text(note), [
     `Payment Gate: an AI agent, acting for @${ACCOUNT}, asked to pay Acme Supplies S.L. (demo) 48,250.00 EUR to LT•• •••• 0666 for invoice ACME-117. The gate answered HOLD (AP-POL-07 §3.2): This is the new account from a bank-detail change that is not verified yet.`,
-    'To verify: Call-back to the phone number on file; Confirmation from a colleague who works with this supplier; 2 more approval(s) from different people.',
+    'To verify: Call-back to the phone number on file; Confirmation from a colleague who works with this supplier; 2 more approvals from different people.',
     'One comment a day per agent on this issue: later asks today are not repeated here.',
   ].join('\n'));
   assert.equal(maskIban(FRAUD), 'LT•• •••• 0666', 'the account masked as in every other comment of the app');

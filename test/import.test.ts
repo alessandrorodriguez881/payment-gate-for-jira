@@ -47,7 +47,7 @@ test('SAP and Spanish header names are recognised', () => {
 test('a file without the needed columns is refused as a whole, saying which ones are missing', () => {
   const plan = planImport('id,name\nV-1,Foo', []);
   assert.equal(plan.created.length, 0);
-  assert.match(plan.rejected[0].reason, /Missing column\(s\): country, domains, verifiedIban, phoneOnFile/);
+  assert.match(plan.rejected[0].reason, /Missing columns: country, domains, verifiedIban, phoneOnFile/);
 });
 
 test('a re-import cannot swap an existing supplier\'s bank account: it is reported, not applied, and the gate blocks paying it', async () => {

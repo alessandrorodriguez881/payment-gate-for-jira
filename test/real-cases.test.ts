@@ -101,7 +101,7 @@ test('Real case 2 (Guardia Civil, five companies, 2026): an address that imitate
   if (!r.ok) return;
   assert.equal(r.risk, 'elevated');
   assert.ok(r.signals.some((e) => /looks like lumaprint\.example but is not it/.test(e)), r.signals.join(' | '));
-  assert.deepEqual(r.missing, [CALL_BACK, 'Confirmation from a colleague who works with this supplier', '2 more approval(s) from different people']);
+  assert.deepEqual(r.missing, [CALL_BACK, 'Confirmation from a colleague who works with this supplier', '2 more approvals from different people']);
   assert.equal((await agentAsks(store, 'V-LUMA', mule, 3_150)).decision, 'HOLD');
 
   const call = await recordStep(store, 'V-LUMA', { kind: 'callback', phoneUsed: luma.phoneOnFile, confirmed: false }, 'treasury', NOW);

@@ -344,7 +344,9 @@ function detectSignals(req, vendor, payments, policy = exports.DEFAULT_POLICY) {
     if (soon.length > 0) {
         const total = soon.reduce((s, p) => s + p.amount, 0);
         out.push({ code: 'LARGE_PAYMENT_SOON', severity: 'medium', rule: '§3.1',
-            evidence: `${soon.length} payment(s) of ${total.toLocaleString('en-US')} ${soon[0].currency} due within ${policy.paymentSoonDays} days.` });
+            evidence: soon.length === 1
+                ? `1 payment of ${total.toLocaleString('en-US')} ${soon[0].currency} due within ${policy.paymentSoonDays} days.`
+                : `${soon.length} payments, ${total.toLocaleString('en-US')} ${soon[0].currency} in total, due within ${policy.paymentSoonDays} days.` });
     }
     const text = req.message.toLowerCase();
     const words = policy.urgencyWords.filter((w) => text.includes(w));
@@ -429,8 +431,9 @@ function changeStatus(vendor, req, v, owners = []) {
         else
             approvers.add(a.by);
     }
-    if (approvers.size < req.approvals)
-        missing.push(`${req.approvals - approvers.size} more approval(s) from different people`);
+    const more = req.approvals - approvers.size;
+    if (more > 0)
+        missing.push(`${more} more ${more === 1 ? 'approval' : 'approvals'} from different people`);
     return missing.length === 0 && violations.length === 0 ? { state: 'VERIFIED' } : { state: 'ON_HOLD', missing, violations };
 }
 /** The single question every payer (person or AI agent) must ask before paying. */
@@ -847,7 +850,7 @@ function parseCsvFile(text) {
     const col = Object.fromEntries(Object.entries(ALIASES).map(([f, names]) => [f, (0, supplier_import_1.columnOf)(header, names)]));
     const missing = ['iban', 'amount'].filter((f) => col[f] < 0);
     if (missing.length) {
-        out.rejected.push({ line: 1, reason: `Missing column(s): ${missing.join(', ')}. Expected headers like: supplier id, iban, amount, currency.` });
+        out.rejected.push({ line: 1, reason: `Missing ${missing.length === 1 ? 'column' : 'columns'}: ${missing.join(', ')}. Expected headers like: supplier id, iban, amount, currency.` });
         return out;
     }
     rows.slice(1, MAX_LINES + 1).forEach((r, i) => {
@@ -1580,7 +1583,7 @@ function planImport(csv, existing, claimed = new Map(), lastSeen = new Map()) {
     }
     const missingCols = Object.keys(col).filter((f) => col[f] < 0);
     if (missingCols.length > 0) {
-        plan.rejected.push({ line: 1, reason: `Missing column(s): ${missingCols.join(', ')}. Expected headers like: supplier id, name, country, email, iban, phone.` });
+        plan.rejected.push({ line: 1, reason: `Missing ${missingCols.length === 1 ? 'column' : 'columns'}: ${missingCols.join(', ')}. Expected headers like: supplier id, name, country, email, iban, phone.` });
         return plan;
     }
     const byId = new Map(existing.map((v) => [v.id, v]));
@@ -2077,7 +2080,7 @@ async function noteContactChanges(store, seen, by, now) {
                 p.status = (0, gate_1.changeStatus)(rec.vendor, p.requirements, v, rec.owners);
                 const risk = (0, gate_1.riskLevel)(p.signals);
                 const instead = stricter.ownerConfirmation && !owner ? ' (no colleague on the supplier\'s list is left to confirm it, so the second approval stands for that)' : '';
-                rec.history.push({ at: now, event: `Open change ${p.issueKey} checked again with this sign: ${risk} risk; it needs ${p.requirements.approvals} approval(s)${owner ? ' and a colleague\'s confirmation' : ''}${instead}`, by });
+                rec.history.push({ at: now, event: `Open change ${p.issueKey} checked again with this sign: ${risk} risk; it needs ${p.requirements.approvals} ${p.requirements.approvals === 1 ? 'approval' : 'approvals'}${owner ? ' and a colleague\'s confirmation' : ''}${instead}`, by });
                 reassessed.push({ id: c.id, issueKey: p.issueKey, supplier: rec.vendor.name, risk, signal, status: p.status });
             }
         }
@@ -2970,7 +2973,7 @@ async function checkBankExport(store, jira, issueKey, check) {
     };
     await safely(issueKey, 'export status', () => jira.setProperty(issueKey, issue_notes_1.EXPORT_PROP, status));
     await comment(jira, issueKey, (0, issue_notes_1.exportNote)(status, flagged, check.rejected));
-    return { ok: false, message: `Bank export checked: ${status.flagged} of ${status.payments} payments flagged, ${status.unreadable} line(s) unreadable.` };
+    return { ok: false, message: `Bank export checked: ${status.flagged} of ${status.payments} payments flagged, ${status.unreadable} ${status.unreadable === 1 ? 'line' : 'lines'} unreadable.` };
 }
 async function onIssueCreatedFor(store, jira, issueKey, creator, now) {
     const it = await appIssue(store, jira, issueKey, true);

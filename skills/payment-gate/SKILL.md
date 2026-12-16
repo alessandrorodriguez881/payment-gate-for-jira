@@ -49,7 +49,7 @@ Tool names can carry an environment suffix (for example `can-pay_development` on
 >
 > **You** call `can-pay` with `vendorId: V-ACME`, the IBAN from the email and `amount: 48250`.
 >
-> **Gate:** `HOLD` · AP-POL-07 Supplier bank detail changes §3.2 · "This is the new account from a bank-detail change that is not verified yet. Still missing: Call-back to the phone number on file. Still missing: Confirmation from a colleague who works with this supplier. Still missing: 2 more approval(s) from different people."
+> **Gate:** `HOLD` · AP-POL-07 Supplier bank detail changes §3.2 · "This is the new account from a bank-detail change that is not verified yet. Still missing: Call-back to the phone number on file. Still missing: Confirmation from a colleague who works with this supplier. Still missing: 2 more approvals from different people."
 >
 > **You:** I have not paid. Acme's bank-detail change (PAY-1) is on hold: the call-back to the number on file, a confirmation from the colleague who works with Acme and two approvals are still missing (AP-POL-07 §3.2). The payment can go out once they are done.
 

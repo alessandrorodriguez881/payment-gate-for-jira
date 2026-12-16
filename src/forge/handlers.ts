@@ -440,7 +440,7 @@ async function noteContactChanges(store: Store, seen: { id: string; fields: stri
         p.status = changeStatus(rec.vendor, p.requirements, v, rec.owners);
         const risk = riskLevel(p.signals);
         const instead = stricter.ownerConfirmation && !owner ? ' (no colleague on the supplier\'s list is left to confirm it, so the second approval stands for that)' : '';
-        rec.history.push({ at: now, event: `Open change ${p.issueKey} checked again with this sign: ${risk} risk; it needs ${p.requirements.approvals} approval(s)${owner ? ' and a colleague\'s confirmation' : ''}${instead}`, by });
+        rec.history.push({ at: now, event: `Open change ${p.issueKey} checked again with this sign: ${risk} risk; it needs ${p.requirements.approvals} ${p.requirements.approvals === 1 ? 'approval' : 'approvals'}${owner ? ' and a colleague\'s confirmation' : ''}${instead}`, by });
         reassessed.push({ id: c.id, issueKey: p.issueKey, supplier: rec.vendor.name, risk, signal, status: p.status });
       }
     }

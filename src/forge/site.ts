@@ -310,7 +310,7 @@ async function checkBankExport(store: Store, jira: JiraPort, issueKey: string, c
   };
   await safely(issueKey, 'export status', () => jira.setProperty(issueKey, EXPORT_PROP, status));
   await comment(jira, issueKey, exportNote(status, flagged, check.rejected));
-  return { ok: false as const, message: `Bank export checked: ${status.flagged} of ${status.payments} payments flagged, ${status.unreadable} line(s) unreadable.` };
+  return { ok: false as const, message: `Bank export checked: ${status.flagged} of ${status.payments} payments flagged, ${status.unreadable} ${status.unreadable === 1 ? 'line' : 'lines'} unreadable.` };
 }
 
 export async function onIssueCreatedFor(store: Store, jira: JiraPort, issueKey: string, creator: string, now: string) {

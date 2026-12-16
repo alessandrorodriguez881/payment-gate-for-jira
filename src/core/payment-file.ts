@@ -177,7 +177,7 @@ function parseCsvFile(text: string): PaymentFile {
   const col = Object.fromEntries(Object.entries(ALIASES).map(([f, names]) => [f, columnOf(header, names)])) as Record<keyof typeof ALIASES, number>;
   const missing = (['iban', 'amount'] as const).filter((f) => col[f] < 0);
   if (missing.length) {
-    out.rejected.push({ line: 1, reason: `Missing column(s): ${missing.join(', ')}. Expected headers like: supplier id, iban, amount, currency.` });
+    out.rejected.push({ line: 1, reason: `Missing ${missing.length === 1 ? 'column' : 'columns'}: ${missing.join(', ')}. Expected headers like: supplier id, iban, amount, currency.` });
     return out;
   }
   rows.slice(1, MAX_LINES + 1).forEach((r, i) => {

@@ -288,7 +288,7 @@ test('an unreadable export says so and lists its lines as the page does; it is n
   await onIssueCreatedFor(store, jira, none, JUDGE, NOW);
   assert.deepEqual(comments(jira, none), [[
     'Payment Gate: this bank export could not be read, so no payment in it was checked:',
-    '• Line 1: Missing column(s): iban, amount. Expected headers like: supplier id, iban, amount, currency.',
+    '• Line 1: Missing columns: iban, amount. Expected headers like: supplier id, iban, amount, currency.',
     'The description must hold only the export, as the bank gives it: CSV with an IBAN and an amount column, or SEPA pain.001 XML.',
   ].join('\n')]);
   assert.deepEqual(jira.issues.get(none)!.props[EXPORT_PROP], { state: 'UNREADABLE', payments: 0, flagged: 0, unreadable: 1 });
