@@ -4133,7 +4133,7 @@ globalThis.PaymentGate = { store: load("src/forge/store.ts"), handlers: load("sr
             h('button', { type: 'button', class: 'button subtle', onclick: () => { ownTicket.value = sample; } }, 'Back to the sample')))),
       stepCard(2, 'The issue panel: the supplier is on hold until other people verify',
         'This is the panel the app adds to the ticket in Jira. Log the change, then try to clear it.',
-        'do the call-back and approve as "You": the gate refuses steps by the person who logged the change. Then act as the other roles. Or say the supplier did NOT ask for it.',
+        'as "You", who logged the change, you get no buttons: the gate keeps the steps for other people, and the rows say why. Act as the other roles to do them, or as Treasury say the supplier did NOT ask for it.',
         h('div', { id: 'panel', class: 'panel', 'aria-live': 'polite' })),
       stepCard(3, 'An AI agent asks before it pays',
         'Rovo and outside AI agents (over MCP) ask "can-pay". The gate reads four fields: supplier, account, amount and invoice. Anything else the agent sends never reaches it.',
