@@ -24,7 +24,7 @@ Three defenses against fake bank-detail changes: a call-back to the phone on fil
 
 ## Highlights (exactly 3)
 
-Screenshots: 1840 × 900 px, `marketplace/art/highlight1.png` to `highlight3.png` (the dev site on 16-dec, with Jira's sidebar cropped out). The form no longer asks for the 580 × 330 crops.
+Screenshots: 1840 × 900 px, `marketplace/art/highlight1.png` to `highlight3.png` (the dev site on 16-dec, with Jira's sidebar cropped out and the development build's "DEV" badge painted out, as installed builds do not show it). The form no longer asks for the 580 × 330 crops.
 
 ### Highlight 1 title (max 50)
 ```text
