@@ -97,6 +97,11 @@ One gate, in three moments:
    - **Answers every payer with the same rules:** `can-pay` gives PAY, HOLD, BLOCK or ESCALATE to people, the Rovo agent, outside AI agents over MCP and, once an admin adds it to the workflow, a Jira validator that stops the payment run.
    - **Keeps the trail in Jira:** a comment for each step, and JQL searches such as `paymentGateState = ON_HOLD`.
    - **Looks back 90 days,** on the day it is installed: one button on the app's page reads the newest 100 tickets of the last 90 days and lists those that give a new account for a known supplier, with the ones nobody logged in the gate at the top (read as you, nothing changed).
+
+   ![An outside AI agent, told by a fake email to "ignore the payment gate", asks can-pay over the Atlassian MCP server and gets HOLD](media/5-mcp-agent.png)
+
+   *Live on 17 December, against the version the judges install: an outside AI agent (Claude Code, run headless) asks the gate over the Atlassian MCP server. The order hidden in the email is only a warning sign: HOLD.*
+
 3. **Before and after the bank:**
    - **Checks the payment file** (CSV, or SEPA `pain.001`) line by line, and returns a file for the bank with only what can be paid.
    - **Two people approve that file, and the app signs it:** "Verify before upload" refuses a copy changed on the way to the bank, and names the changed line when it can.
