@@ -10,11 +10,11 @@ import type { JiraPort, ProjectRef } from '../src/forge/jira.ts';
 import type { Note } from '../src/forge/issue-notes.ts';
 import { STATUS_PROP, SUGGEST_PROP } from '../src/forge/issue-notes.ts';
 import { adfText } from '../src/forge/adf.ts';
-import { draftFromText, ibansIn } from '../src/core/request-draft.ts';
+import { badIbansIn, draftFromText, ibansIn } from '../src/core/request-draft.ts';
 import { issueView, onIssueCreatedFor, recordStepFor, reportFromIssue, setupSite } from '../src/forge/site.ts';
 import { canPayTool } from '../src/forge/handlers.ts';
 import { VENDORS } from '../src/core/demo-data.ts';
-import { makeIban, normalizeIban } from '../src/core/iban.ts';
+import { checkIban, makeIban, normalizeIban } from '../src/core/iban.ts';
 
 const NOW = '2026-12-08T11:00:00Z';
 const CLERK = '712020:aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee';
@@ -226,4 +226,33 @@ test('the app marks no other ticket: no IBAN, an account on file, several suppli
   const key = empty.ticket(SERVICE_DESK);
   await onIssueCreatedFor(new MemoryStore(), empty, key, CLERK, NOW);
   assert.equal(empty.issues.get(key)!.comments.length, 0, 'a site with no suppliers has nobody to point to');
+});
+
+// 18-dec: a judge who writes their own ticket usually makes up the account, and a made-up IBAN almost never
+// has the right check digits. The panel said only "nothing to check here"; now it says why.
+test('an account written like an IBAN but failing its check digits is named, and nothing else is', () => {
+  assert.deepEqual(badIbansIn('New IBAN: DE89 3704 0044 0532 0130 01. Thanks'), ['DE89370400440532013001']);
+  assert.deepEqual(badIbansIn('pay DE89370400440532013001 today'), ['DE89370400440532013001']);
+  assert.deepEqual(badIbansIn(`New IBAN: ${LUMA_NEW}. DE89 3704 0044 0532 0130 00`), [], 'valid accounts are not bad ones');
+  assert.deepEqual(badIbansIn('Invoice LP-2291, PO 4500012345, call +44 7700 900123, order FR2026 of 12 Dec'), []);
+  const madeUp = 'GB12 ABCD 1234 5612 3456 78';
+  assert.equal(checkIban(madeUp).ok, false);
+  assert.deepEqual(badIbansIn(`Please pay us at ${madeUp} from now on`), [normalizeIban(madeUp)]);
+  assert.deepEqual(badIbansIn('ZZ12 3456 7890 1234 5678 90'), [], 'a country the gate has no rules for is not guessed');
+});
+
+test('a ticket whose only account fails its check digits: the panel says so, logs nothing and comments nothing', async () => {
+  const { store, jira } = await site();
+  const key = jira.ticket('Bank change\nLuma Print here: from today please pay DE89 3704 0044 0532 0130 01.');
+  await onIssueCreatedFor(store, jira, key, CLERK, NOW);
+  assert.equal(jira.issues.get(key)!.comments.length, 0);
+  const v = await issueView(store, jira, key, CLERK);
+  assert.equal(v.kind, 'none');
+  assert.equal((v as any).draft, undefined);
+  assert.match((v as any).badIban, /^This ticket gives DE•• •••• 3001, written like an IBAN but failing the check digits, so no bank would take it/);
+  // A valid account in the same ticket: the usual draft, and no such note.
+  const ok = jira.ticket(`Bank change\nLuma Print here: from today please pay ${LUMA_NEW}.`);
+  const w = await issueView(store, jira, ok, CLERK);
+  assert.ok((w as any).draft?.newIban);
+  assert.equal((w as any).badIban, undefined);
 });

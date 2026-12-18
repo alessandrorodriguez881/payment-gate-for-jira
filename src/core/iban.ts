@@ -89,6 +89,9 @@ export function makeIban(country: string, bban: string): string {
   return `${country}${check}${bban}`.toUpperCase();
 }
 
+/** How long an IBAN of this country is; undefined for a country the gate has no IBAN rules for. */
+export const ibanLength = (country: string): number | undefined => IBAN_LENGTH[country.toUpperCase()];
+
 export function ibanCountry(raw: string): string | null {
   const iban = normalizeIban(raw);
   return /^[A-Z]{2}/.test(iban) ? iban.slice(0, 2) : null;

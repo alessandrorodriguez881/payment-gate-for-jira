@@ -65,7 +65,7 @@
     $('app').replaceChildren(
       stepCard(1, 'An email asks to change a supplier\'s bank account',
         'It reaches the service desk and becomes an ordinary Jira ticket. The app reads every new ticket; a ticket with an account that is not on file gets a comment, and its panel offers to log it.',
-        'write your own ticket below: another sender, another account, other words. The first line is the summary.',
+        'write your own ticket below: another sender, another account, other words. The first line is the summary. An account you make up usually fails the IBAN check digits, and the panel says so.',
         h('div', { id: 'ticket' }),
         h('details', { class: 'own' },
           h('summary', {}, 'Write your own ticket'),
@@ -133,6 +133,7 @@
     const title = h('p', { class: 'panel-title' }, `Payment gate · ${ticketKey}`);
     if (view.kind === 'change') box.replaceChildren(title, changeView(view, await teamContext(view)));
     else if (view.kind === 'none' && view.draft) box.replaceChildren(title, draftView(view.draft, view.suppliers ?? []));
+    else if (view.kind === 'none' && view.badIban) box.replaceChildren(title, message('warning', 'Not a valid IBAN', para(view.badIban)));
     else box.replaceChildren(title, message('info', 'Nothing to log here', para(view.note ?? view.bankExport ?? 'This ticket gives no account that is not on file, so the panel offers nothing to log.')));
   }
 

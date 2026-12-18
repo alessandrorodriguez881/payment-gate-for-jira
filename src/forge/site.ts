@@ -24,7 +24,7 @@ import {
   EXPORT_PROP, exportNote, holdNote, laterSignNote, notAppliedNote, stepNote, STATUS_PROP, SUGGEST_PROP, suggestNote,
   type ExportLine, type ExportStatus, type IssueStatus, type Note,
 } from './issue-notes';
-import { draftFromText, type RequestDraft } from '../core/request-draft';
+import { badIbansIn, draftFromText, type RequestDraft } from '../core/request-draft';
 import type { IssueRecord, Store } from './store';
 
 export const REQUEST_PROP = 'payment-gate-request';
@@ -483,7 +483,7 @@ async function releaseStaleHolds(store: Store, jira: JiraPort, keep: string[]): 
 export type RunRow = GateRow;
 
 export type IssueView =
-  | { kind: 'none'; note?: string; bankExport?: string; draft?: RequestDraft; suppliers?: { id: string; name: string; openChange?: string }[] }
+  | { kind: 'none'; note?: string; bankExport?: string; draft?: RequestDraft; suppliers?: { id: string; name: string; openChange?: string }[]; badIban?: string }
   | { kind: 'change'; vendorId: string; demo: boolean; personas: { id: string; label: string }[]; actingAs?: string; model: PanelModel; policyUrl?: string }
   | { kind: 'run'; ok: boolean; rows: RunRow[]; policyUrl?: string; note?: string };
 
@@ -530,8 +530,20 @@ export async function issueView(store: Store, jira: JiraPort, issueKey: string, 
   if ((await safely(issueKey, 'export read', () => jira.getProperty(issueKey, EXPORT_PROP))) !== undefined) {
     return { kind: 'none', bankExport: BANK_EXPORT_NOTE };
   }
-  const draft = await ticketDraft(store, jira, issueKey);
-  return draft ? { kind: 'none', draft, suppliers: await supplierChoices(store) } : { kind: 'none' };
+  const read = { text: jira.getIssueText ? await safely(issueKey, 'text read', () => jira.getIssueText!(issueKey)) : undefined };
+  const draft = await ticketDraft(store, jira, issueKey, read);
+  if (draft) return { kind: 'none', draft, suppliers: await supplierChoices(store) };
+  // Only accounts that fail their check digits (18-dec): say so, instead of nothing.
+  const bad = read.text ? badIbansIn(read.text) : [];
+  return bad.length ? { kind: 'none', badIban: badIbanNote(bad) } : { kind: 'none' };
+}
+
+/** Why the panel offers nothing on a ticket whose only accounts fail their check digits. */
+export function badIbanNote(bad: string[]): string {
+  const one = bad.length === 1;
+  return `This ticket gives ${bad.slice(0, 3).map(maskIban).join(', ')}, written like ${one ? 'an IBAN' : 'IBANs'} but failing the check digits, `
+    + `so no bank would take ${one ? 'it' : 'them'} and there is nothing to log. A typo, or an account made up: `
+    + 'if a supplier asked to be paid there, ask them again, on the number on file.';
 }
 
 /**

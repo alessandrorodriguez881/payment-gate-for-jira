@@ -2,7 +2,7 @@
 // enters through its own form"). An email to the service desk, or a ticket someone opened by hand,
 // becomes a draft of the app's form: the supplier, the new IBAN, who sent it, the phone in it and the
 // text. It is only a draft: a person checks every field and logs it, and nothing is held on a guess.
-import { checkIban, normalizeIban } from './iban';
+import { checkIban, ibanLength, normalizeIban } from './iban';
 import { classifySender } from './domain';
 import type { Vendor } from './gate';
 
@@ -53,9 +53,12 @@ const PHONE = /(?:^|[^\w+])(\+\d[\d \t ().-]{6,18}\d)/;
 // Legal forms and the demo label do not identify a supplier: "Luma Print S.r.l. (demo)" is "Luma Print".
 const LEGAL = /\s*\((demo)\)|,?\s+\b(s\.?\s?l\.?\s?u?|s\.?\s?a\.?|s\.?r\.?l\.?|s\.?p\.?a\.?|gmbh|ag|ltd|limited|inc|llc|b\.?v\.?|n\.?v\.?|sas|sarl|plc)\.?$/i;
 
+/** The words of a text without the punctuation around them, as the IBAN readers see it. */
+const tokensOf = (text: string) => text.split(/[\s ]+/).map((t) => t.replace(/^[^A-Za-z0-9]+|[^A-Za-z0-9]+$/g, '')).filter(Boolean);
+
 /** The valid IBANs in a text, in order, as written with or without spaces between the groups. */
 export function ibansIn(text: string): string[] {
-  const tokens = text.split(/[\s ]+/).map((t) => t.replace(/^[^A-Za-z0-9]+|[^A-Za-z0-9]+$/g, '')).filter(Boolean);
+  const tokens = tokensOf(text);
   const out: string[] = [];
   for (let i = 0; i < tokens.length; i++) {
     if (!/^[A-Za-z]{2}[0-9]{2}/.test(tokens[i])) continue;
@@ -67,6 +70,31 @@ export function ibansIn(text: string): string[] {
       if (joined.length >= 15 && checkIban(joined).ok) best = { iban: normalizeIban(joined), last: j };
     }
     if (best) { out.push(best.iban); i = best.last; }
+  }
+  return out;
+}
+
+/**
+ * Accounts written like an IBAN of a country the gate knows, at that country's length, that fail the
+ * check digits (18-dec): a typo, or an account made up to try the app. ibansIn leaves them out, since no
+ * bank would take them, and the panel said only that it had nothing to log; now it can say why. In
+ * order, normalized; never an account ibansIn finds.
+ */
+export function badIbansIn(text: string): string[] {
+  const valid = new Set(ibansIn(text));
+  const tokens = tokensOf(text);
+  const out: string[] = [];
+  for (let i = 0; i < tokens.length; i++) {
+    const want = /^[A-Za-z]{2}[0-9]{2}/.test(tokens[i]) ? ibanLength(tokens[i].slice(0, 2)) : undefined;
+    if (!want) continue;
+    let joined = '';
+    for (let j = i; j < tokens.length && joined.length < want; j++) {
+      if (!/^[A-Za-z0-9-]+$/.test(tokens[j])) break;
+      joined += tokens[j].replace(/-/g, '');
+      if (joined.length !== want) continue;
+      const iban = normalizeIban(joined);
+      if (!valid.has(iban) && !checkIban(iban).ok && !out.includes(iban)) { out.push(iban); i = j; }
+    }
   }
   return out;
 }

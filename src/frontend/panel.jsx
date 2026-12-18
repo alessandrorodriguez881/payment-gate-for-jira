@@ -286,6 +286,7 @@ const App = () => {
       {view.kind === 'none' && view.bankExport && <SectionMessage appearance="information" title="Bank export"><Text>{view.bankExport}</Text></SectionMessage>}
       {view.kind === 'none' && !view.draft && !view.bankExport && (view.note
         ? <SectionMessage appearance="warning" title="Not checked on this issue"><Text>{view.note}</Text></SectionMessage>
+        : view.badIban ? <SectionMessage appearance="warning" title="Not a valid IBAN"><Text>{view.badIban}</Text></SectionMessage>
         : <Text>This issue is not a bank-detail change or a payment run, so the payment gate has nothing to check here. If a supplier asks in this ticket to be paid to a new account, put the new IBAN in the description and open this panel again: it fills in the request for you.</Text>)}
     </Stack>
   );

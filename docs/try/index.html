@@ -506,6 +506,7 @@ function validatePaymentRun(lines, states, releasedBy, policy = exports.DEFAULT_
 // IBAN checks: structure, length per country and the ISO 13616 mod-97 checksum.
 // Pure functions, no dependencies, so they run the same in Forge and in local tests.
 Object.defineProperty(exports, "__esModule", { value: true });
+exports.ibanLength = void 0;
 exports.normalizeIban = normalizeIban;
 exports.oddAccountCharacter = oddAccountCharacter;
 exports.oddAccountReason = oddAccountReason;
@@ -602,6 +603,9 @@ function makeIban(country, bban) {
     const check = String(98 - mod97(digits)).padStart(2, '0');
     return `${country}${check}${bban}`.toUpperCase();
 }
+/** How long an IBAN of this country is; undefined for a country the gate has no IBAN rules for. */
+const ibanLength = (country) => IBAN_LENGTH[country.toUpperCase()];
+exports.ibanLength = ibanLength;
 function ibanCountry(raw) {
     const iban = normalizeIban(raw);
     return /^[A-Z]{2}/.test(iban) ? iban.slice(0, 2) : null;
@@ -1308,6 +1312,7 @@ function withOtherAccount(text, payment, other) {
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.coreName = void 0;
 exports.ibansIn = ibansIn;
+exports.badIbansIn = badIbansIn;
 exports.draftFromText = draftFromText;
 // A bank-detail change that arrived as an ordinary ticket (8-dec; mid-term jury: "it only sees what
 // enters through its own form"). An email to the service desk, or a ticket someone opened by hand,
@@ -1351,9 +1356,11 @@ function senderOf(text) {
 const PHONE = /(?:^|[^\w+])(\+\d[\d \t ().-]{6,18}\d)/;
 // Legal forms and the demo label do not identify a supplier: "Luma Print S.r.l. (demo)" is "Luma Print".
 const LEGAL = /\s*\((demo)\)|,?\s+\b(s\.?\s?l\.?\s?u?|s\.?\s?a\.?|s\.?r\.?l\.?|s\.?p\.?a\.?|gmbh|ag|ltd|limited|inc|llc|b\.?v\.?|n\.?v\.?|sas|sarl|plc)\.?$/i;
+/** The words of a text without the punctuation around them, as the IBAN readers see it. */
+const tokensOf = (text) => text.split(/[\s ]+/).map((t) => t.replace(/^[^A-Za-z0-9]+|[^A-Za-z0-9]+$/g, '')).filter(Boolean);
 /** The valid IBANs in a text, in order, as written with or without spaces between the groups. */
 function ibansIn(text) {
-    const tokens = text.split(/[\s ]+/).map((t) => t.replace(/^[^A-Za-z0-9]+|[^A-Za-z0-9]+$/g, '')).filter(Boolean);
+    const tokens = tokensOf(text);
     const out = [];
     for (let i = 0; i < tokens.length; i++) {
         if (!/^[A-Za-z]{2}[0-9]{2}/.test(tokens[i]))
@@ -1370,6 +1377,36 @@ function ibansIn(text) {
         if (best) {
             out.push(best.iban);
             i = best.last;
+        }
+    }
+    return out;
+}
+/**
+ * Accounts written like an IBAN of a country the gate knows, at that country's length, that fail the
+ * check digits (18-dec): a typo, or an account made up to try the app. ibansIn leaves them out, since no
+ * bank would take them, and the panel said only that it had nothing to log; now it can say why. In
+ * order, normalized; never an account ibansIn finds.
+ */
+function badIbansIn(text) {
+    const valid = new Set(ibansIn(text));
+    const tokens = tokensOf(text);
+    const out = [];
+    for (let i = 0; i < tokens.length; i++) {
+        const want = /^[A-Za-z]{2}[0-9]{2}/.test(tokens[i]) ? (0, iban_1.ibanLength)(tokens[i].slice(0, 2)) : undefined;
+        if (!want)
+            continue;
+        let joined = '';
+        for (let j = i; j < tokens.length && joined.length < want; j++) {
+            if (!/^[A-Za-z0-9-]+$/.test(tokens[j]))
+                break;
+            joined += tokens[j].replace(/-/g, '');
+            if (joined.length !== want)
+                continue;
+            const iban = (0, iban_1.normalizeIban)(joined);
+            if (!valid.has(iban) && !(0, iban_1.checkIban)(iban).ok && !out.includes(iban)) {
+                out.push(iban);
+                i = j;
+            }
         }
     }
     return out;
@@ -2689,6 +2726,7 @@ exports.runLinesForDemo = runLinesForDemo;
 exports.setupSite = setupSite;
 exports.tryItSite = tryItSite;
 exports.issueView = issueView;
+exports.badIbanNote = badIbanNote;
 exports.validateIssue = validateIssue;
 exports.recordStepFor = recordStepFor;
 exports.supplierChoices = supplierChoices;
@@ -3195,8 +3233,20 @@ async function issueView(store, jira, issueKey, accountId, actingAs) {
     if ((await safely(issueKey, 'export read', () => jira.getProperty(issueKey, issue_notes_1.EXPORT_PROP))) !== undefined) {
         return { kind: 'none', bankExport: exports.BANK_EXPORT_NOTE };
     }
-    const draft = await ticketDraft(store, jira, issueKey);
-    return draft ? { kind: 'none', draft, suppliers: await supplierChoices(store) } : { kind: 'none' };
+    const read = { text: jira.getIssueText ? await safely(issueKey, 'text read', () => jira.getIssueText(issueKey)) : undefined };
+    const draft = await ticketDraft(store, jira, issueKey, read);
+    if (draft)
+        return { kind: 'none', draft, suppliers: await supplierChoices(store) };
+    // Only accounts that fail their check digits (18-dec): say so, instead of nothing.
+    const bad = read.text ? (0, request_draft_1.badIbansIn)(read.text) : [];
+    return bad.length ? { kind: 'none', badIban: badIbanNote(bad) } : { kind: 'none' };
+}
+/** Why the panel offers nothing on a ticket whose only accounts fail their check digits. */
+function badIbanNote(bad) {
+    const one = bad.length === 1;
+    return `This ticket gives ${bad.slice(0, 3).map(iban_1.maskIban).join(', ')}, written like ${one ? 'an IBAN' : 'IBANs'} but failing the check digits, `
+        + `so no bank would take ${one ? 'it' : 'them'} and there is nothing to log. A typo, or an account made up: `
+        + 'if a supplier asked to be paid there, ask them again, on the number on file.';
 }
 /**
  * jira:workflowValidator: the lines it checks are the ones the app stored when the run was made,
@@ -4468,7 +4518,7 @@ globalThis.PaymentGate = { store: load("src/forge/store.ts"), handlers: load("sr
     $('app').replaceChildren(
       stepCard(1, 'An email asks to change a supplier\'s bank account',
         'It reaches the service desk and becomes an ordinary Jira ticket. The app reads every new ticket; a ticket with an account that is not on file gets a comment, and its panel offers to log it.',
-        'write your own ticket below: another sender, another account, other words. The first line is the summary.',
+        'write your own ticket below: another sender, another account, other words. The first line is the summary. An account you make up usually fails the IBAN check digits, and the panel says so.',
         h('div', { id: 'ticket' }),
         h('details', { class: 'own' },
           h('summary', {}, 'Write your own ticket'),
@@ -4536,6 +4586,7 @@ globalThis.PaymentGate = { store: load("src/forge/store.ts"), handlers: load("sr
     const title = h('p', { class: 'panel-title' }, `Payment gate · ${ticketKey}`);
     if (view.kind === 'change') box.replaceChildren(title, changeView(view, await teamContext(view)));
     else if (view.kind === 'none' && view.draft) box.replaceChildren(title, draftView(view.draft, view.suppliers ?? []));
+    else if (view.kind === 'none' && view.badIban) box.replaceChildren(title, message('warning', 'Not a valid IBAN', para(view.badIban)));
     else box.replaceChildren(title, message('info', 'Nothing to log here', para(view.note ?? view.bankExport ?? 'This ticket gives no account that is not on file, so the panel offers nothing to log.')));
   }
 
