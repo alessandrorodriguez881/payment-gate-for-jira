@@ -33,6 +33,8 @@
   const SEVERITY = { high: 'danger', medium: 'warning', low: '' };
   const DECISION = { PAY: 'success', HOLD: 'warning', BLOCK: 'danger', ESCALATE: 'info' };
 
+  /** Something the person can fix (18-dec): shown as a hint, not as "Something went wrong". */
+  class Ask extends Error {}
   /** Runs one press: buttons wait, and an error from the code is shown, never swallowed. */
   let busy = false;
   async function press(fn, where) {
@@ -40,6 +42,7 @@
     busy = true;
     document.querySelectorAll('button').forEach((b) => { b.disabled = true; });
     try { await fn(); } catch (e) {
+      if (e instanceof Ask) { (where ?? $('status')).replaceChildren(message('warning', 'One more thing', para(e.message))); return; }
       console.error(e);
       (where ?? $('status')).replaceChildren(message('danger', 'Something went wrong in the page', para(String(e?.message ?? e))));
     } finally {
@@ -116,7 +119,7 @@
 
   async function createTicket(text) {
     const [summary, ...description] = text.split('\n');
-    if (!summary.trim()) throw new Error('Write a summary on the first line.');
+    if (!summary.trim()) throw new Ask('Write a summary on the first line of your ticket, then create it again.');
     const key = await jira.createIssue({ project: jira.project, summary: summary.trim(), description: description.filter((l) => l.trim()), properties: [] });
     await S.onIssueCreatedFor(store, jira, key, YOU, now());   // Jira's "issue created" event
     ticketKey = key;
@@ -272,7 +275,15 @@
   }
   async function askAgent() {
     let call;
-    try { call = JSON.parse(agentBox.value); } catch { throw new Error('The call is not valid JSON.'); }
+    try { call = JSON.parse(agentBox.value); } catch { call = undefined; }
+    if (!call || typeof call !== 'object' || Array.isArray(call)) {
+      // Words are not a call (18-dec): a judge's first try is often the email's own words. The page said
+      // "Something went wrong"; it is the point of can-pay instead, so it says so.
+      $('agent-answer').replaceChildren(h('div', { class: 'stack', style: 'margin-top:12px' },
+        message('warning', 'Not a can-pay call', para('can-pay takes a call in JSON and reads four of its fields: vendorId, iban, amount and invoice. Rovo and agents over MCP call it the same way, so words like these never reach the gate, and any other field is left unread.')),
+        h('p', { class: 'hint' }, 'To see it, put the words in a field of the call, as "note" in the first sample: the answer lists that field under "Never read".')));
+      return;
+    }
     const read = H.canPayInput(call);
     const d = await H.canPayTool(store, read, AGENT, now());
     const ignored = Object.keys(call ?? {}).filter((k) => !(k in read));
