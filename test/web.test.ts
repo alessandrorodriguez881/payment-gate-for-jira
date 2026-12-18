@@ -5,7 +5,9 @@
 //  2. The page in the repository is what scripts/build-web.mjs gives from today's sources.
 //  3. The page's code, run with no Node at all (no Buffer, no require, no process), tells the Luma story
 //     exactly as the app's modules do in Node: the same hold, warning signs, steps, can-pay answers, file
-//     check, approvals and verdicts.
+//     check, approvals and verdicts. Since 18-dec also the panel's "What the team knows": the app's own
+//     lookup on the page's Jira search and graph finds the account on file in November's invoice, the
+//     requested one in none, the colleague on the list and the invented buyer, who is not on it.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import * as nodeCrypto from 'node:crypto';
@@ -23,6 +25,8 @@ import * as handlers from '../src/forge/handlers.ts';
 import * as site from '../src/forge/site.ts';
 import * as releases from '../src/forge/releases.ts';
 import * as jira from '../web/page-jira.ts';
+import * as context from '../src/forge/supplier-context.ts';
+import * as graph from '../web/page-graph.ts';
 // @ts-ignore: a plain .mjs script, without types
 import { bundle, page, ROOT, OUT } from '../scripts/build-web.mjs';
 
@@ -87,14 +91,14 @@ test('web page: docs/try/index.html is what the sources give (run "npm run web")
 });
 
 // ---- The Luma story, on any set of the app's modules: Node's, or the page's without Node. ----
-type Modules = { store: any; handlers: any; site: any; releases: any; jira: any };
+type Modules = { store: any; handlers: any; site: any; releases: any; jira: any; context: any; graph: any };
 const NOW = '2026-12-14T09:00:00Z';
 const YOU = 'you';
 
 async function story(m: Modules) {
   const out: Record<string, unknown> = {};
   const st = new m.store.MemoryStore();
-  const jr = new m.jira.PageJira();
+  const jr = new m.jira.PageJira(() => NOW);
   const setup = await m.site.tryItSite(st, jr, NOW, undefined, YOU);
   for (const key of setup.created) await m.site.onIssueCreatedFor(st, jr, key, YOU, NOW);
   await m.site.onIssueCreatedFor(st, jr, setup.ticket, YOU, NOW);
@@ -104,6 +108,7 @@ async function story(m: Modules) {
   const d = draft.draft;
   const logged = await m.site.reportFromIssue(st, jr, setup.ticket, { vendorId: d.vendorId, newIban: d.newIban, senderEmail: d.senderEmail, message: d.message, phoneInRequest: d.phoneInRequest, vopResult: 'no_match' }, YOU, NOW, 'token-1');
   out.panel = logged.view.model;
+  out.context = await m.context.supplierContext(st, jr, new m.graph.PageGraph(jr), setup.ticket, YOU, { cloudId: m.graph.CLOUD_ID });
   // You cannot do the call-back on a change you logged; the treasury persona can, then the colleague.
   out.yourCallback = await m.site.recordStepFor(st, jr, setup.ticket, { kind: 'callback', phoneUsed: '+39 02 0000 404', confirmed: true }, YOU, NOW);
   const steps = [];
@@ -138,7 +143,7 @@ async function story(m: Modules) {
 test('web page: its code, run with no Node at all, tells the same Luma story as the app in Node', async () => {
   const script = bundle();
   const sandbox: Record<string, unknown> = {
-    console, URL, TextEncoder, TextDecoder, atob, btoa, structuredClone, setTimeout, queueMicrotask,
+    console, URL, TextEncoder, TextDecoder, atob, btoa, structuredClone, setTimeout, clearTimeout, queueMicrotask,
     crypto: { getRandomValues: (a: Uint8Array) => nodeCrypto.getRandomValues(a), randomUUID: () => nodeCrypto.randomUUID() },
   };
   sandbox.globalThis = sandbox;
@@ -150,13 +155,23 @@ test('web page: its code, run with no Node at all, tells the same Luma story as 
   assert.ok(fromPage.sources.every((f) => f.startsWith('src/') || f.startsWith('web/')), 'only files of the repository');
 
   const inPage = await story(fromPage);
-  const inNode = await story({ store, handlers, site, releases, jira });
+  const inNode = await story({ store, handlers, site, releases, jira, context, graph });
   assert.deepEqual(inPage, inNode);
 
   // And the story is the one the README tells.
   assert.match(String(inNode.comment), /Luma Print/);
   assert.match((inNode.panel as any).headline.title, /^Luma Print .*is ON HOLD$/);
   assert.equal((inNode.yourCallback as any).ok, false, 'the person who logged it cannot do the call-back');
+  // What the team knows (18-dec): the decisive line, and who could confirm.
+  const ctx = inNode.context as any;
+  assert.match(ctx.accounts, /^The account on file \(IT.+\) is in PAY-\d+; the requested one \(GB.+\) is in none\.$/);
+  assert.deepEqual(ctx.people.map((p: any) => [p.who.name ?? graph.PEOPLE[p.who.accountId], p.reason, p.note ?? '']), [
+    ['Colleague who works with the supplier (demo persona)', 'on the colleague list for Luma', ''],
+    [graph.PEOPLE[graph.BUYER], 'commented on 1 Luma issue', 'not on the colleague list'],
+  ]);
+  assert.deepEqual(ctx.related.map((r: any) => r.title.replace(/^PAY-\d+ /, '')), [
+    'Luma Print: quote for the 2027 brochure reprint (demo)', 'Luma Print: approve the November print invoice (demo)',
+  ]);
   assert.equal((inNode.agent as any).decision, 'HOLD');
   assert.equal((inNode.run as any).result, false, 'Jira refuses the payment run');
   assert.equal((inNode.release as any).again.fourEyes, true);

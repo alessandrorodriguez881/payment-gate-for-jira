@@ -4,7 +4,7 @@
 (() => {
   'use strict';
   const PG = globalThis.PaymentGate;
-  const { store: ST, handlers: H, site: S, releases: R, iban: I, jira: J } = PG;
+  const { store: ST, handlers: H, site: S, releases: R, iban: I, jira: J, context: C, graph: G } = PG;
   const YOU = 'you';
   const AGENT = 'demo-agent';
   const now = () => new Date().toISOString();
@@ -131,7 +131,7 @@
     view ??= await S.issueView(store, jira, ticketKey, YOU, actingAs);
     const box = $('panel');
     const title = h('p', { class: 'panel-title' }, `Payment gate · ${ticketKey}`);
-    if (view.kind === 'change') box.replaceChildren(title, changeView(view));
+    if (view.kind === 'change') box.replaceChildren(title, changeView(view, await teamContext(view)));
     else if (view.kind === 'none' && view.draft) box.replaceChildren(title, draftView(view.draft, view.suppliers ?? []));
     else box.replaceChildren(title, message('info', 'Nothing to log here', para(view.note ?? view.bankExport ?? 'This ticket gives no account that is not on file, so the panel offers nothing to log.')));
   }
@@ -180,7 +180,30 @@
       h('div', { class: 'buttons' }, h('button', { type: 'button', class: 'button', onclick: log }, 'Log it and hold the supplier')));
   }
 
-  function changeView(view) {
+  /** "What the team knows" (18-dec): the app's own lookup, below the steps as in Jira, on the page's Jira and graph. */
+  async function teamContext(view) {
+    if (!view.model.steps.length) return undefined;
+    return C.supplierContext(store, jira, new G.PageGraph(jira), ticketKey, YOU, { cloudId: G.CLOUD_ID });
+  }
+  const personName = (p) => (p.you ? 'You' : p.who?.name ?? G.PEOPLE[p.who?.accountId] ?? 'A Jira user');
+  function teamView(ctx) {
+    if (!ctx || ctx.kind !== 'context') return null;
+    const n = ctx.people.length;
+    return h('div', { class: 'team' },
+      h('h4', {}, `What the team knows about ${ctx.short}`),
+      h('p', { class: 'hint' }, 'From Jira and Teamwork Graph, only what you can see. Suggestions only: they never tick a step.'),
+      ctx.accounts && h('p', {}, h('strong', {}, `Accounts in earlier ${ctx.short} issues`), ` · ${ctx.accounts}`),
+      n > 0 && h('details', {},
+        h('summary', {}, h('strong', {}, `People who work with ${ctx.short} (${n})`), ctx.hint ? ` · ${ctx.hint}` : ''),
+        ctx.people.map((p) => para(`${personName(p)} · ${p.reason}${p.note ? ` · ${p.note}` : ''}`))),
+      ctx.related.length > 0 && h('div', {},
+        h('p', {}, h('strong', {}, `Related work (${ctx.related.length}), newest first`)),
+        ctx.related.map((r) => para(`${r.title}${r.kind === 'page' ? ' · Confluence page' : ''}`))),
+      ctx.note && h('p', { class: 'hint' }, ctx.note),
+      h('p', { class: 'hint' }, 'Here an in-memory Jira and Teamwork Graph stand in for your site\'s: the issues are the ones "Try it" made, and the buyer\'s comment is invented.'));
+  }
+
+  function changeView(view, ctx) {
     const m = view.model;
     const done = m.steps.filter((s) => s.done).length;
     const personas = view.demo && m.steps.length > 0 && h('div', { class: 'card' },
@@ -213,6 +236,7 @@
         }, stepError),
       }, a.label))),
       stepError,
+      teamView(ctx),
       m.history.length > 0 && h('div', { class: 'history' }, h('h4', {}, 'History, newest first'),
         m.history.map((x) => para(`${x.at.slice(0, 16).replace('T', ' ')} UTC · ${x.event} · ${by(x.by, x.who)}`))));
   }

@@ -73,6 +73,9 @@ input:focus, select:focus, textarea:focus { outline: none; border-color: var(--b
 .panel-title { font-size: 12px; font-weight: 700; color: var(--subtle); text-transform: uppercase; letter-spacing: .03em; margin: 0 0 10px; }
 .card { border: 1px solid var(--line); border-radius: 6px; padding: 10px 12px; background: var(--bg); }
 .history p { margin: 2px 0; font-size: 13px; color: var(--subtle); }
+.team { border-top: 1px solid var(--line); padding-top: 10px; }
+.team p { margin: 3px 0; overflow-wrap: anywhere; }
+.team details p { margin: 2px 0 2px 16px; font-size: 14px; }
 table { width: 100%; border-collapse: collapse; font-size: 14px; }
 th, td { text-align: left; vertical-align: top; padding: 6px 8px; border-bottom: 1px solid var(--line); }
 th { font-size: 12px; color: var(--subtle); text-transform: uppercase; letter-spacing: .03em; }
@@ -111,12 +114,12 @@ details > summary { cursor: pointer; font-weight: 600; color: var(--blue-dark); 
   <p>Payment Gate for Jira is built by Alessandro Lair, with help from Claude Code (Anthropic). MIT licence. <a href="https://github.com/alessandrorodriguez881/payment-gate-for-jira">Source code</a>.</p>
   <details>
     <summary>What runs in this page</summary>
-    <p>scripts/build-web.mjs compiles these files of the repository into this one page: <span id="sources"></span>. In Jira they run in Forge; here they run in your browser, with the data in memory and a pretend Jira that keeps issues and the app's comments.</p>
+    <p>scripts/build-web.mjs compiles these files of the repository into this one page: <span id="sources"></span>. In Jira they run in Forge; here they run in your browser, with the data in memory and a pretend Jira that keeps issues and the app's comments. For "What the team knows", the pretend Jira answers the app's search for the supplier, and a pretend Teamwork Graph reports one invented comment.</p>
     <p>Node's crypto and URL functions are replaced by web/shims: SHA-256, SHA-512 and Ed25519 written for this page. The tests check that they give the same hashes, keys and signatures as Node's, byte for byte, and that the page's code tells the same story as the app's (test/web.test.ts).</p>
   </details>
 </footer>
 <script>// Payment Gate for Jira: the app's own code for the browser page, built by scripts/build-web.mjs (do not edit).
-// From: src/core/demo-data.ts, src/core/domain.ts, src/core/gate.ts, src/core/iban.ts, src/core/payment-file.ts, src/core/policy-text.ts, src/core/release.ts, src/core/request-draft.ts, src/core/supplier-import.ts, src/forge/handlers.ts, src/forge/issue-notes.ts, src/forge/panel-model.ts, src/forge/policy-page.ts, src/forge/releases.ts, src/forge/site.ts, src/forge/store.ts, web/page-jira.ts, web/shims/buffer.ts, web/shims/node-crypto.ts, web/shims/node-url.ts.
+// From: src/core/demo-data.ts, src/core/domain.ts, src/core/gate.ts, src/core/iban.ts, src/core/payment-file.ts, src/core/policy-text.ts, src/core/release.ts, src/core/request-draft.ts, src/core/supplier-import.ts, src/forge/handlers.ts, src/forge/issue-notes.ts, src/forge/panel-model.ts, src/forge/policy-page.ts, src/forge/releases.ts, src/forge/site.ts, src/forge/store.ts, src/forge/supplier-context.ts, web/page-graph.ts, web/page-jira.ts, web/shims/buffer.ts, web/shims/node-crypto.ts, web/shims/node-url.ts.
 (function () {
 "use strict";
 let Buffer;
@@ -3562,19 +3565,361 @@ class MemoryStore {
 }
 exports.MemoryStore = MemoryStore;
 }],
+"src/forge/supplier-context.ts": [{"../core/iban":"src/core/iban.ts","../core/request-draft":"src/core/request-draft.ts","./site":"src/forge/site.ts","./panel-model":"src/forge/panel-model.ts"}, function (require, module, exports) {
+"use strict";
+Object.defineProperty(exports, "__esModule", { value: true });
+exports.names = exports.supplierJql = exports.CONTEXT_TIME_BOX_MS = void 0;
+exports.searchPhrase = searchPhrase;
+exports.maskAccounts = maskAccounts;
+exports.rankPeople = rankPeople;
+exports.accountsLine = accountsLine;
+exports.supplierContext = supplierContext;
+// What the team already knows about a supplier on hold (11-dec, Codegeist's "Build with context"): the
+// people who work with it and the related work, from a Jira search plus Atlassian's Teamwork Graph.
+//  - Read-only: it writes nothing and never changes a decision. The people are suggestions for the
+//    colleague's confirmation; who may give it is still the gate's rule (the colleague list on file or,
+//    with no list, anyone but the requester and the person who called back).
+//  - Time-boxed and optional: on an error, a timeout, an empty answer or a missing scope, the panel
+//    shows the colleague list on file, as before, and a quiet note.
+//  - No bank data leaves the app: the Jira search gets the supplier's name without its legal form, the
+//    graph gets IDs (ARIs) only, and a full IBAN in a title is shown masked, as everywhere in the app.
+//  - Which accounts those issues name (14-dec): the app reads the issues the search returns and looks, on
+//    its side, for the account on file and the requested one. It sends no account to Jira and shows them masked.
+const iban_1 = require("../core/iban");
+const request_draft_1 = require("../core/request-draft");
+const site_1 = require("./site");
+const panel_model_1 = require("./panel-model");
+/** The whole lookup, Jira and graph together. The gate's own view never waits for it. */
+exports.CONTEXT_TIME_BOX_MS = 4000;
+const MAX_SEARCH = 25; // from the Jira search, before the same title again is folded into one line
+const MAX_ISSUES = 10; // after that
+const MAX_COMMENTED = 5; // the newest issues, whose comments the graph reads
+const MAX_PAGES = 3; // pages whose contributors the graph reads
+const MAX_PEOPLE = 5;
+const MAX_RELATED = 6;
+/**
+ * What the Jira search looks for: the supplier's name without its legal form or the demo label ("Luma
+ * Print S.r.l. (demo)" is "Luma Print", as when a ticket names it), letters and digits only, at most four
+ * words. A word that looks like an account, a long number, a phone number or an email address is left
+ * out, whatever the supplier's name holds.
+ */
+function searchPhrase(name) {
+    const words = (0, request_draft_1.coreName)(String(name ?? ''))
+        .split(/\s+/)
+        .filter((t) => t && !t.includes('@') && !t.startsWith('+') && !/^[A-Za-z]{2}\d{2}/.test(t) && (t.match(/\d/g) ?? []).length < 5 && !/^\d{3,}$/.test(t.replace(/\W/g, '')))
+        .flatMap((t) => t.split(/[^\p{L}\p{N}]+/u))
+        .filter(Boolean);
+    while (words.length > 1 && words[words.length - 1].length === 1)
+        words.pop(); // "S.r.l." left as "S r l"
+    return words.slice(0, 4).join(' ').slice(0, 60).trim();
+}
+/** Issues whose text (summary, description, comments) names the supplier as a phrase, newest first. */
+const supplierJql = (phrase) => `text ~ "\\"${phrase}\\"" ORDER BY updated DESC`;
+exports.supplierJql = supplierJql;
+const fold = (s) => ` ${s.normalize('NFKD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim()} `;
+/** Whether a title names the supplier: the same phrase, as whole words, ignoring case and accents. */
+const names = (title, phrase) => !!phrase && fold(title).includes(fold(phrase));
+exports.names = names;
+/** Any valid IBAN in a title, as written (with or without spaces), shown masked. */
+function maskAccounts(text) {
+    let out = text;
+    for (const iban of (0, request_draft_1.ibansIn)(text))
+        out = out.replace(new RegExp(iban.split('').join('[\\s\\u00a0.-]*'), 'gi'), (0, iban_1.maskIban)(iban));
+    return out;
+}
+const count = (n, what) => `${n} ${what}${n === 1 ? '' : 's'}`;
+function reasonFor(a, onList, short) {
+    return [
+        a.assigned && `assigned to ${count(a.assigned, `${short} issue`)}`,
+        a.reported && `reported ${count(a.reported, `${short} issue`)}`,
+        a.commented && `commented on ${count(a.commented, `${short} issue`)}`,
+        a.contributed && `contributed to ${count(a.contributed, `${short} page`)}`,
+        onList && `on the colleague list for ${short}`,
+    ].filter((p) => typeof p === 'string').join(', ');
+}
+const WEIGHT = { assigned: 3, commented: 2, contributed: 2, reported: 1 };
+const NOTHING = { assigned: 0, reported: 0, commented: 0, contributed: 0 };
+/**
+ * The people to suggest, best first: a colleague on the list on file, then anyone the gate would take
+ * the confirmation from, then the rest; within each, by what they did (an assignee counts most, a
+ * reporter least) and how recently. The person looking is "you". Each says why. At most `limit`.
+ */
+function rankPeople(activity, rec, viewer, short, limit = MAX_PEOPLE) {
+    const p = rec.pending;
+    const ownerStepOpen = !!p?.requirements.ownerConfirmation && !p.verification.ownerConfirmation;
+    const rows = [...new Set([...rec.owners, ...activity.keys()])].map((id) => {
+        const a = activity.get(id) ?? NOTHING;
+        const onList = rec.owners.includes(id);
+        const note = id === p?.verification.requestedBy ? 'logged this request'
+            : id === p?.verification.callback?.by ? 'did the call-back'
+                : ownerStepOpen && rec.owners.length > 0 && !onList ? 'not on the colleague list' : undefined;
+        const group = onList && !note ? 0 : !note ? 1 : 2;
+        const score = Object.keys(WEIGHT).reduce((s, r) => s + WEIGHT[r] * a[r], 0);
+        return { id, a, onList, note, group, score };
+    });
+    rows.sort((x, y) => x.group - y.group || y.score - x.score || (y.a.last ?? 0) - (x.a.last ?? 0) || x.id.localeCompare(y.id));
+    return rows.slice(0, limit).map(({ id, a, onList, note }) => ({
+        who: (0, panel_model_1.who)(id), ...(id === viewer ? { you: true } : {}), reason: reasonFor(a, onList, short), ...(note ? { note } : {}),
+    }));
+}
+const skipped = () => ({ ok: false, why: 'skipped' });
+/** One call within the time left. It never throws; an answer or an error that comes too late is dropped. */
+async function within(call, deadline) {
+    const left = deadline - Date.now();
+    if (left <= 0)
+        return { ok: false, why: 'timeout' };
+    let timer;
+    const work = Promise.resolve().then(call).then((value) => ({ ok: true, value }), (error) => ({ ok: false, why: 'error', error }));
+    const late = new Promise((resolve) => { timer = setTimeout(() => resolve({ ok: false, why: 'timeout' }), left); });
+    try {
+        return await Promise.race([work, late]);
+    }
+    finally {
+        clearTimeout(timer);
+    }
+}
+/** Forge's "Allow access" request (asUser before the person allowed the app to act for them). */
+const consentOf = (o) => !o.ok && o.error?.name === 'NEEDS_AUTHENTICATION_ERR' ? o.error : undefined;
+const time = (at) => { const t = at ? Date.parse(at) : Number.NaN; return Number.isFinite(t) ? t : 0; };
+const pageAri = (id, cloudId) => (id.startsWith('ari:') ? id : cloudId && /^\d+$/.test(id) ? `ari:cloud:confluence:${cloudId}:page/${id}` : undefined);
+const pageUrl = (p) => {
+    if (p.url && /^https:\/\/[^\s"<>]+$/.test(p.url))
+        return p.url;
+    const id = /page\/(\d+)$/.exec(p.id)?.[1];
+    return id ? `/wiki/pages/viewpage.action?pageId=${id}` : '/wiki';
+};
+const titleKey = (s) => String(s ?? '').trim().replace(/\s+/g, ' ').toLowerCase();
+/** The search comes newest first: the first issue with a title stays, and counts the others with that title. */
+function foldRepeats(hits) {
+    const out = [];
+    const byTitle = new Map();
+    for (const h of hits) {
+        const title = titleKey(h.summary);
+        const first = title ? byTitle.get(title) : undefined;
+        if (first) {
+            first.more = (first.more ?? 0) + 1;
+            continue;
+        }
+        const kept = { ...h };
+        if (title)
+            byTitle.set(title, kept);
+        out.push(kept);
+    }
+    return out;
+}
+const keysText = (keys) => (keys.length <= 3 ? keys.join(', ').replace(/, ([^,]*)$/, ' and $1') : `${keys.slice(0, 3).join(', ')} and ${keys.length - 3} more`);
+/**
+ * Where the account on file and the requested one appear in the earlier issues that name the supplier
+ * (14-dec, "context that decides"): an invoice that gave the account on file, and no earlier issue that
+ * gave the new one, say more than a list of titles. Undefined when no issue names either account. The
+ * accounts are found by the app in the text the search returned, and shown masked.
+ */
+function accountsLine(hits, onFile, requested, short, capped = false) {
+    // Shown under "Accounts in earlier <short> issues": the issues the supplier search returned, other than this request's.
+    const want = { onFile: (0, iban_1.normalizeIban)(onFile), requested: (0, iban_1.normalizeIban)(requested) };
+    const seen = { onFile: [], requested: [] };
+    for (const h of hits) {
+        const named = new Set((0, request_draft_1.ibansIn)(h.text ?? h.summary ?? ''));
+        if (want.onFile && named.has(want.onFile))
+            seen.onFile.push(h.key);
+        if (want.requested && want.requested !== want.onFile && named.has(want.requested))
+            seen.requested.push(h.key);
+    }
+    if (!seen.onFile.length && !seen.requested.length)
+        return undefined;
+    const where = (keys) => (keys.length ? `is in ${keysText(keys)}` : 'is in none');
+    const scope = capped ? ` (the newest ${hits.length} that name ${short})` : '';
+    return `The account on file (${(0, iban_1.maskIban)(onFile)}) ${where(seen.onFile)}; the requested one (${(0, iban_1.maskIban)(requested)}) ${where(seen.requested)}${scope}.`;
+}
+function relatedWork(issues, pages) {
+    return [
+        ...issues.map((i) => ({ kind: 'issue', title: maskAccounts(`${i.key} ${i.summary}`.trim()) + (i.more ? ` (and ${i.more} more with this title)` : ''), url: `/browse/${encodeURIComponent(i.key)}`, updated: i.updated })),
+        ...pages.map((p) => ({ kind: 'page', title: maskAccounts(p.title), url: pageUrl(p), updated: p.updatedAt })),
+    ].sort((a, b) => time(b.updated) - time(a.updated)).slice(0, MAX_RELATED);
+}
+function hintFor(rec, people) {
+    const p = rec.pending;
+    if (!people.length || !p?.requirements.ownerConfirmation || p.verification.ownerConfirmation)
+        return undefined;
+    if (rec.owners.length)
+        return 'Only someone on the colleague list on file can confirm the change.';
+    // With no list, anyone but the requester and the caller may confirm: said only if one of them is shown.
+    return people.some((x) => !x.note) ? 'Any of them can confirm the change here, except the requester and the person who called back.' : undefined;
+}
+/**
+ * The context the issue panel shows below the gate's steps, for the supplier whose change is open on
+ * this issue; { kind: 'none' } for any other issue. Never throws for Jira or the graph (only, with
+ * `ask`, Forge's request for consent).
+ */
+async function supplierContext(store, jira, graph, issueKey, accountId, opts = {}) {
+    if (!issueKey)
+        return { kind: 'none' };
+    const it = await (0, site_1.appIssue)(store, jira, issueKey);
+    const vendorId = it.kind === 'request' ? it.request.vendorId : it.kind === 'legacy-request' ? String(it.prop.vendorId) : undefined;
+    const rec = vendorId ? await store.getVendor(vendorId) : undefined;
+    if (!rec?.pending || rec.pending.status.state !== 'ON_HOLD')
+        return { kind: 'none' };
+    const deadline = Date.now() + (opts.timeBoxMs ?? exports.CONTEXT_TIME_BOX_MS);
+    const phrase = searchPhrase(rec.vendor.name);
+    const first = phrase.split(' ')[0] ?? '';
+    const short = first.length >= 3 ? first : phrase || rec.vendor.name;
+    const viewerAri = (0, panel_model_1.who)(accountId).accountId ? `ari:cloud:identity::user/${accountId}` : undefined;
+    // 1. The issues that name the supplier (Jira, as the person) and that person's Confluence pages (graph), side by side.
+    const [found, mine] = await Promise.all([
+        phrase && jira.searchIssues ? within(() => jira.searchIssues((0, exports.supplierJql)(phrase), MAX_SEARCH), deadline) : skipped(),
+        phrase && graph && viewerAri ? within(() => graph.pagesOf(viewerAri), deadline) : skipped(),
+    ]);
+    // Issues with this request's own title are other copies of the same email, not what the team knows; any
+    // other title found again (a monthly invoice) is one line, the newest, with how many more (14-dec).
+    const ownTitle = found.ok ? titleKey(found.value.find((i) => i.key === issueKey)?.summary) : '';
+    const issues = found.ok
+        ? foldRepeats(found.value.filter((i) => i.key !== issueKey && !(ownTitle && titleKey(i.summary) === ownTitle))).slice(0, MAX_ISSUES)
+        : [];
+    const pages = mine.ok ? mine.value.filter((p) => (0, exports.names)(p.title, phrase)).slice(0, MAX_PAGES) : [];
+    const earlier = found.ok ? found.value.filter((i) => i.key !== issueKey && !(ownTitle && titleKey(i.summary) === ownTitle)) : [];
+    const accounts = accountsLine(earlier, rec.vendor.verifiedIban, rec.pending.request.newIban, short, found.ok && found.value.length >= MAX_SEARCH);
+    // 2. Who commented on the newest of those issues, and who wrote those pages (graph), side by side.
+    const commented = opts.cloudId ? issues.slice(0, MAX_COMMENTED).map((i) => ({ key: i.key, ari: `ari:cloud:jira:${opts.cloudId}:issue/${i.id}` })) : [];
+    const written = pages.flatMap((page) => { const ari = pageAri(page.id, opts.cloudId); return ari ? [{ page, ari }] : []; });
+    const [comments, contributors] = await Promise.all([
+        graph && commented.length ? within(() => graph.commentAuthors(commented.map((c) => c.ari)), deadline) : skipped(),
+        graph && written.length ? within(() => graph.pageContributors(written.map((w) => w.ari)), deadline) : skipped(),
+    ]);
+    // Who did what. People only: Jira's accountType says when an account is an app or a service-desk
+    // customer (maybe the fraudster who wrote the ticket), and such an account is left out of the graph's
+    // answers too; so is a deactivated one. Anything that is not an Atlassian account id is ignored.
+    const seen = new Map();
+    const notPeople = new Set();
+    const add = (id, role, item, at) => {
+        if (!id || !(0, panel_model_1.who)(id).accountId)
+            return;
+        const e = seen.get(id) ?? { roles: { assigned: new Set(), reported: new Set(), commented: new Set(), contributed: new Set() }, last: 0 };
+        e.roles[role].add(item);
+        e.last = Math.max(e.last, time(at));
+        seen.set(id, e);
+    };
+    const person = (a) => {
+        if (!a)
+            return undefined;
+        if ((a.accountType && a.accountType !== 'atlassian') || a.active === false) {
+            notPeople.add(a.accountId);
+            return undefined;
+        }
+        return a.accountId;
+    };
+    for (const i of issues) {
+        add(person(i.assignee), 'assigned', i.key, i.updated);
+        add(person(i.reporter), 'reported', i.key, i.updated);
+    }
+    const updated = new Map(issues.map((i) => [i.key, i.updated]));
+    if (comments.ok)
+        for (const c of commented)
+            for (const id of comments.value[c.ari] ?? [])
+                add(id, 'commented', c.key, updated.get(c.key));
+    if (contributors.ok)
+        for (const w of written)
+            for (const id of contributors.value[w.ari] ?? [])
+                add(id, 'contributed', w.page.id, w.page.updatedAt);
+    for (const id of notPeople)
+        seen.delete(id);
+    const activity = new Map([...seen].map(([id, e]) => [id, {
+            assigned: e.roles.assigned.size, reported: e.roles.reported.size, commented: e.roles.commented.size, contributed: e.roles.contributed.size, last: e.last,
+        }]));
+    const fromGraph = pages.length > 0 || [...activity.values()].some((a) => a.commented > 0 || a.contributed > 0);
+    const outcomes = [['Jira search', found], ['graph pages', mine], ['graph comments', comments], ['graph contributors', contributors]];
+    for (const [what, o] of outcomes) {
+        if (!o.ok && o.why !== 'skipped')
+            console.log(`payment-gate: ${issueKey}: context, ${what}: ${o.why}${o.error ? ` (${String(o.error).slice(0, 120)})` : ''}`);
+    }
+    const consent = outcomes.map(([, o]) => consentOf(o)).find((e) => e !== undefined);
+    if (consent !== undefined && opts.ask)
+        throw consent;
+    const people = rankPeople(activity, rec, accountId, short);
+    const note = fromGraph ? undefined
+        : consent !== undefined ? `Teamwork Graph had nothing on ${short} yet: allow the app to look as you.`
+            : `Teamwork Graph had nothing on ${short} yet.`;
+    const hint = hintFor(rec, people);
+    return {
+        kind: 'context', supplier: rec.vendor.name, short, people, ...(hint ? { hint } : {}), ...(accounts ? { accounts } : {}), related: relatedWork(issues, pages),
+        ...(note ? { note } : {}), ...(consent !== undefined ? { needsConsent: true } : {}),
+    };
+}
+}],
+"web/page-graph.ts": [{"../src/forge/site":"src/forge/site.ts"}, function (require, module, exports) {
+"use strict";
+Object.defineProperty(exports, "__esModule", { value: true });
+exports.PageGraph = exports.CLOUD_ID = exports.PEOPLE = exports.BUYER = void 0;
+const site_1 = require("../src/forge/site");
+/** An invented Atlassian account id: the page shows it by the name below, never as a real person. */
+exports.BUYER = '712020:00000000-0000-4000-8000-00000000b001';
+/** How the page names the accounts the graph returns. */
+exports.PEOPLE = { [exports.BUYER]: 'Buyer who asked Luma for the quote (invented)' };
+/** The cloud id the page passes for the ARIs, as Forge passes the site's. */
+exports.CLOUD_ID = 'demo-site';
+const QUOTE = site_1.DEMO_HISTORY.find((h) => h.id === 'HIST-LUMA-2')?.summary;
+class PageGraph {
+    jira;
+    constructor(jira) { this.jira = jira; }
+    /** jiraWorkItemComments: the buyer on the quote issue, and nobody on any other. */
+    async commentAuthors(issueAris) {
+        const out = {};
+        for (const ari of issueAris) {
+            const id = /^ari:cloud:jira:[^:]*:issue\/(\d+)$/.exec(ari)?.[1];
+            const issue = id ? this.jira.byId(id) : undefined;
+            if (issue && QUOTE && issue.summary === QUOTE)
+                out[ari] = [exports.BUYER];
+        }
+        return out;
+    }
+    async pagesOf() { return []; }
+    async pageContributors() { return {}; }
+}
+exports.PageGraph = PageGraph;
+}],
 "web/page-jira.ts": [{}, function (require, module, exports) {
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.noteText = exports.PageJira = void 0;
+/** Lower case, without accents, as a text search compares words. */
+const fold = (s) => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+const numberOf = (key) => Number(/-(\d+)$/.exec(key)?.[1] ?? 0);
 class PageJira {
     issues = new Map();
     project = { id: '10000', key: 'PAY', name: 'Supplier payments', issueTypeId: '10001' };
+    /** When an issue was made: now, or a fixed time in the tests. */
+    clock;
+    constructor(clock = () => new Date().toISOString()) { this.clock = clock; }
     async findProject() { return this.project; }
     async createIssue(input) {
         const key = `${input.project.key}-${this.issues.size + 1}`;
         const props = Object.fromEntries(input.properties.map((p) => [p.key, structuredClone(p.value)]));
-        this.issues.set(key, { key, summary: input.summary, description: [...input.description], props, comments: [], done: false });
+        this.issues.set(key, {
+            key, summary: input.summary, description: [...input.description], props, comments: [], done: false,
+            ...(input.assignee ? { assignee: input.assignee } : {}), updated: this.clock(),
+        });
         return key;
+    }
+    /** Jira's numeric id of an issue, as the graph's ARIs carry it (PAY-3 is 10003). */
+    idOf(key) { return String(10000 + numberOf(key)); }
+    byId(id) { return this.issues.get(`${this.project.key}-${Number(id) - 10000}`); }
+    /**
+     * The one search the page knows, the supplier context's: text ~ "\"<name>\"" ORDER BY updated DESC. Any
+     * other JQL finds nothing here (so the setup's search for stale holds changes nothing, as before).
+     */
+    async searchIssues(jql, max) {
+        const phrase = /^text ~ "\\"(.+)\\"" ORDER BY updated DESC$/.exec(jql)?.[1];
+        if (!phrase)
+            return [];
+        const want = fold(phrase);
+        return [...this.issues.values()]
+            .filter((i) => fold([i.summary, ...i.description].join('\n')).includes(want))
+            .sort((a, b) => b.updated.localeCompare(a.updated) || numberOf(b.key) - numberOf(a.key))
+            .slice(0, max)
+            .map((i) => ({
+            id: this.idOf(i.key), key: i.key, summary: i.summary, updated: i.updated,
+            ...(i.assignee ? { assignee: { accountId: i.assignee, accountType: 'atlassian', active: true } } : {}),
+            text: [i.summary, ...i.description].join('\n'),
+        }));
     }
     async issueExists(key) { return this.issues.has(key); }
     async getProperty(key, prop) {
@@ -4054,7 +4399,7 @@ function load(file) {
   return module.exports;
 }
 Buffer = load("web/shims/buffer.ts").Buffer;
-globalThis.PaymentGate = { store: load("src/forge/store.ts"), handlers: load("src/forge/handlers.ts"), site: load("src/forge/site.ts"), releases: load("src/forge/releases.ts"), panel: load("src/forge/panel-model.ts"), draft: load("src/core/request-draft.ts"), iban: load("src/core/iban.ts"), demo: load("src/core/demo-data.ts"), policy: load("src/core/policy-text.ts"), jira: load("web/page-jira.ts"), sources: ["src/core/demo-data.ts","src/core/domain.ts","src/core/gate.ts","src/core/iban.ts","src/core/payment-file.ts","src/core/policy-text.ts","src/core/release.ts","src/core/request-draft.ts","src/core/supplier-import.ts","src/forge/handlers.ts","src/forge/issue-notes.ts","src/forge/panel-model.ts","src/forge/policy-page.ts","src/forge/releases.ts","src/forge/site.ts","src/forge/store.ts","web/page-jira.ts","web/shims/buffer.ts","web/shims/node-crypto.ts","web/shims/node-url.ts"] };
+globalThis.PaymentGate = { store: load("src/forge/store.ts"), handlers: load("src/forge/handlers.ts"), site: load("src/forge/site.ts"), releases: load("src/forge/releases.ts"), panel: load("src/forge/panel-model.ts"), draft: load("src/core/request-draft.ts"), iban: load("src/core/iban.ts"), demo: load("src/core/demo-data.ts"), policy: load("src/core/policy-text.ts"), jira: load("web/page-jira.ts"), context: load("src/forge/supplier-context.ts"), graph: load("web/page-graph.ts"), sources: ["src/core/demo-data.ts","src/core/domain.ts","src/core/gate.ts","src/core/iban.ts","src/core/payment-file.ts","src/core/policy-text.ts","src/core/release.ts","src/core/request-draft.ts","src/core/supplier-import.ts","src/forge/handlers.ts","src/forge/issue-notes.ts","src/forge/panel-model.ts","src/forge/policy-page.ts","src/forge/releases.ts","src/forge/site.ts","src/forge/store.ts","src/forge/supplier-context.ts","web/page-graph.ts","web/page-jira.ts","web/shims/buffer.ts","web/shims/node-crypto.ts","web/shims/node-url.ts"] };
 })();</script>
 <script>// The browser page (docs/try/): what you see and press. It only shows and asks: every answer (the draft,
 // the hold, the steps, can-pay, the file check, the approvals, the signature, the verdict) comes from the
@@ -4062,7 +4407,7 @@ globalThis.PaymentGate = { store: load("src/forge/store.ts"), handlers: load("sr
 (() => {
   'use strict';
   const PG = globalThis.PaymentGate;
-  const { store: ST, handlers: H, site: S, releases: R, iban: I, jira: J } = PG;
+  const { store: ST, handlers: H, site: S, releases: R, iban: I, jira: J, context: C, graph: G } = PG;
   const YOU = 'you';
   const AGENT = 'demo-agent';
   const now = () => new Date().toISOString();
@@ -4189,7 +4534,7 @@ globalThis.PaymentGate = { store: load("src/forge/store.ts"), handlers: load("sr
     view ??= await S.issueView(store, jira, ticketKey, YOU, actingAs);
     const box = $('panel');
     const title = h('p', { class: 'panel-title' }, `Payment gate · ${ticketKey}`);
-    if (view.kind === 'change') box.replaceChildren(title, changeView(view));
+    if (view.kind === 'change') box.replaceChildren(title, changeView(view, await teamContext(view)));
     else if (view.kind === 'none' && view.draft) box.replaceChildren(title, draftView(view.draft, view.suppliers ?? []));
     else box.replaceChildren(title, message('info', 'Nothing to log here', para(view.note ?? view.bankExport ?? 'This ticket gives no account that is not on file, so the panel offers nothing to log.')));
   }
@@ -4238,7 +4583,30 @@ globalThis.PaymentGate = { store: load("src/forge/store.ts"), handlers: load("sr
       h('div', { class: 'buttons' }, h('button', { type: 'button', class: 'button', onclick: log }, 'Log it and hold the supplier')));
   }
 
-  function changeView(view) {
+  /** "What the team knows" (18-dec): the app's own lookup, below the steps as in Jira, on the page's Jira and graph. */
+  async function teamContext(view) {
+    if (!view.model.steps.length) return undefined;
+    return C.supplierContext(store, jira, new G.PageGraph(jira), ticketKey, YOU, { cloudId: G.CLOUD_ID });
+  }
+  const personName = (p) => (p.you ? 'You' : p.who?.name ?? G.PEOPLE[p.who?.accountId] ?? 'A Jira user');
+  function teamView(ctx) {
+    if (!ctx || ctx.kind !== 'context') return null;
+    const n = ctx.people.length;
+    return h('div', { class: 'team' },
+      h('h4', {}, `What the team knows about ${ctx.short}`),
+      h('p', { class: 'hint' }, 'From Jira and Teamwork Graph, only what you can see. Suggestions only: they never tick a step.'),
+      ctx.accounts && h('p', {}, h('strong', {}, `Accounts in earlier ${ctx.short} issues`), ` · ${ctx.accounts}`),
+      n > 0 && h('details', {},
+        h('summary', {}, h('strong', {}, `People who work with ${ctx.short} (${n})`), ctx.hint ? ` · ${ctx.hint}` : ''),
+        ctx.people.map((p) => para(`${personName(p)} · ${p.reason}${p.note ? ` · ${p.note}` : ''}`))),
+      ctx.related.length > 0 && h('div', {},
+        h('p', {}, h('strong', {}, `Related work (${ctx.related.length}), newest first`)),
+        ctx.related.map((r) => para(`${r.title}${r.kind === 'page' ? ' · Confluence page' : ''}`))),
+      ctx.note && h('p', { class: 'hint' }, ctx.note),
+      h('p', { class: 'hint' }, 'Here an in-memory Jira and Teamwork Graph stand in for your site\'s: the issues are the ones "Try it" made, and the buyer\'s comment is invented.'));
+  }
+
+  function changeView(view, ctx) {
     const m = view.model;
     const done = m.steps.filter((s) => s.done).length;
     const personas = view.demo && m.steps.length > 0 && h('div', { class: 'card' },
@@ -4271,6 +4639,7 @@ globalThis.PaymentGate = { store: load("src/forge/store.ts"), handlers: load("sr
         }, stepError),
       }, a.label))),
       stepError,
+      teamView(ctx),
       m.history.length > 0 && h('div', { class: 'history' }, h('h4', {}, 'History, newest first'),
         m.history.map((x) => para(`${x.at.slice(0, 16).replace('T', ' ')} UTC · ${x.event} · ${by(x.by, x.who)}`))));
   }

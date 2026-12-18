@@ -28,7 +28,7 @@
   <p>Payment Gate for Jira is built by Alessandro Lair, with help from Claude Code (Anthropic). MIT licence. <a href="https://github.com/alessandrorodriguez881/payment-gate-for-jira">Source code</a>.</p>
   <details>
     <summary>What runs in this page</summary>
-    <p>scripts/build-web.mjs compiles these files of the repository into this one page: <span id="sources"></span>. In Jira they run in Forge; here they run in your browser, with the data in memory and a pretend Jira that keeps issues and the app's comments.</p>
+    <p>scripts/build-web.mjs compiles these files of the repository into this one page: <span id="sources"></span>. In Jira they run in Forge; here they run in your browser, with the data in memory and a pretend Jira that keeps issues and the app's comments. For "What the team knows", the pretend Jira answers the app's search for the supplier, and a pretend Teamwork Graph reports one invented comment.</p>
     <p>Node's crypto and URL functions are replaced by web/shims: SHA-256, SHA-512 and Ed25519 written for this page. The tests check that they give the same hashes, keys and signatures as Node's, byte for byte, and that the page's code tells the same story as the app's (test/web.test.ts).</p>
   </details>
 </footer>
