@@ -261,6 +261,7 @@ const Verdict = ({ v }) => {
   if (v.verdict === 'UNKNOWN') {
     return <SectionMessage appearance="error" title="No signed file looks like this one"><Text>Check it in step 1 and have two people approve it before you upload it. (Reset the demo also removes the demo's signed files.)</Text>{list(v.lines, 'u')}</SectionMessage>;
   }
+  if (v.verdict === 'NOT_THE_FILE') return <SectionMessage appearance="warning" title="This is the signature, not the file"><Text>{v.message}</Text></SectionMessage>;
   return <SectionMessage appearance="error"><Text>{v.message}</Text></SectionMessage>;
 };
 
