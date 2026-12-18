@@ -15,6 +15,9 @@ h1 { margin: 4px 0 6px; font-size: 30px; line-height: 1.2; }
 .lead { margin: 0 0 10px; font-size: 18px; color: var(--subtle); }
 .facts { margin: 0 0 8px; padding-left: 20px; color: var(--subtle); }
 .facts li { margin: 2px 0; }
+.jump { margin: 0 0 10px; font-size: 14px; color: var(--subtle); }
+.jump a { white-space: nowrap; }
+.step { scroll-margin-top: 12px; }
 .subtle { color: var(--subtle); font-size: 13px; }
 main { padding: 18px 20px 8px; }
 .step { background: var(--card); border: 1px solid var(--line); border-radius: 8px; padding: 18px 20px; margin: 0 0 16px; }

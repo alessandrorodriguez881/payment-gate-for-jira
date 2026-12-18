@@ -22,6 +22,9 @@ h1 { margin: 4px 0 6px; font-size: 30px; line-height: 1.2; }
 .lead { margin: 0 0 10px; font-size: 18px; color: var(--subtle); }
 .facts { margin: 0 0 8px; padding-left: 20px; color: var(--subtle); }
 .facts li { margin: 2px 0; }
+.jump { margin: 0 0 10px; font-size: 14px; color: var(--subtle); }
+.jump a { white-space: nowrap; }
+.step { scroll-margin-top: 12px; }
 .subtle { color: var(--subtle); font-size: 13px; }
 main { padding: 18px 20px 8px; }
 .step { background: var(--card); border: 1px solid var(--line); border-radius: 8px; padding: 18px 20px; margin: 0 0 16px; }
@@ -104,6 +107,7 @@ details > summary { cursor: pointer; font-weight: 600; color: var(--blue-dark); 
       <li><strong>Nothing leaves your browser.</strong> Every supplier, person and account here is invented. Reload, or press "Start again", to begin again.</li>
       <li><strong>In Jira</strong> it is a Forge app with a Rovo agent and MCP tools: <a href="https://github.com/alessandrorodriguez881/payment-gate-for-jira#for-judges-3-steps-2-minutes">install it in 3 steps</a>.</li>
     </ul>
+    <nav class="jump" aria-label="The seven steps">Jump to: <a href="#step-1">1 the email</a> · <a href="#step-2">2 the hold</a> · <a href="#step-3">3 an AI agent asks</a> · <a href="#step-4">4 the payment file</a> · <a href="#step-5">5 two approvals and the signature</a> · <a href="#step-6">6 a changed copy refused</a> · <a href="#step-7">7 the bank's export</a></nav>
     <p><button type="button" id="restart" class="button subtle">Start again</button> <span id="status" class="subtle" role="status"></span></p>
   </div>
 </header>
