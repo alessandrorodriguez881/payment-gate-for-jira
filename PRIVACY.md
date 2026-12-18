@@ -1,6 +1,6 @@
 # Payment Gate: privacy policy
 
-Last updated: 11 December 2026
+Last updated: 18 December 2026
 
 Payment Gate is a Forge app for Jira, published by Alessandro Lair ("we"). It puts a supplier's payments on hold while a change of bank details is verified, and it blocks a payment run in Jira when one of its lines is not payable.
 
@@ -51,7 +51,7 @@ The data the demo creates is invented: the companies, people, phone numbers and 
 
 ## Contact
 
-Alessandro Lair, [email removed]
+Alessandro Lair, through the contact details on the app's Atlassian Marketplace listing, or an issue on [the app's GitHub repository](https://github.com/alessandrorodriguez881/payment-gate-for-jira/issues).
 
 ## Changes
 

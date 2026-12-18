@@ -66,7 +66,7 @@ const check = await checkPaymentFile(store, samplePaymentFile('pain.001'), YOU);
 for (const r of check.rows) say(`   Line ${r.line ?? '?'} · ${r.supplier} · ${r.decision}: ${r.reason}`);
 for (const x of check.rejected) say(`   Line ${x.line} · not read: ${x.reason}`);
 const clean = check.clean ?? fail('no line could be paid');
-say(`   The file for the bank keeps only the ${clean.payments} payable payment(s).`);
+say(`   The file for the bank keeps only the ${clean.payments} payable payment${clean.payments === 1 ? '' : 's'}.`);
 
 step(6, 'Two different people approve the file for the bank, and the app signs it');
 const first = await approveFile(store, clean.text, YOU, NOW);
