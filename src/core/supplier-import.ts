@@ -7,7 +7,7 @@
 //    never applied, only reported: a new account goes through the gate as a verified bank-detail
 //    change, and the app never changes a phone number or an email domain on file. A new phone or
 //    domain in the file still counts: it is the warning sign of a recent contact change (15-dec).
-import { checkIban, normalizeIban } from './iban';
+import { checkIban, ibanProblem, normalizeIban } from './iban';
 import { normalizeDomain } from './domain';
 import type { Vendor } from './gate';
 
@@ -184,7 +184,8 @@ export function planImport(csv: string, existing: Vendor[], claimed: Map<string,
       else if (fields.length === 0) plan.unchanged++;
       return;
     }
-    if (!iban.ok) return plan.rejected.push({ line, reason: `Supplier ${id}: the IBAN fails the ${iban.reason} check.` });
+    // In words, as the panel says it (18-dec: this said "the IBAN fails the unknown_country check").
+    if (!iban.ok) return plan.rejected.push({ line, reason: `Supplier ${id}: ${ibanProblem(iban).replace(/^New IBAN/, 'the IBAN')}` });
     const taken = claimed.get(iban.iban) ?? (existing.some((v) => normalizeIban(v.verifiedIban) === iban.iban) ? 'it is already the account of another supplier' : undefined);
     if (taken) return plan.rejected.push({ line, reason: `Supplier ${id}: not created, because ${taken}.` });
     if (!/^[A-Z]{2}$/.test(country)) return plan.rejected.push({ line, reason: `Supplier ${id}: country must be a 2-letter code (got "${country}").` });

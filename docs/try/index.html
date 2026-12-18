@@ -1670,8 +1670,9 @@ function planImport(csv, existing, claimed = new Map(), lastSeen = new Map()) {
                 plan.unchanged++;
             return;
         }
+        // In words, as the panel says it (18-dec: this said "the IBAN fails the unknown_country check").
         if (!iban.ok)
-            return plan.rejected.push({ line, reason: `Supplier ${id}: the IBAN fails the ${iban.reason} check.` });
+            return plan.rejected.push({ line, reason: `Supplier ${id}: ${(0, iban_1.ibanProblem)(iban).replace(/^New IBAN/, 'the IBAN')}` });
         const taken = claimed.get(iban.iban) ?? (existing.some((v) => (0, iban_1.normalizeIban)(v.verifiedIban) === iban.iban) ? 'it is already the account of another supplier' : undefined);
         if (taken)
             return plan.rejected.push({ line, reason: `Supplier ${id}: not created, because ${taken}.` });

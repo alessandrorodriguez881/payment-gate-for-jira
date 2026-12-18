@@ -31,10 +31,24 @@ test('new suppliers are created; a typo IBAN, a missing phone or a missing domai
   const plan = planImport(csv, []);
   assert.deepEqual(plan.created.map((v) => v.id), ['V-NEW1']);
   assert.deepEqual(plan.created[0].domains, ['newone.example']);
-  assert.match(plan.rejected.find((r) => r.line === 3)!.reason, /checksum/);
+  assert.match(plan.rejected.find((r) => r.line === 3)!.reason, /^Supplier V-NEW2: the IBAN fails its check digits \(mod 97\): likely a typo or a fake\.$/);
   assert.match(plan.rejected.find((r) => r.line === 4)!.reason, /call-back/);
   assert.match(plan.rejected.find((r) => r.line === 5)!.reason, /sender/);
   assert.match(plan.rejected.find((r) => r.line === 6)!.reason, /can only use letters/, 'the ID becomes a Forge storage key');
+});
+
+test('an IBAN the file gets wrong is explained in words, never as an internal code (18-dec)', () => {
+  const csv = [
+    'Supplier ID,Name,Country,Email,IBAN,Phone',
+    'V-US,Far Away Inc,US,ap@far.example,US12999900000000000000,+1 212 555 0100',
+    'V-SHORT,Short Ltd,MC,ap@short.example,MC769999900000000000000000,+377 9999 0000',
+    'V-WORDS,Words Ltd,ES,ap@words.example,not an iban,+34 910 000 559',
+  ].join('\n');
+  const reasons = planImport(csv, []).rejected.map((r) => r.reason);
+  assert.match(reasons[0], /^Supplier V-US: the IBAN starts with "US", a country the gate has no IBAN rules for/);
+  assert.match(reasons[1], /^Supplier V-SHORT: the IBAN has 26 characters, but a MC IBAN has 27/);
+  assert.match(reasons[2], /^Supplier V-WORDS: the IBAN is not written like an IBAN/);
+  for (const r of reasons) assert.doesNotMatch(r, /unknown_country|fails the \w+ check/, r);
 });
 
 test('SAP and Spanish header names are recognised', () => {
