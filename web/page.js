@@ -394,7 +394,9 @@
   async function approveSecond(persona) {
     const r = await R.approveRelease(store, release.id, YOU, now(), persona);
     if (r.release) release = r.release;
-    if (!r.ok) { renderRelease(message(r.fourEyes ? 'warning' : 'danger', 'Not approved', para(r.message))); return; }
+    // The app's four-eyes answer says to ask a colleague to open the tab, as in Jira; in this page the colleague
+    // is a demo persona (18-dec, a curious judge's try).
+    if (!r.ok) { renderRelease(message(r.fourEyes ? 'warning' : 'danger', 'Not approved', para(r.message), r.fourEyes && para('In this page, the second person is a demo persona: pick one below and press "Approve 2 of 2 and sign".'))); return; }
     renderRelease();
     verifyBox.value = release.file;
     tamperButton.textContent = tamperLabel();
