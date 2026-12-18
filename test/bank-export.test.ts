@@ -156,6 +156,28 @@ test('an export where every payment went to an account the gate cleared gets one
   assert.deepEqual(jira.issues.get(key)!.props[EXPORT_PROP], { state: 'CLEAR', payments: 2, flagged: 0, unreadable: 0 });
 });
 
+test('the same payment twice (18-dec): the file check and the export comment name the repeated line; no answer changes', async () => {
+  const { store, jira } = await demoSite();
+  const blue = `Bluewave Cloud Ltd;${v('V-BLUE').verifiedIban};12900.00;EUR`;
+  const file = ['name;iban;amount;currency', blue, `Luma Print S.r.l.;${v('V-LUMA').verifiedIban};3150.00;EUR`, blue.replace('12900.00', '12.900,00')].join('\n');
+  const check = await checkPaymentFile(store, file, JUDGE);
+  assert.deepEqual(check.rows.map((r) => r.decision), ['PAY', 'PAY', 'PAY'], 'a warning, not a gate decision');
+  assert.deepEqual(check.repeats, ['Line 4 repeats line 2: same supplier, account, amount and currency.']);
+  // Another amount is not a repeat, and a file without one has no list.
+  assert.equal((await checkPaymentFile(store, file.replace('12.900,00', '12.900,01'), JUDGE)).repeats, undefined);
+  assert.equal((await checkPaymentFile(store, samplePaymentFile('csv'), JUDGE)).repeats, undefined);
+
+  const key = jira.ticket('BANK EXPORT 10-Dec-2026', file);
+  await onIssueCreatedFor(store, jira, key, JUDGE, NOW);
+  assert.deepEqual(comments(jira, key), [[
+    'Payment Gate: bank export checked: every payment (3) went to an account the gate cleared.',
+    'Paid twice? One line repeats an earlier one:',
+    '• Line 4 repeats line 2: same supplier, account, amount and currency.',
+    'If they are not two invoices, ask the bank to recall one, and tell the supplier.',
+  ].join('\n')]);
+  assert.deepEqual(jira.issues.get(key)!.props[EXPORT_PROP], { state: 'CLEAR', payments: 3, flagged: 0, unreadable: 0, repeated: 1 });
+});
+
 test('Jira sending the same event twice writes nothing twice', async () => {
   const { store, jira } = await demoSite();
   const key = jira.ticket('Bank export 10-Dec-2026', sampleBankExport());

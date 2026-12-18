@@ -327,6 +327,7 @@
           h('td', {}, lozenge(DECISION[r.decision] ?? '', r.decision)),
           h('td', { class: 'why' }, r.reason, r.rule ? ` (policy ${String(r.rule).replace(/^.*(§\d+\.\d+)$/, '$1')})` : ''))))),
       list((c.rejected ?? []).map((x) => `Line ${x.line}: ${x.reason}`)),
+      c.repeats && message('warning', 'The same payment twice?', list(c.repeats), para('Paying both pays twice: approve the file only if they are two invoices.')),
       c.clean && para(`The file for the bank keeps only the ${c.clean.payments} payable payment${c.clean.payments === 1 ? '' : 's'}.`),
       h('div', { class: 'buttons' },
         c.rows.length > 0 && h('button', { type: 'button', class: 'button subtle', onclick: () => press(() => makeRun(text, runBox), runBox) }, 'Create the payment run in Jira'),

@@ -328,6 +328,7 @@ export async function checkPaymentFile(store: Store, text: string, by: string) {
   const states = (await store.listVendors()).map(toState);
   const lines = matchSuppliers(file.lines, states);
   const rows = await withRuleLinks(store, lines.map((l) => gateRow(states.find((s) => s.vendor.id === l.vendorId), l, { type: 'human', id: by })));
+  const repeats = repeatedPayments(lines);
   const count = (d: string) => rows.filter((r) => r.decision === d).length;
   const ok = rows.length > 0 && file.rejected.length === 0 && rows.every((r) => r.decision === 'PAY');
   const paid = rows.flatMap((r) => (r.decision === 'PAY' && r.line ? [r.line] : []));
@@ -340,7 +341,24 @@ export async function checkPaymentFile(store: Store, text: string, by: string) {
     ok,
     summary: { PAY: count('PAY'), HOLD: count('HOLD'), BLOCK: count('BLOCK'), ESCALATE: count('ESCALATE') },
     clean: clean ? { text: clean, payments: paid.length } : undefined,
+    ...(repeats.length ? { repeats } : {}),
   };
+}
+
+/**
+ * The same payment twice in one file (18-dec, a curious judge's try: a copied line was "PAY" twice): a
+ * line with the same supplier, account, amount and currency as an earlier one. Not a gate decision, since
+ * a file has no invoice numbers and two equal invoices happen, but whoever approves the file, or reads the
+ * bank's export, sees it.
+ */
+export function repeatedPayments(lines: { line: number; vendorId?: string; iban: string; typed?: string; amount: number; currency?: string }[]): string[] {
+  const first = new Map<string, number>();
+  return lines.flatMap((l) => {
+    const key = [l.vendorId ?? '', normalizeIban(l.typed ?? l.iban), Math.round(l.amount * 100), (l.currency ?? '').toUpperCase()].join('|');
+    const at = first.get(key);
+    if (at === undefined) { first.set(key, l.line); return []; }
+    return [`Line ${l.line} repeats line ${at}: same supplier, account, amount and currency.`];
+  });
 }
 
 /** "Set up demo" button: invented suppliers, payments and mandates. Never real data. */

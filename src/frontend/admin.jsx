@@ -178,6 +178,12 @@ const PaymentFile = ({ onApproved }) => {
             {check.rejected.map((r) => <Text key={`x${r.line}`}>Line {r.line}: {r.reason}</Text>)}
           </SectionMessage>
           {rows.length > 0 && <DynamicTable head={head} rows={rows} />}
+          {check.repeats && (
+            <SectionMessage appearance="warning" title="The same payment twice?">
+              {check.repeats.map((r, i) => <Text key={`rp${i}`}>• {r}</Text>)}
+              <Text>Paying both pays twice: approve the file only if they are two invoices.</Text>
+            </SectionMessage>
+          )}
           {check.clean && (
             <SectionMessage appearance="success" title={`The file for the bank: only the ${plural(check.clean.payments, 'payment')} that can be paid`}>
               <Text>The same file without the lines that must wait{check.format === 'pain.001' ? ', totals updated' : ''}. Send this one to the bank instead of the original; the other lines go once a person clears them.</Text>

@@ -70,7 +70,7 @@ export function suggestNote(supplier: string, newAccounts: string[]): Note {
  */
 export const EXPORT_PROP = 'payment-gate-export';
 export type ExportState = 'FLAGGED' | 'CLEAR' | 'UNREADABLE';
-export type ExportStatus = { state: ExportState; payments: number; flagged: number; unreadable: number };
+export type ExportStatus = { state: ExportState; payments: number; flagged: number; unreadable: number; repeated?: number };
 
 /**
  * One flagged line of a bank export, as the comment shows it. `supplier`: the gate's own record, none
@@ -107,13 +107,14 @@ function flaggedLine(l: ExportLine): string {
  * account the gate cleared. Every piece goes through maskAccountsIn, so no full account reaches Jira,
  * even one the export quotes in a name or a cell.
  */
-export function exportNote(s: ExportStatus, flagged: ExportLine[], unreadable: { line: number; reason: string }[]): Note {
-  if (!s.flagged && !s.unreadable) return [[`${HEAD}bank export checked: every payment (${s.payments}) went to an account the gate cleared.`]];
+export function exportNote(s: ExportStatus, flagged: ExportLine[], unreadable: { line: number; reason: string }[], repeats: string[] = []): Note {
+  if (!s.flagged && !s.unreadable && !repeats.length) return [[`${HEAD}bank export checked: every payment (${s.payments}) went to an account the gate cleared.`]];
   const note: Note = [];
   const list = <T>(items: T[], show: (x: T) => string, max: number) => {
     for (const x of items.slice(0, max)) note.push([show(x)]);
     if (items.length > max) note.push([`And ${items.length - max} more: paste this export in the app's page (tab Payment files) to see every line.`]);
   };
+  if (!s.flagged && !s.unreadable) note.push([`${HEAD}bank export checked: every payment (${s.payments}) went to an account the gate cleared.`]);
   if (s.flagged) {
     note.push([`${HEAD}bank export checked. ${s.flagged} of ${count(s.payments, 'payment')} flagged: the gate does not clear ${s.flagged === 1 ? 'it' : 'them'} (its answer is not PAY).`]);
     list(flagged, flaggedLine, LISTED);
@@ -126,6 +127,12 @@ export function exportNote(s: ExportStatus, flagged: ExportLine[], unreadable: {
       : `${HEAD}this bank export could not be read, so no payment in it was checked:`]);
     list(unreadable, (r) => `• Line ${r.line}: ${quoted(r.reason, 240)}`, 20);
     if (!s.payments) note.push(['The description must hold only the export, as the bank gives it: CSV with an IBAN and an amount column, or SEPA pain.001 XML.']);
+  }
+  // The same payment twice (18-dec): the account may be right and the money still lost.
+  if (repeats.length) {
+    note.push([`Paid twice? ${repeats.length === 1 ? 'One line repeats' : `${repeats.length} lines repeat`} an earlier one:`]);
+    list(repeats, (r) => `• ${r}`, LISTED);
+    note.push(['If they are not two invoices, ask the bank to recall one, and tell the supplier.']);
   }
   if (s.flagged) note.push(['These payments have already left the bank: the gate cannot stop or undo them. Check each one now: call the supplier on the number on file, and ask the bank whether it can recall the payment.']);
   return note.map((p) => p.map((x) => (typeof x === 'string' ? maskAccountsIn(x) : x)));
