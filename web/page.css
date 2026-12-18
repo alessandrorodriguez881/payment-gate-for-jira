@@ -86,4 +86,11 @@ details > summary { cursor: pointer; font-weight: 600; color: var(--blue-dark); 
   .step { padding: 14px; }
   table { font-size: 13px; }
   th, td { padding: 5px 4px; }
+  /* Step 4 on a phone (18-dec): six columns left "Why" one word wide. Each line takes two rows instead:
+     line, supplier, amount and answer, then why, the full width. The account is in step 5's table. */
+  .file-check thead, .file-check .acct { display: none; }
+  .file-check tr { display: grid; grid-template-columns: 1.6em minmax(0, 1fr) auto auto; column-gap: 8px; padding: 8px 0; border-bottom: 1px solid var(--line); }
+  .file-check td { padding: 0; border-bottom: 0; }
+  .file-check td.why { grid-column: 2 / -1; margin-top: 4px; color: var(--subtle); }
 }
+.file-check code { white-space: nowrap; }
