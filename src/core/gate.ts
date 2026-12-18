@@ -286,7 +286,7 @@ export function canPay(
     return { decision: 'BLOCK', reasons: ['No account was given: the gate only clears a payment to a named account, and it never assumes the one on file.'], rule: `${policy.id} §1.2`, account };
   }
   if (typeof amount !== 'number' || !Number.isFinite(amount) || amount <= 0) {
-    return { decision: 'BLOCK', reasons: ['The amount must be a number greater than zero.'], rule: `${policy.id} §1.1`, account };
+    return { decision: 'BLOCK', reasons: ['The amount must be a number greater than zero, with at most 2 decimals.'], rule: `${policy.id} §1.1`, account };
   }
   const payable = p && p.status.state === 'VERIFIED' ? normalizeIban(p.request.newIban) : normalizeIban(state.vendor.verifiedIban);
   if (target !== payable) {

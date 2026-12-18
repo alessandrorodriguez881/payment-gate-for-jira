@@ -226,10 +226,13 @@ test('fresh-eyes review (24-nov): the daily mandate counts across name and ID lo
   const blue = VENDORS.find((v) => v.id === 'V-BLUE')!;
   assert.equal((await canPayTool(store, { vendorId: 'Bluewave', iban: blue.verifiedIban, amount: 20_000 }, 'agent-x', NOW)).decision, 'PAY');
   assert.equal((await canPayTool(store, { vendorId: 'V-BLUE', iban: blue.verifiedIban, amount: 10_000 }, 'agent-x', NOW)).decision, 'ESCALATE');
-  for (const amount of [true, '0x10', [5], '1e3', '1.250', null, {}] as unknown[]) {
+  // 1200.555 and 0.001 (18-dec): a payment file does not read them, so an agent's call does not either.
+  for (const amount of [true, '0x10', [5], '1e3', '1.250', null, {}, 1200.555, 0.001, '1200.555'] as unknown[]) {
     const d = await canPayTool(store, { vendorId: 'V-BLUE', iban: blue.verifiedIban, amount: amount as number }, 'agent-y', NOW);
     assert.equal(d.decision, 'BLOCK', JSON.stringify(amount));
+    assert.match(d.reasons[0], /greater than zero, with at most 2 decimals/);
   }
+  assert.equal((await canPayTool(store, { vendorId: 'V-BLUE', iban: blue.verifiedIban, amount: 0.1 + 0.2 }, 'agent-z', NOW)).decision, 'PAY', '0.30000000000000004 is 0.30');
   assert.equal((await canPayTool(store, { vendorId: 'V-BLUE', iban: blue.verifiedIban, amount: '12,900.50' as unknown as number }, 'agent-y', NOW)).decision, 'PAY');
   assert.equal(await store.getMandateUsed('agent-y', NOW.slice(0, 10)), 12_900.5, 'only the cleared payment was counted');
 });

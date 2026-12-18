@@ -10,7 +10,7 @@ Made by `npm run policy-doc` from `src/core/policy-text.ts`, the same text the d
 
 A payment to a supplier that is not in the supplier master is blocked (BLOCK).
 
-So is a payment whose amount is missing, zero, negative or not a number.
+So is a payment whose amount is missing, zero, negative, not a number or finer than a cent (more than 2 decimals).
 
 ### §1.2 Pay only the verified account
 

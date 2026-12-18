@@ -17,7 +17,7 @@ export function policySections(policy: Policy = DEFAULT_POLICY, agentMandate = 2
       sections: [
         { id: '1.1', title: 'Only known suppliers, only real amounts', text: [
           'A payment to a supplier that is not in the supplier master is blocked (BLOCK).',
-          'So is a payment whose amount is missing, zero, negative or not a number.',
+          'So is a payment whose amount is missing, zero, negative, not a number or finer than a cent (more than 2 decimals).',
         ] },
         { id: '1.2', title: 'Pay only the verified account', text: [
           'A payment goes out only to the verified account on file for that supplier (PAY). Any other account is blocked (BLOCK), whoever prepares the payment: a person, a payment file or an AI agent.',

@@ -486,7 +486,12 @@ const label = (r: VendorRecord) => `${r.vendor.name} [${r.vendor.id}]`;
 const clip = (x: unknown) => { const s = typeof x === 'string' ? x.trim() : typeof x === 'number' ? String(x) : ''; return s.length > 60 ? `${s.slice(0, 60)}…` : s; };
 /** An account sent as text or as a number; anything else counts as no account. */
 const accountText = (x: unknown) => (typeof x === 'string' ? x : typeof x === 'number' && Number.isFinite(x) ? String(x) : '');
-/** Amounts from agents: a finite number, or text read like a payment file's amount ("12,900.50"); never true, "0x10" or [5]. */
-export const agentAmount = (x: unknown) => (typeof x === 'number' ? x : typeof x === 'string' ? (parseAmount(x) ?? Number.NaN) : Number.NaN);
+/**
+ * Amounts from agents: a finite number, or text read like a payment file's amount ("12,900.50"); never true,
+ * "0x10" or [5]. At most 2 decimals, as in a payment file (18-dec: 1200.555 was PAY for an agent and a line
+ * "not read" in a file, so the paths did not ask the same rules).
+ */
+const cents2 = (x: number) => Number.isFinite(x) && Math.abs(Math.round(x * 100) - x * 100) < 1e-6;
+export const agentAmount = (x: unknown) => (typeof x === 'number' ? (cents2(x) ? x : Number.NaN) : typeof x === 'string' ? (parseAmount(x) ?? Number.NaN) : Number.NaN);
 /** An invoice number as an agent sent it: trimmed, one space between words, upper case, at most 64 characters. */
 export const invoiceRef = (x: unknown) => (typeof x === 'string' || (typeof x === 'number' && Number.isFinite(x)) ? String(x).trim().replace(/\s+/g, ' ').toUpperCase().slice(0, 64) : '');
