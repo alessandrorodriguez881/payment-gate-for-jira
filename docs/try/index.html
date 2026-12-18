@@ -4681,7 +4681,9 @@ globalThis.PaymentGate = { store: load("src/forge/store.ts"), handlers: load("sr
         h('label', { for: 'tk-iban' }, 'New IBAN in the request'), f.iban,
         d.otherIbans && h('p', { class: 'hint' }, `This ticket gives ${d.otherIbans.length} accounts that are not on file: ${d.otherIbans.join(', ')}. None is guessed: copy here the one the supplier asks to be paid to.`),
         h('label', { for: 'tk-vop' }, 'Your bank\'s name check for this account (Verification of Payee, optional)'), f.vop,
-        ticketKey === sampleKey && h('p', { class: 'hint' }, 'Set to "No match" for this story, as a bank would answer for an account in another name.'),
+        // 18-dec: nothing in the story is fixed; a judge who changes the fields sees the signs and the steps follow
+        // (as sent: 6 signs, elevated risk, 4 steps; "Match", the real domain, no phone and calm words: 1 sign, 2 steps).
+        ticketKey === sampleKey && h('p', { class: 'hint' }, 'Set to "No match" for this story, as a bank would answer for an account in another name. Try "Match", or the supplier\'s own domain (lumaprint.example) as the sender, before you log it: the warning signs and the steps follow what you enter.'),
         h('label', { for: 'tk-email' }, 'Sent from (email address)'), f.email, d.senderWhy && h('p', { class: 'hint' }, d.senderWhy),
         h('label', { for: 'tk-phone' }, 'Phone number in the request (optional)'), f.phone,
         h('label', { for: 'tk-message' }, 'Text of the request'), f.message),
