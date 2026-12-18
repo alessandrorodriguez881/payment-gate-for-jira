@@ -56,15 +56,24 @@ const LEGAL = /\s*\((demo)\)|,?\s+\b(s\.?\s?l\.?\s?u?|s\.?\s?a\.?|s\.?r\.?l\.?|s
 /** The words of a text without the punctuation around them, as the IBAN readers see it. */
 const tokensOf = (text: string) => text.split(/[\s ]+/).map((t) => t.replace(/^[^A-Za-z0-9]+|[^A-Za-z0-9]+$/g, '')).filter(Boolean);
 
+/**
+ * A word where an IBAN can start, without its hyphens: the whole account, or its first 4 characters (the
+ * country and the check digits) with the rest in the next words. A VAT ID such as DE123456789 or
+ * BE0123456789 followed by more words is neither, however the characters add up (18-dec review).
+ */
+const ibanHead = (token: string) => (/^[A-Za-z]{2}[0-9]{2}[A-Za-z0-9-]*$/.test(token) ? token.replace(/-/g, '') : undefined);
+
 /** The valid IBANs in a text, in order, as written with or without spaces between the groups. */
 export function ibansIn(text: string): string[] {
   const tokens = tokensOf(text);
   const out: string[] = [];
   for (let i = 0; i < tokens.length; i++) {
-    if (!/^[A-Za-z]{2}[0-9]{2}/.test(tokens[i])) continue;
-    let joined = '';
-    let best: { iban: string; last: number } | undefined;
-    for (let j = i; j < tokens.length && joined.length < 34; j++) {
+    const head = ibanHead(tokens[i]);
+    if (!head) continue;
+    let joined = head;
+    let best = joined.length >= 15 && checkIban(joined).ok ? { iban: normalizeIban(joined), last: i } : undefined;
+    // The next words belong to the same account only after its first 4 characters.
+    for (let j = i + 1; head.length === 4 && j < tokens.length && joined.length < 34; j++) {
       if (!/^[A-Za-z0-9-]+$/.test(tokens[j])) break;
       joined += tokens[j].replace(/-/g, '');
       if (joined.length >= 15 && checkIban(joined).ok) best = { iban: normalizeIban(joined), last: j };
@@ -85,16 +94,20 @@ export function badIbansIn(text: string): string[] {
   const tokens = tokensOf(text);
   const out: string[] = [];
   for (let i = 0; i < tokens.length; i++) {
-    const want = /^[A-Za-z]{2}[0-9]{2}/.test(tokens[i]) ? ibanLength(tokens[i].slice(0, 2)) : undefined;
-    if (!want) continue;
-    let joined = '';
-    for (let j = i; j < tokens.length && joined.length < want; j++) {
-      if (!/^[A-Za-z0-9-]+$/.test(tokens[j])) break;
-      joined += tokens[j].replace(/-/g, '');
-      if (joined.length !== want) continue;
-      const iban = normalizeIban(joined);
-      if (!valid.has(iban) && !checkIban(iban).ok && !out.includes(iban)) { out.push(iban); i = j; }
+    const head = ibanHead(tokens[i]);
+    const want = head ? ibanLength(head.slice(0, 2)) : undefined;
+    if (!head || !want) continue;
+    // No check digits to lean on here, so only the way banks print one: in one piece, or the first 4
+    // characters and then groups of 1 to 4, up to the country's length.
+    let joined = head;
+    let last = i;
+    for (let j = i + 1; head.length === 4 && j < tokens.length && joined.length < want && /^[A-Za-z0-9]{1,4}$/.test(tokens[j]); j++) {
+      joined += tokens[j];
+      last = j;
     }
+    if (joined.length !== want) continue;
+    const iban = normalizeIban(joined);
+    if (!valid.has(iban) && !checkIban(iban).ok && !out.includes(iban)) { out.push(iban); i = last; }
   }
   return out;
 }

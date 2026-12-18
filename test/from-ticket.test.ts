@@ -241,6 +241,23 @@ test('an account written like an IBAN but failing its check digits is named, and
   assert.deepEqual(badIbansIn('ZZ12 3456 7890 1234 5678 90'), [], 'a country the gate has no rules for is not guessed');
 });
 
+// 18-dec review: a VAT ID in an email signature, followed by more words, was joined with them into an
+// "IBAN failing its check digits" (about 1 ticket in 5 with a VAT ID), or, by chance, into a valid one.
+test('a VAT ID followed by words is not an account, good or bad; IBANs printed in groups or in one piece still are', () => {
+  for (const text of [
+    'Question about invoice 2291\nBest regards, Hans\nNordlicht GmbH\nUSt-IdNr. DE123456789\nKind regards',
+    'VAT IT12345678901 Via Roma 12 20121 Milano',
+    'VAT ID: DE811234567 Amtsgericht Hamburg HRB 12345',
+    'VAT BE0123456789 Bank details unchanged.',
+  ]) {
+    assert.deepEqual(badIbansIn(text), [], text);
+    assert.deepEqual(ibansIn(text), [], text);
+  }
+  assert.deepEqual(ibansIn('VAT BE0123456789 Bank details unchanged. New IBAN: DE89 3704 0044 0532 0130 00'), ['DE89370400440532013000']);
+  assert.deepEqual(ibansIn('IBAN DE89-3704-0044-0532-0130-00, or DE89 37040044 0532013000'), ['DE89370400440532013000', 'DE89370400440532013000']);
+  assert.deepEqual(badIbansIn('IBAN DE89-3704-0044-0532-0130-01'), ['DE89370400440532013001']);
+});
+
 test('a ticket whose only account fails its check digits: the panel says so, logs nothing and comments nothing', async () => {
   const { store, jira } = await site();
   const key = jira.ticket('Bank change\nLuma Print here: from today please pay DE89 3704 0044 0532 0130 01.');

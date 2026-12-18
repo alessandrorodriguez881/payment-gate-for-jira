@@ -349,15 +349,17 @@ export async function checkPaymentFile(store: Store, text: string, by: string) {
  * The same payment twice in one file (18-dec, a curious judge's try: a copied line was "PAY" twice): a
  * line with the same supplier, account, amount and currency as an earlier one. Not a gate decision, since
  * a file has no invoice numbers and two equal invoices happen, but whoever approves the file, or reads the
- * bank's export, sees it.
+ * bank's export, sees it. A line with no currency is paid in the account's own, so it matches any.
  */
 export function repeatedPayments(lines: { line: number; vendorId?: string; iban: string; typed?: string; amount: number; currency?: string }[]): string[] {
-  const first = new Map<string, number>();
+  const seen = new Map<string, { line: number; currency: string }[]>();
   return lines.flatMap((l) => {
-    const key = [l.vendorId ?? '', normalizeIban(l.typed ?? l.iban), Math.round(l.amount * 100), (l.currency ?? '').toUpperCase()].join('|');
-    const at = first.get(key);
-    if (at === undefined) { first.set(key, l.line); return []; }
-    return [`Line ${l.line} repeats line ${at}: same supplier, account, amount and currency.`];
+    const key = [l.vendorId ?? '', normalizeIban(l.typed ?? l.iban), Math.round(l.amount * 100)].join('|');
+    const currency = (l.currency ?? '').toUpperCase();
+    const earlier = seen.get(key) ?? [];
+    const at = earlier.find((e) => !e.currency || !currency || e.currency === currency);
+    seen.set(key, [...earlier, { line: l.line, currency }]);
+    return at ? [`Line ${l.line} repeats line ${at.line}: same supplier, account, amount and currency.`] : [];
   });
 }
 
@@ -509,7 +511,13 @@ const accountText = (x: unknown) => (typeof x === 'string' ? x : typeof x === 'n
  * "0x10" or [5]. At most 2 decimals, as in a payment file (18-dec: 1200.555 was PAY for an agent and a line
  * "not read" in a file, so the paths did not ask the same rules).
  */
-const cents2 = (x: number) => Number.isFinite(x) && Math.abs(Math.round(x * 100) - x * 100) < 1e-6;
+// A whole number of cents, up to the rounding of binary numbers (0.1 + 0.2 is 0.30), with a margin that
+// grows with the amount (18-dec review: a fixed one turned 289058989.28 into "more than 2 decimals").
+const cents2 = (x: number) => {
+  if (!Number.isFinite(x)) return false;
+  const c = x * 100;
+  return Math.abs(Math.round(c) - c) <= 8 * Number.EPSILON * Math.max(1, Math.abs(c));
+};
 export const agentAmount = (x: unknown) => (typeof x === 'number' ? (cents2(x) ? x : Number.NaN) : typeof x === 'string' ? (parseAmount(x) ?? Number.NaN) : Number.NaN);
 /** An invoice number as an agent sent it: trimmed, one space between words, upper case, at most 64 characters. */
 export const invoiceRef = (x: unknown) => (typeof x === 'string' || (typeof x === 'number' && Number.isFinite(x)) ? String(x).trim().replace(/\s+/g, ' ').toUpperCase().slice(0, 64) : '');

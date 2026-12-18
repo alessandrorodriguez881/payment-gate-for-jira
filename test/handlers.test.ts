@@ -82,7 +82,7 @@ test('each step is tied to the exact change: another account after the approvals
   const done = await recordStep(s, 'V-NORD', { kind: 'approve' }, 'controller', NOW);
   assert.equal(done.ok && done.status.state, 'VERIFIED');
   // The approvals cleared that account, and only that one.
-  const other = 'GB33BUKB20201555555555';
+  const other = 'GB75DEMO20201555555555'; // a made-up bank code (DEMO), valid check digits
   assert.equal((await canPayTool(s, { vendorId: 'V-NORD', iban: cr('CR-3').newIban, amount: 6_400 }, 'agent-a')).decision, 'PAY');
   assert.equal((await canPayTool(s, { vendorId: 'V-NORD', iban: other, amount: 6_400 }, 'agent-a')).decision, 'BLOCK');
   // Someone asks for yet another account after the approvals: a new change, on hold, with nothing carried over.
@@ -227,12 +227,16 @@ test('fresh-eyes review (24-nov): the daily mandate counts across name and ID lo
   assert.equal((await canPayTool(store, { vendorId: 'Bluewave', iban: blue.verifiedIban, amount: 20_000 }, 'agent-x', NOW)).decision, 'PAY');
   assert.equal((await canPayTool(store, { vendorId: 'V-BLUE', iban: blue.verifiedIban, amount: 10_000 }, 'agent-x', NOW)).decision, 'ESCALATE');
   // 1200.555 and 0.001 (18-dec): a payment file does not read them, so an agent's call does not either.
-  for (const amount of [true, '0x10', [5], '1e3', '1.250', null, {}, 1200.555, 0.001, '1200.555'] as unknown[]) {
+  for (const amount of [true, '0x10', [5], '1e3', '1.250', null, {}, 1200.555, 0.001, '1200.555', 1e-9, 100.000000001] as unknown[]) {
     const d = await canPayTool(store, { vendorId: 'V-BLUE', iban: blue.verifiedIban, amount: amount as number }, 'agent-y', NOW);
     assert.equal(d.decision, 'BLOCK', JSON.stringify(amount));
     assert.match(d.reasons[0], /greater than zero, with at most 2 decimals/);
   }
   assert.equal((await canPayTool(store, { vendorId: 'V-BLUE', iban: blue.verifiedIban, amount: 0.1 + 0.2 }, 'agent-z', NOW)).decision, 'PAY', '0.30000000000000004 is 0.30');
+  // 18-dec review: a fixed margin made about 1 in 10 two-decimal amounts above 100 million "finer than a cent".
+  const big = await canPayTool(store, { vendorId: 'V-BLUE', iban: blue.verifiedIban, amount: 289058989.28 }, 'agent-z', NOW);
+  assert.equal(big.decision, 'ESCALATE', JSON.stringify(big));
+  assert.ok(!big.reasons.some((r) => /at most 2 decimals/.test(r)), JSON.stringify(big.reasons));
   assert.equal((await canPayTool(store, { vendorId: 'V-BLUE', iban: blue.verifiedIban, amount: '12,900.50' as unknown as number }, 'agent-y', NOW)).decision, 'PAY');
   assert.equal(await store.getMandateUsed('agent-y', NOW.slice(0, 10)), 12_900.5, 'only the cleared payment was counted');
 });

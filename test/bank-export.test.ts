@@ -165,6 +165,10 @@ test('the same payment twice (18-dec): the file check and the export comment nam
   assert.deepEqual(check.repeats, ['Line 4 repeats line 2: same supplier, account, amount and currency.']);
   // Another amount is not a repeat, and a file without one has no list.
   assert.equal((await checkPaymentFile(store, file.replace('12.900,00', '12.900,01'), JUDGE)).repeats, undefined);
+  // A line with no currency is paid in the account's own (18-dec review): it matches EUR, and USD does not.
+  const blank = file.replace(/12\.900,00;EUR$/, '12.900,00;');
+  assert.deepEqual((await checkPaymentFile(store, blank, JUDGE)).repeats, ['Line 4 repeats line 2: same supplier, account, amount and currency.']);
+  assert.equal((await checkPaymentFile(store, file.replace(/12\.900,00;EUR$/, '12.900,00;USD'), JUDGE)).repeats, undefined);
   assert.equal((await checkPaymentFile(store, samplePaymentFile('csv'), JUDGE)).repeats, undefined);
 
   const key = jira.ticket('BANK EXPORT 10-Dec-2026', file);

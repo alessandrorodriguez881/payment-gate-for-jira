@@ -138,8 +138,10 @@ const RANK = { SIGNED: 0, WAITING: 1, STOPPED: 2 } as const;
 export async function verifyFile(store: Store, text: string, viewer: string) {
   if (!text.trim()) return { verdict: 'EMPTY' as const, message: 'Paste the file you are about to upload.' };
   // The signature chosen or pasted instead of the file (18-dec, a curious judge's try): the answer was
-  // "Missing columns: iban, amount". Say what it is.
-  if (/^-----BEGIN PAYMENT GATE STATEMENT-----|^Payment Gate for Jira: file for the bank, signed/m.test(text)) {
+  // "Missing columns: iban, amount". Say what it is. Only at the very start (after blank lines or a BOM,
+  // which \s covers): the same words in a comment inside a changed pain.001 must not turn "changed" into
+  // "not the file" (18-dec review).
+  if (/^\s*(?:-----BEGIN PAYMENT GATE STATEMENT-----|Payment Gate for Jira: file for the bank, signed)/.test(text)) {
     return { verdict: 'NOT_THE_FILE' as const, message: 'This is the signature that goes next to the file, not the file for the bank. Choose or paste the file itself (CSV or SEPA pain.001): the signature names its SHA-256, so the two are checked together.' };
   }
   const sha256 = fileHash(text);

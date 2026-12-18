@@ -110,12 +110,24 @@ test('verify: the signature chosen or pasted instead of the file is named as suc
   assert.ok(signed.ok);
   const rec = (await store.getRelease(first.release.id))!;
   // The page's answer was "Missing columns: iban, amount" (a curious-judge run in the browser demo).
-  for (const wrong of [signed.release.signatureFile!, rec.statement!, `\r\n${signed.release.signatureFile!.replace(/\n/g, '\r\n')}`]) {
+  for (const wrong of [signed.release.signatureFile!, rec.statement!, `\r\n${signed.release.signatureFile!.replace(/\n/g, '\r\n')}`, `﻿${signed.release.signatureFile!}`]) {
     const v = await verifyFile(store, wrong, 'carol');
     assert.equal(v.verdict, 'NOT_THE_FILE');
     assert.ok('message' in v && /not the file for the bank/.test(v.message), JSON.stringify(v));
   }
   assert.equal((await verifyFile(store, signed.release.file!, 'carol')).verdict, 'SIGNED');
+});
+
+// 18-dec review: the signature's words inside a comment of a changed pain.001 (banks skip comments) made
+// the answer "not the file" (yellow) instead of "changed" (red), and the changed line was no longer named.
+test('verify: the signature\'s words hidden in a comment do not turn a changed file into "not the file"', async () => {
+  const { store } = await demo();
+  const r = await signedSample(store);
+  assert.ok(r.tampered && r.file);
+  const hide = (xml: string) => xml.replace(/(<\?xml[^>]*\?>)/, '$1\n<!--\nPayment Gate for Jira: file for the bank, signed\n-->');
+  assert.notEqual(hide(r.tampered!), r.tampered, 'the comment went in');
+  assert.equal((await verifyFile(store, hide(r.tampered!), 'carol')).verdict, 'CHANGED');
+  assert.notEqual((await verifyFile(store, hide(r.file!), 'carol')).verdict, 'NOT_THE_FILE');
 });
 
 test('verify: the fraudster account slipped into line 1 is named, with what the gate says about it', async () => {
