@@ -137,6 +137,11 @@ const RANK = { SIGNED: 0, WAITING: 1, STOPPED: 2 } as const;
  */
 export async function verifyFile(store: Store, text: string, viewer: string) {
   if (!text.trim()) return { verdict: 'EMPTY' as const, message: 'Paste the file you are about to upload.' };
+  // The signature chosen or pasted instead of the file (18-dec, a curious judge's try): the answer was
+  // "Missing columns: iban, amount". Say what it is.
+  if (/^-----BEGIN PAYMENT GATE STATEMENT-----|^Payment Gate for Jira: file for the bank, signed/m.test(text)) {
+    return { verdict: 'NOT_THE_FILE' as const, message: 'This is the signature that goes next to the file, not the file for the bank. Choose or paste the file itself (CSV or SEPA pain.001): the signature names its SHA-256, so the two are checked together.' };
+  }
   const sha256 = fileHash(text);
   const all = await store.listReleases();
   const exact = all.filter((r) => r.sha256 === sha256).sort((a, b) => RANK[a.state] - RANK[b.state])[0];

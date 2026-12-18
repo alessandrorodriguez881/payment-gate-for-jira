@@ -102,6 +102,22 @@ test('four eyes: the person who approved cannot sign too; a second person (here 
   assert.equal((await verifyFile(store, `﻿${signed.release.file!.replace(/\n/g, '\r\n')}\r\n`, 'carol')).verdict, 'SIGNED');
 });
 
+test('verify: the signature chosen or pasted instead of the file is named as such, not read as a payment file (18-dec)', async () => {
+  const { store } = await demo();
+  const first = await approveFile(store, samplePaymentFile('csv'), 'alice', NOW);
+  assert.ok(first.ok);
+  const signed = await approveRelease(store, first.release.id, 'alice', LATER, 'demo-cfo');
+  assert.ok(signed.ok);
+  const rec = (await store.getRelease(first.release.id))!;
+  // The page's answer was "Missing columns: iban, amount" (a curious-judge run in the browser demo).
+  for (const wrong of [signed.release.signatureFile!, rec.statement!, `\r\n${signed.release.signatureFile!.replace(/\n/g, '\r\n')}`]) {
+    const v = await verifyFile(store, wrong, 'carol');
+    assert.equal(v.verdict, 'NOT_THE_FILE');
+    assert.ok('message' in v && /not the file for the bank/.test(v.message), JSON.stringify(v));
+  }
+  assert.equal((await verifyFile(store, signed.release.file!, 'carol')).verdict, 'SIGNED');
+});
+
 test('verify: the fraudster account slipped into line 1 is named, with what the gate says about it', async () => {
   const { store } = await demo();
   const r = await signedSample(store);

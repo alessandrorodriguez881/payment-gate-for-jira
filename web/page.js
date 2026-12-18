@@ -425,6 +425,7 @@
   async function verify() {
     const v = await R.verifyFile(store, verifyBox.value, YOU);
     if (v.verdict === 'EMPTY') { $('verify-answer').replaceChildren(message('info', 'Nothing to verify', para(v.message))); return; }
+    if (v.verdict === 'NOT_THE_FILE') { $('verify-answer').replaceChildren(h('div', { style: 'margin-top:12px' }, message('warning', 'This is the signature, not the file', para(v.message)))); return; }
     const [tone, title, text] = VERDICT[v.verdict] ?? ['danger', 'Do not upload it', v.verdict];
     $('verify-answer').replaceChildren(h('div', { style: 'margin-top:12px' }, message(tone, title, para(text),
       v.changes && h('div', {}, h('strong', {}, 'What changed'), list(v.changes)),

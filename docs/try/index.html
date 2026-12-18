@@ -2693,6 +2693,11 @@ const RANK = { SIGNED: 0, WAITING: 1, STOPPED: 2 };
 async function verifyFile(store, text, viewer) {
     if (!text.trim())
         return { verdict: 'EMPTY', message: 'Paste the file you are about to upload.' };
+    // The signature chosen or pasted instead of the file (18-dec, a curious judge's try): the answer was
+    // "Missing columns: iban, amount". Say what it is.
+    if (/^-----BEGIN PAYMENT GATE STATEMENT-----|^Payment Gate for Jira: file for the bank, signed/m.test(text)) {
+        return { verdict: 'NOT_THE_FILE', message: 'This is the signature that goes next to the file, not the file for the bank. Choose or paste the file itself (CSV or SEPA pain.001): the signature names its SHA-256, so the two are checked together.' };
+    }
     const sha256 = (0, release_1.fileHash)(text);
     const all = await store.listReleases();
     const exact = all.filter((r) => r.sha256 === sha256).sort((a, b) => RANK[a.state] - RANK[b.state])[0];
@@ -4890,6 +4895,7 @@ globalThis.PaymentGate = { store: load("src/forge/store.ts"), handlers: load("sr
   async function verify() {
     const v = await R.verifyFile(store, verifyBox.value, YOU);
     if (v.verdict === 'EMPTY') { $('verify-answer').replaceChildren(message('info', 'Nothing to verify', para(v.message))); return; }
+    if (v.verdict === 'NOT_THE_FILE') { $('verify-answer').replaceChildren(h('div', { style: 'margin-top:12px' }, message('warning', 'This is the signature, not the file', para(v.message)))); return; }
     const [tone, title, text] = VERDICT[v.verdict] ?? ['danger', 'Do not upload it', v.verdict];
     $('verify-answer').replaceChildren(h('div', { style: 'margin-top:12px' }, message(tone, title, para(text),
       v.changes && h('div', {}, h('strong', {}, 'What changed'), list(v.changes)),
