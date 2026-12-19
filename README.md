@@ -108,7 +108,7 @@ One gate, in three moments:
 
 2. **Until separate people verify the change:**
    - **Holds the supplier:** a call-back to the number on file, by someone other than the requester. A risky change also needs a third person to confirm it (someone on the supplier's colleague list, where it has one) and two approvers, none of them the requester or the caller.
-   - **Answers every payer with the same rules:** `can-pay` gives PAY, HOLD, BLOCK or ESCALATE to people, the Rovo agent, outside AI agents over MCP and, once an admin adds it to the workflow, a Jira validator that stops the payment run.
+   - **Answers every payer with the same rules:** `can-pay` gives PAY, HOLD, BLOCK or ESCALATE to people, the Rovo agent, outside AI agents over MCP and, once an admin adds it to the workflow, a Jira validator that stops the payment run. For an AI agent it is a check before the payment, not a lookup: the agent gets the decision itself, not guidance to weigh, and above its daily mandate the answer is ESCALATE, for a person to release.
    - **Keeps the trail in Jira:** a comment for each step, and JQL searches such as `paymentGateState = ON_HOLD`.
    - **Looks back 90 days,** on the day it is installed: one button on the app's page reads the newest 100 tickets of the last 90 days and lists those that give a new account for a known supplier, with the ones nobody logged in the gate at the top (read as you, nothing changed).
 
