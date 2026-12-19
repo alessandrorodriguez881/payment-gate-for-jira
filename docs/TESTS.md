@@ -7,7 +7,7 @@ Node.js 24 or later (`npm install` only adds the Forge SDK; the rules and their 
 npm test
 npm run bench
 ```
-`npm test` runs 304 tests:
+`npm test` runs 309 tests:
 - `test/core.test.ts`: the rules, with planted cases;
 - `test/demo-script.test.ts`: `npm run demo` (14-dec) tells the Luma story offline as the README says: the ticket read, Luma on hold with the order to AI assistants as a sign, HOLD for the fooled agent, the payment file (1 payable), the two approvals and the signature, and the changed copy refused.
 - `test/policy-doc.test.ts`: `docs/POLICY.md` matches the rules in the code (`npm run policy-doc`, 14-dec).
@@ -24,6 +24,7 @@ npm run bench
 - `test/contact-change.test.ts` (15-dec): a new phone or email domain in the ERP file is not applied, but for 30 days it is the recent-contact-change sign on a bank-detail change; an open change is checked again with it (it becomes elevated, its issue gets a comment, the steps already recorded still count, and it is never stuck); details an earlier import showed are not dated again, even after a file with empty cells or with part of them left out; an empty cell, 0049 or (0) for +49, or a domain the file leaves out is no new detail; the sign lasts exactly 30 days;
 - `test/import-example.test.ts`: that example (Kite Freight) in detail: valid test data, a second import changes nothing, found by name, PAY in a payment file without changing the sample files' answers, and a change for it stays on hold, because the Demo personas only act on the demo's own suppliers;
 - `test/inputs.test.ts`: the "Report a change" form (the person who sends it is the requester, even though the app creates the issue) and the payment file (CSV or SEPA pain.001) checked line by line and turned into a payment run. A judge's own export is read whatever its columns are called: the headers of a bank portal, an ERP, SAP ("Amount in LC"), a German bank ("Betrag in EUR") and a Spanish bank ("Importe (€)"), and a supplier list with "Company name" or "IBAN (verified)";; an account pasted in the message of the form reaches Jira masked (14-dec).
+- `test/create-permission.test.ts` (19-dec, security review): "Report a change" and "Create the payment run" create their Jira issue as the app, so the gate first asks Jira, as the person, whether they may create issues in that project. Without that permission, or if Jira cannot answer, nothing is created and no supplier goes on hold; Forge's "Allow access" prompt is passed on to the page.
 - `test/fresh-eyes.test.ts`: the ways a fresh-eyes review (21-nov) found to fool the gate, each now refused: a decoy account hidden in a SEPA file, an import that would make a held or rejected fraud account payable, an elevated change on an imported supplier that could never be finished, and buttons on a second request that would always fail.
 - `test/skill.test.ts`: the answers quoted in the skill for other AI agents are the gate's own words, so the skill never teaches an answer the gate does not give;
 - `test/policy-page.test.ts`: the Confluence policy page has a section for every rule the gate can cite, with the same numbers as the code; a page the app lost track of is found again, not duplicated; without Confluence the gate shows the rule numbers without links;

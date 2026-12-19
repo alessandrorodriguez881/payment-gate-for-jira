@@ -26,6 +26,12 @@ export interface JiraPort {
    * Jira answers for the calling person only, so accountId must be the caller's.
    */
   isAdmin(accountId: string): Promise<boolean>;
+  /**
+   * Whether the person calling may create issues in that project (security review, 19-dec). The app
+   * creates the issue itself, so it asks Jira first, as the person, and never creates one the person could
+   * not. Optional, so the test fakes without it still work; ForgeJira has it.
+   */
+  canCreateIn?(projectKey: string): Promise<boolean>;
   // The trail on the issue (8-dec). Optional, so a port without them (the older test fakes) still works:
   /** A comment by the app. */
   addComment?(issueKey: string, note: Note): Promise<void>;
@@ -121,6 +127,14 @@ export class ForgeJira implements JiraPort {
     if (!res.ok) throw new Error(`Jira permission check failed (${res.status})`);
     const body = (await res.json()) as { permissions?: Record<string, { havePermission?: boolean }> };
     return body.permissions?.ADMINISTER?.havePermission === true;
+  }
+
+  // The same call, as the person, for one project (19-dec): Jira's "Create work items" permission there.
+  async canCreateIn(projectKey: string) {
+    const res = await api.asUser().requestJira(route`/rest/api/3/mypermissions?projectKey=${projectKey}&permissions=CREATE_ISSUES`, { headers: { Accept: 'application/json' } });
+    if (!res.ok) throw new Error(`Jira permission check failed (${res.status})`);
+    const body = (await res.json()) as { permissions?: Record<string, { havePermission?: boolean }> };
+    return body.permissions?.CREATE_ISSUES?.havePermission === true;
   }
 
   async addComment(issueKey: string, note: Note) {

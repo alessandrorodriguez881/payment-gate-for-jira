@@ -627,6 +627,8 @@ export async function reportChange(store: Store, jira: JiraPort, form: ChangeFor
   const { rec, req } = f;
   const project = await jira.findProject();
   if (!project) return { ok: false as const, message: 'No Jira project found. Create any project (for example "Supplier payments", key PAY) first.' };
+  const refused = await createRefused(jira, project);
+  if (refused) return { ok: false as const, message: refused };
   const issueKey = await createWithRecord(store, jira, {
     project,
     summary: `Bank-detail change: ${rec.vendor.name}`,
@@ -702,6 +704,8 @@ export async function runFromFile(store: Store, jira: JiraPort, text: string, ac
   if (!check.rows.length) return { ok: false as const, message: 'The file has no payments.' };
   const project = await jira.findProject();
   if (!project) return { ok: false as const, message: 'No Jira project found. Create any project (for example "Supplier payments", key PAY) first.' };
+  const refused = await createRefused(jira, project);
+  if (refused) return { ok: false as const, message: refused };
   const s = check.summary;
   const issueKey = await createWithRecord(store, jira, {
     project,
@@ -815,6 +819,23 @@ export async function adminOnly<T>(jira: JiraPort, accountId: string, what: stri
   try { admin = await jira.isAdmin(accountId); } catch (e) { if (needsConsent(e)) throw e; }
   if (!admin) return { ok: false as const, adminOnly: true as const, message: ADMIN_ONLY(what, why) };
   return fn();
+}
+
+/**
+ * The issues the app creates for a person ("Report a change", "Create the payment run") are created as
+ * the app, so it first asks Jira, as that person, whether they may create issues in that project
+ * (security review, 19-dec). If Jira cannot answer, nothing is created; Forge's consent prompt is passed on.
+ */
+export const CANNOT_CREATE = (key: string) =>
+  `You cannot create issues in ${key}, so the payment gate will not create one for you. Ask a Jira admin for the "Create work items" permission in ${key}.`;
+async function createRefused(jira: JiraPort, project: { key: string }): Promise<string | undefined> {
+  if (!jira.canCreateIn) return undefined;
+  try {
+    return (await jira.canCreateIn(project.key)) ? undefined : CANNOT_CREATE(project.key);
+  } catch (e) {
+    if (needsConsent(e)) throw e;
+    return `Jira could not say whether you can create issues in ${project.key}, so nothing was created. Try again in a minute.`;
+  }
 }
 
 /** For the page only: true, false, or undefined when Jira has not answered yet (no consent yet). */

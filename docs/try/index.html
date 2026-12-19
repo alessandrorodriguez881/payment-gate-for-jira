@@ -2899,7 +2899,7 @@ async function verifyFile(store, text, viewer) {
 "src/forge/site.ts": [{"node:crypto":"web/shims/node-crypto.ts","../core/iban":"src/core/iban.ts","../core/demo-data":"src/core/demo-data.ts","./handlers":"src/forge/handlers.ts","../core/policy-text":"src/core/policy-text.ts","./policy-page":"src/forge/policy-page.ts","./panel-model":"src/forge/panel-model.ts","./issue-notes":"src/forge/issue-notes.ts","../core/request-draft":"src/core/request-draft.ts"}, function (require, module, exports) {
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.ADMIN_ONLY = exports.TRUST = exports.BANK_EXPORT_NOTE = exports.BANK_EXPORT_FIRST = exports.BANK_EXPORT = exports.DEMO_HISTORY = exports.TRY_IT_TICKET = exports.SITE_DEMO_REQUESTS = exports.isDemoSupplier = exports.PERSONAS = exports.OLD_RUN = exports.RUN_PROP = exports.REQUEST_PROP = void 0;
+exports.CANNOT_CREATE = exports.ADMIN_ONLY = exports.TRUST = exports.BANK_EXPORT_NOTE = exports.BANK_EXPORT_FIRST = exports.BANK_EXPORT = exports.DEMO_HISTORY = exports.TRY_IT_TICKET = exports.SITE_DEMO_REQUESTS = exports.isDemoSupplier = exports.PERSONAS = exports.OLD_RUN = exports.RUN_PROP = exports.REQUEST_PROP = void 0;
 exports.takeIn = takeIn;
 exports.appIssue = appIssue;
 exports.viewerFor = viewerFor;
@@ -3520,6 +3520,9 @@ async function reportChange(store, jira, form, accountId, now, token = (0, node_
     const project = await jira.findProject();
     if (!project)
         return { ok: false, message: 'No Jira project found. Create any project (for example "Supplier payments", key PAY) first.' };
+    const refused = await createRefused(jira, project);
+    if (refused)
+        return { ok: false, message: refused };
     const issueKey = await createWithRecord(store, jira, {
         project,
         summary: `Bank-detail change: ${rec.vendor.name}`,
@@ -3604,6 +3607,9 @@ async function runFromFile(store, jira, text, accountId, now) {
     const project = await jira.findProject();
     if (!project)
         return { ok: false, message: 'No Jira project found. Create any project (for example "Supplier payments", key PAY) first.' };
+    const refused = await createRefused(jira, project);
+    if (refused)
+        return { ok: false, message: refused };
     const s = check.summary;
     const issueKey = await createWithRecord(store, jira, {
         project,
@@ -3719,6 +3725,25 @@ async function adminOnly(jira, accountId, what, fn, why = exports.TRUST) {
     if (!admin)
         return { ok: false, adminOnly: true, message: (0, exports.ADMIN_ONLY)(what, why) };
     return fn();
+}
+/**
+ * The issues the app creates for a person ("Report a change", "Create the payment run") are created as
+ * the app, so it first asks Jira, as that person, whether they may create issues in that project
+ * (security review, 19-dec). If Jira cannot answer, nothing is created; Forge's consent prompt is passed on.
+ */
+const CANNOT_CREATE = (key) => `You cannot create issues in ${key}, so the payment gate will not create one for you. Ask a Jira admin for the "Create work items" permission in ${key}.`;
+exports.CANNOT_CREATE = CANNOT_CREATE;
+async function createRefused(jira, project) {
+    if (!jira.canCreateIn)
+        return undefined;
+    try {
+        return (await jira.canCreateIn(project.key)) ? undefined : (0, exports.CANNOT_CREATE)(project.key);
+    }
+    catch (e) {
+        if (needsConsent(e))
+            throw e;
+        return `Jira could not say whether you can create issues in ${project.key}, so nothing was created. Try again in a minute.`;
+    }
 }
 /** For the page only: true, false, or undefined when Jira has not answered yet (no consent yet). */
 async function adminStatus(jira, accountId) {
