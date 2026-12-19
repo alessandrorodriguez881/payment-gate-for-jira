@@ -434,7 +434,7 @@ const ImportSuppliers = ({ onDone, admin }) => {
 // limit?"). Only "Set up demo" wrote it before, so a site with real suppliers and no demo answered ESCALATE
 // to every agent payment. A Jira admin changes it (checked on the server, agent-limit.ts); anyone sees it,
 // what the gate cleared for agents today, and who changed it last.
-const money = (n) => Number(n).toLocaleString('en-US', { maximumFractionDigits: 2 });
+const limitText = (n) => Number(n).toLocaleString('en-US', { maximumFractionDigits: 2 });
 const AgentLimit = ({ admin, version }) => {
   const [view, setView] = useState(undefined);
   const [limit, setLimit] = useState('');
@@ -456,27 +456,27 @@ const AgentLimit = ({ admin, version }) => {
         ? <SectionMessage appearance="error"><Text>{view.error}</Text></SectionMessage>
         : view === undefined
           ? <Spinner label="Loading the limit" />
-          : <Text>Now: <Strong>{money(view.limit)}</Strong> a day for each agent account.{view.limit === 0 ? ' With 0, every agent payment needs a person.' : ''}</Text>}
+          : <Text>Now: <Strong>{limitText(view.limit)}</Strong> a day for each agent account.{view.limit === 0 ? ' With 0, every agent payment needs a person.' : ''}</Text>}
       <Label labelFor="agent-limit">New daily limit</Label>
       <Textfield id="agent-limit" placeholder="25000" onChange={(e) => setLimit(e.target.value)} />
       <Text>In the invoice currency, as the agent sends it: amounts are not converted. 0 means every agent payment needs a person. "Set up demo" sets 25,000.</Text>
       {admin === false && <AdminOnly what="change the AI agents' daily limit" />}
       <Box><Button isDisabled={busy || !limit.trim() || admin === false} onClick={save}>Save the limit</Button></Box>
       {saved && (saved.ok
-        ? <SectionMessage appearance="success"><Text>{`Saved: ${money(saved.limit)} a day (it was ${money(saved.before)}). The next can-pay call uses it, and what the gate cleared for agents today still counts.`}</Text></SectionMessage>
+        ? <SectionMessage appearance="success"><Text>{`Saved: ${limitText(saved.limit)} a day (it was ${limitText(saved.before)}). The next can-pay call uses it, and what the gate cleared for agents today still counts.`}</Text></SectionMessage>
         : <SectionMessage appearance="error"><Text>{saved.message}</Text></SectionMessage>)}
       {view?.today && (
         <Stack space="space.100">
           <Heading size="xsmall">{`Cleared for AI agents today (${view.day}, UTC)`}</Heading>
           {view.today.length === 0
             ? <Text>Nothing yet today.</Text>
-            : view.today.map((t) => <Text key={t.accountId}>{t.known ? <User accountId={t.accountId} /> : 'Calls with no Jira account'}{`: ${money(t.amount)} of ${money(view.limit)}`}</Text>)}
+            : view.today.map((t) => <Text key={t.accountId}>{t.known ? <User accountId={t.accountId} /> : 'Calls with no Jira account'}{`: ${limitText(t.amount)} of ${limitText(view.limit)}`}</Text>)}
         </Stack>
       )}
       {view?.changes?.length > 0 && (
         <Stack space="space.100">
           <Heading size="xsmall">Last changes</Heading>
-          {view.changes.map((c) => <Text key={`${c.at}-${c.limit}`}>{`${when(c.at)} · `}{c.via === 'demo' ? '"Set up demo"' : <User accountId={c.by} />}{` · ${money(c.before)} → ${money(c.limit)}`}</Text>)}
+          {view.changes.map((c) => <Text key={`${c.at}-${c.limit}`}>{`${when(c.at)} · `}{c.via === 'demo' ? '"Set up demo"' : <User accountId={c.by} />}{` · ${limitText(c.before)} → ${limitText(c.limit)}`}</Text>)}
         </Stack>
       )}
     </Stack>
