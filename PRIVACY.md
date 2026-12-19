@@ -35,7 +35,7 @@ The data the demo creates is invented: the companies, people, phone numbers and 
 
 ## Who can see the data
 
-- **People on your site** who can see the Jira issues and the app's panels.
+- **People on your site** who can see the Jira issues and the app's panels. A bank export forwarded to Jira keeps its full accounts in the issue's description, as it came: keep those issues where only the payments team can see them (a restricted project or an issue security level).
 - **Not us.** The version of the app that customers install has no way for the developer to read your app storage.
 - **App logs:** the app writes short technical log lines: an issue key, the gate's result, or a short error message that can include a supplier's name. Atlassian's Forge platform may show these lines to the developer under Atlassian's own rules for app logs. We use them only to fix faults.
 
