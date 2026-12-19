@@ -1724,15 +1724,19 @@ const caller_1 = require("./caller");
 exports.DEMO_AGENT_LIMIT = 25_000;
 /** A daily limit above this is a typing slip, not a policy: the page says so instead of saving it. */
 exports.MAX_AGENT_LIMIT = 100_000_000;
-exports.LIMIT_FORMAT = 'Write the limit in digits, with a dot before the cents if there are any: 25000 or 25000.50.';
+exports.LIMIT_FORMAT = 'Write the limit in digits, with a dot before the cents if there are any: 25000, 25,000 or 25000.50.';
+const PLAIN = /^\d+(\.\d{1,2})?$/;
+// Thousands in groups of three, split by commas or spaces (a space, a no-break space or a thin one).
+const GROUPED = /^\d{1,3}([, \u00a0\u202f]\d{3})+(\.\d{1,2})?$/;
 /**
- * What the admin typed: digits, with spaces, commas or underscores between the thousands and at most two
- * decimals after a dot. "25.000" (three decimals) is refused, not read as 25: in Spain it means 25,000.
+ * What the admin typed: digits, with commas or spaces only between groups of three, and at most two
+ * decimals after a dot. A decimal comma is refused, not read another way: "25.000" is not 25 and "25,5"
+ * is not 255 (the fresh-eyes review of 19-dec found "25,5" saved as 255).
  */
 function readLimit(raw) {
     const text = typeof raw === 'number' ? String(raw) : typeof raw === 'string' ? raw.trim() : '';
-    const plain = text.replace(/[\s,_]/g, '');
-    if (!/^\d+(\.\d{1,2})?$/.test(plain))
+    const plain = PLAIN.test(text) ? text : GROUPED.test(text) ? text.replace(/[, \u00a0\u202f]/g, '') : undefined;
+    if (plain === undefined)
         return { ok: false, message: exports.LIMIT_FORMAT };
     const limit = Number(plain);
     if (!Number.isFinite(limit) || limit > exports.MAX_AGENT_LIMIT) {
@@ -1778,12 +1782,25 @@ async function setAgentLimit(store, raw, by, now) {
         return { ok: false, message: 'The gate is answering an AI agent right now. Save again in a few seconds.' };
     }
 }
-/** "Set up demo" sets the demo's limit, and the change is kept like any other. */
+/**
+ * "Set up demo" sets the demo's limit, and the change is kept like any other: under the same lock, so it
+ * cannot interleave with a Save. If an agent call holds the gate too long, the demo is set up anyway.
+ */
 async function setDemoLimit(store, now) {
-    const before = await store.getMandate('*');
-    await store.putMandate('*', exports.DEMO_AGENT_LIMIT);
-    if (before !== exports.DEMO_AGENT_LIMIT)
-        await store.addMandateChange({ at: now, limit: exports.DEMO_AGENT_LIMIT, before, via: 'demo' });
+    const write = async () => {
+        const before = await store.getMandate('*');
+        await store.putMandate('*', exports.DEMO_AGENT_LIMIT);
+        if (before !== exports.DEMO_AGENT_LIMIT)
+            await store.addMandateChange({ at: now, limit: exports.DEMO_AGENT_LIMIT, before, via: 'demo' });
+    };
+    try {
+        await store.withMandateLock(write);
+    }
+    catch (e) {
+        if (!(e instanceof store_1.MandateBusy))
+            throw e;
+        await write();
+    }
 }
 }],
 "src/forge/caller.ts": [{}, function (require, module, exports) {
@@ -2806,6 +2823,8 @@ async function approveRelease(store, id, accountId, now, actingAs) {
     const check = await (0, handlers_1.checkPaymentFile)(store, r.text, by);
     if (!check.ok || (0, release_1.fileHash)(r.text) !== r.sha256) {
         r.state = 'STOPPED';
+        r.stoppedAt = now;
+        r.stoppedBy = by;
         r.stopped = check.ok ? ['The stored file no longer matches its fingerprint.'] : [...check.rows.filter((x) => x.decision !== 'PAY').map(rowNote), ...check.rejected.map((x) => `Line ${x.line}: ${x.reason}`)];
         await store.putRelease(r);
         return { ok: false, stopped: true, message: 'Not signed: the gate checked the file again and some lines can no longer be paid.', release: releaseView(r, accountId) };

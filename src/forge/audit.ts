@@ -3,6 +3,7 @@
 // every step on them, ERP imports), each payment file (approvals, signature, or why it was stopped) and
 // each change to the AI agents' daily limit. Read-only. Bank accounts stay masked, as everywhere in the
 // app. A cell that a spreadsheet would run as a formula (= + - @ at the start) gets a leading apostrophe.
+import { maskAccountsIn } from '../core/iban';
 import type { Store } from './store';
 import { who } from './panel-model';
 
@@ -15,7 +16,8 @@ const APP = 'Payment Gate (the app)';
 /** The page shows the newest events with the people's names (Jira draws them from the account id). */
 export const AUDIT_RECENT = 10;
 
-const FORMULA = /^[=+\-@\t\r]/;
+// Also behind spaces, and the full-width signs (fresh-eyes review, 19-dec).
+const FORMULA = /^\s*[=+\-@\uFF1D\uFF0B\uFF0D\uFF20]|^[\t\r]/;
 export function csvCell(value: string): string {
   const safe = FORMULA.test(value) ? `'${value}` : value;
   return /[",\n\r]/.test(safe) ? `"${safe.replace(/"/g, '""')}"` : safe;
@@ -42,13 +44,17 @@ export async function auditTrail(store: Store): Promise<{ csv: string; rows: num
       rows.push({ at: r.signedAt, area: 'Payment file', subject, event: `Signed for the bank${r.fingerprint ? ` (key ${r.fingerprint})` : ''}`, by: APP });
     }
     if (r.state === 'STOPPED') {
-      rows.push({ at: r.approvals.at(-1)?.at ?? '', area: 'Payment file', subject, event: `Stopped at the second check: ${(r.stopped ?? []).join(' ')}`, by: APP });
+      // by: the person whose approval made the gate check the file again (before 19-dec, not kept: the app).
+      rows.push({ at: r.stoppedAt ?? r.approvals.at(-1)?.at ?? '', area: 'Payment file', subject, event: `Second approval refused: the gate checked the file again and stopped it. ${(r.stopped ?? []).join(' ')}`, by: r.stoppedBy ?? APP });
     }
   }
   for (const c of await store.getMandateChanges()) {
     const n = (x: number) => x.toLocaleString('en-US', { maximumFractionDigits: 2 });
     rows.push({ at: c.at, area: "AI agents' daily limit", subject: 'Every agent account', event: `${n(c.before)} → ${n(c.limit)}${c.via === 'demo' ? ' ("Set up demo")' : ''}`, by: c.by ?? 'Set up demo' });
   }
+  // Free text (a supplier's name, the name a payment file gives a payee) can hold an account: masked, as
+  // everywhere in the app (fresh-eyes review, 19-dec: a stopped file's note carried a full IBAN).
+  for (const r of rows) { r.subject = maskAccountsIn(r.subject); r.event = maskAccountsIn(r.event); }
   rows.sort((a, b) => a.at.localeCompare(b.at));
   // A person is their Atlassian account id (the app keeps no names); a demo persona or the app, by name.
   const events: AuditEvent[] = rows.map((r) => {

@@ -103,6 +103,8 @@ export async function approveRelease(store: Store, id: string, accountId: string
   const check = await checkPaymentFile(store, r.text, by);
   if (!check.ok || fileHash(r.text) !== r.sha256) {
     r.state = 'STOPPED';
+    r.stoppedAt = now;
+    r.stoppedBy = by;
     r.stopped = check.ok ? ['The stored file no longer matches its fingerprint.'] : [...check.rows.filter((x) => x.decision !== 'PAY').map(rowNote), ...check.rejected.map((x) => `Line ${x.line}: ${x.reason}`)];
     await store.putRelease(r);
     return { ok: false as const, stopped: true as const, message: 'Not signed: the gate checked the file again and some lines can no longer be paid.', release: releaseView(r, accountId) };

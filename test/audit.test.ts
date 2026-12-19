@@ -62,6 +62,35 @@ test('csvCell: a formula is never run by a spreadsheet, and commas and quotes st
   assert.equal(csvCell('say "hi"'), '"say ""hi"""');
   assert.equal(csvCell('=HYPERLINK("http://x")'), `"'=HYPERLINK(""http://x"")"`);
   assert.equal(csvCell('two\nlines'), '"two\nlines"');
+
+  // The fresh-eyes review of 19-dec: a formula behind spaces, and the full-width signs.
+  assert.equal(csvCell(' =1+1'), "' =1+1");
+  assert.equal(csvCell('\u00a0=1'), "'\u00a0=1");
+  assert.equal(csvCell('\uFF1D1+1'), "'\uFF1D1+1");
+  assert.equal(csvCell('\tx'), "'\tx");
+  assert.equal(csvCell('a = b'), 'a = b', 'an equals sign inside the text is fine');
+});
+
+test('a payee name in the file that holds an account never puts it in the CSV; a stopped file says whose approval stopped it, and when', async () => {
+  const store = new MemoryStore();
+  await setupDemo(store, at(0));
+  const blue = VENDORS.find((v) => v.id === 'V-BLUE')!;
+  const first = await approveFile(store, `name;iban;amount;currency\nPay DE89 3704 0044 0532 0130 00 now;${blue.verifiedIban};100.00;EUR`, CLERK, at(1));
+  assert.ok(first.ok && !first.already, JSON.stringify(first));
+  // Bluewave goes on hold before the second approval, so the second check stops the file.
+  const cr4 = CHANGE_REQUESTS.find((c) => c.req.id === 'CR-4')!.req;
+  assert.equal((await onChangeRequest(store, 'PAY-9', { ...cr4, id: 'CR-NEW' }, CLERK, at(2))).ok, true);
+  const second = await approveRelease(store, first.release.id, TREASURY, at(3));
+  assert.ok(!second.ok && 'stopped' in second, JSON.stringify(second));
+
+  const { csv } = await auditTrail(store);
+  const flat = csv.replace(/\s/g, '');
+  assert.ok(!flat.includes('DE89370400440532013000'), 'the account in the payee name is masked');
+  assert.ok(!flat.includes(cr4.newIban.replace(/\s/g, '')), 'the requested account is masked');
+  const stopped = csv.trimEnd().split('\n').map(cells).find((r) => /^Second approval refused/.test(r[3]));
+  assert.ok(stopped, csv);
+  assert.deepEqual([stopped[0], stopped[4], stopped[5]], [at(3), 'Atlassian account', TREASURY]);
+  assert.match(stopped[3], /DE\S*/, 'the masked account is still named');
 });
 
 test('the audit trail: every event oldest first, with who did it; persons by account id, demo personas by name', async () => {

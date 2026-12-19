@@ -23,6 +23,8 @@ export interface Release {
   approvals: { by: string; at: string }[];
   state: 'WAITING' | 'SIGNED' | 'STOPPED';
   stopped?: string[];               // why the second check stopped it
+  stoppedAt?: string;               // when, and whose approval made the gate check again (19-dec)
+  stoppedBy?: string;
   signedAt?: string;
   statement?: string;               // the text the app signed
   signature?: string;               // Ed25519 signature of the statement, base64

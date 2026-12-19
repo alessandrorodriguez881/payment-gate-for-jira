@@ -476,7 +476,7 @@ const AgentLimit = ({ admin, version }) => {
       {view?.changes?.length > 0 && (
         <Stack space="space.100">
           <Heading size="xsmall">Last changes</Heading>
-          {view.changes.map((c) => <Text key={`${c.at}-${c.limit}`}>{`${when(c.at)} · `}{c.via === 'demo' ? '"Set up demo"' : <User accountId={c.by} />}{` · ${limitText(c.before)} → ${limitText(c.limit)}`}</Text>)}
+          {view.changes.map((c, i) => <Text key={`${i}-${c.at}`}>{`${when(c.at)} · `}{c.via === 'demo' ? '"Set up demo"' : <User accountId={c.by} />}{` · ${limitText(c.before)} → ${limitText(c.limit)}`}</Text>)}
         </Stack>
       )}
     </Stack>

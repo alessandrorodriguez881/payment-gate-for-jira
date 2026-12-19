@@ -9,16 +9,20 @@ import { UNKNOWN_AGENT } from './caller';
 export const DEMO_AGENT_LIMIT = 25_000;
 /** A daily limit above this is a typing slip, not a policy: the page says so instead of saving it. */
 export const MAX_AGENT_LIMIT = 100_000_000;
-export const LIMIT_FORMAT = 'Write the limit in digits, with a dot before the cents if there are any: 25000 or 25000.50.';
+export const LIMIT_FORMAT = 'Write the limit in digits, with a dot before the cents if there are any: 25000, 25,000 or 25000.50.';
 
+const PLAIN = /^\d+(\.\d{1,2})?$/;
+// Thousands in groups of three, split by commas or spaces (a space, a no-break space or a thin one).
+const GROUPED = /^\d{1,3}([, \u00a0\u202f]\d{3})+(\.\d{1,2})?$/;
 /**
- * What the admin typed: digits, with spaces, commas or underscores between the thousands and at most two
- * decimals after a dot. "25.000" (three decimals) is refused, not read as 25: in Spain it means 25,000.
+ * What the admin typed: digits, with commas or spaces only between groups of three, and at most two
+ * decimals after a dot. A decimal comma is refused, not read another way: "25.000" is not 25 and "25,5"
+ * is not 255 (the fresh-eyes review of 19-dec found "25,5" saved as 255).
  */
 export function readLimit(raw: unknown): { ok: true; limit: number } | { ok: false; message: string } {
   const text = typeof raw === 'number' ? String(raw) : typeof raw === 'string' ? raw.trim() : '';
-  const plain = text.replace(/[\s,_]/g, '');
-  if (!/^\d+(\.\d{1,2})?$/.test(plain)) return { ok: false, message: LIMIT_FORMAT };
+  const plain = PLAIN.test(text) ? text : GROUPED.test(text) ? text.replace(/[, \u00a0\u202f]/g, '') : undefined;
+  if (plain === undefined) return { ok: false, message: LIMIT_FORMAT };
   const limit = Number(plain);
   if (!Number.isFinite(limit) || limit > MAX_AGENT_LIMIT) {
     return { ok: false, message: `A daily limit can be at most ${MAX_AGENT_LIMIT.toLocaleString('en-US')}.` };
@@ -70,9 +74,20 @@ export async function setAgentLimit(store: Store, raw: unknown, by: string, now:
   }
 }
 
-/** "Set up demo" sets the demo's limit, and the change is kept like any other. */
+/**
+ * "Set up demo" sets the demo's limit, and the change is kept like any other: under the same lock, so it
+ * cannot interleave with a Save. If an agent call holds the gate too long, the demo is set up anyway.
+ */
 export async function setDemoLimit(store: Store, now: string) {
-  const before = await store.getMandate('*');
-  await store.putMandate('*', DEMO_AGENT_LIMIT);
-  if (before !== DEMO_AGENT_LIMIT) await store.addMandateChange({ at: now, limit: DEMO_AGENT_LIMIT, before, via: 'demo' });
+  const write = async () => {
+    const before = await store.getMandate('*');
+    await store.putMandate('*', DEMO_AGENT_LIMIT);
+    if (before !== DEMO_AGENT_LIMIT) await store.addMandateChange({ at: now, limit: DEMO_AGENT_LIMIT, before, via: 'demo' });
+  };
+  try {
+    await store.withMandateLock(write);
+  } catch (e) {
+    if (!(e instanceof MandateBusy)) throw e;
+    await write();
+  }
 }

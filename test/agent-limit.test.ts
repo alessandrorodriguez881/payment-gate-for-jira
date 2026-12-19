@@ -19,11 +19,12 @@ const pay = (store: MemoryStore, amount: number, agent = 'agent-1', at = LATER) 
 const asAdmin = (store: MemoryStore, who: string, limit: unknown, at = LATER) =>
   adminOnly(jira, who, "change the AI agents' daily limit", () => setAgentLimit(store, limit, who, at));
 
-test('readLimit: digits with thousands separators and up to two decimals; "25.000" is refused, never read as 25', () => {
-  for (const [raw, limit] of [['25000', 25_000], ['25,000', 25_000], ['25 000', 25_000], ['25 000', 25_000], [' 10_000.5 ', 10_000.5], ['0', 0], [12_900.5, 12_900.5], ['100000000', MAX_AGENT_LIMIT]] as const) {
+test('readLimit: digits, thousands in groups of three and up to two decimals; "25.000" is never 25 and "25,5" never 255', () => {
+  for (const [raw, limit] of [['25000', 25_000], ['25,000', 25_000], ['25 000', 25_000], ['25\u00a0000', 25_000], ['25\u202f000', 25_000], [' 10,000.5 ', 10_000.5], ['1,000,000.25', 1_000_000.25], ['0', 0], [12_900.5, 12_900.5], ['100000000', MAX_AGENT_LIMIT]] as const) {
     assert.deepEqual(readLimit(raw), { ok: true, limit }, String(raw));
   }
-  for (const raw of ['25.000', '1.000.000', '-5', '-0', 'abc', '', '   ', '1e6', '0x10', '25,000.555', 'Infinity', 'NaN', null, undefined, true, [5], {}, -1, 1e21, Number.NaN]) {
+  // The fresh-eyes review of 19-dec: "25,5" was saved as 255 and "1,5" as 15. A decimal comma is refused now.
+  for (const raw of ['25,5', '1,5', '25000,50', '25,50', '1_0', '10_000', '1,00,000', '25,0000', ',000', '25,', '\uFF12\uFF15000', '25.000', '1.000.000', '-5', '-0', 'abc', '', '   ', '1e6', '0x10', '25,000.555', 'Infinity', 'NaN', null, undefined, true, [5], {}, -1, 1e21, Number.NaN]) {
     const r = readLimit(raw);
     assert.equal(r.ok, false, JSON.stringify(raw));
   }
