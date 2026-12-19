@@ -537,7 +537,7 @@ const Ready = ({ r }) => {
       <Stack space="space.150">
         <SectionMessage appearance="success" title={`Ready: ${r.ticket} is a fraud email forwarded to Jira`}>
           <Text>1. Open <Link href={`/browse/${r.ticket}`}>{r.ticket}</Link>. Within seconds the app comments on it: an account for Luma Print that is not the one on file.</Text>
-          <Text>2. In the issue sidebar, open <Strong>Payment gate</Strong> (reload the issue if it is not there yet). The request is filled in from the email.</Text>
+          <Text>2. In the issue's right column, under <Strong>Apps</Strong>, open <Strong>Payment gate</Strong> (reload the issue if it is not there yet). The request is filled in from the email.</Text>
           <Text>3. Set the bank's name check to <Strong>No match</Strong> and press <Strong>Log it and hold the supplier</Strong>.</Text>
           <Text>Then, in the tab "Payment files", check this morning's file before it goes to the bank.</Text>
           <PolicyLine policy={r.policy} />
