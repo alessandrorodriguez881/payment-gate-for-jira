@@ -19,7 +19,7 @@ Marketplace refuses a tagline that ends with a sign, so it has no final period (
 
 ### Summary (max 250)
 ```text
-Three defenses against fake bank-detail changes: a call-back to the phone on file, a second person's approval, and a payment file signed off by two people. The supplier waits on hold; people, Rovo and AI agents ask the same gate.
+Three defenses against fake bank-detail changes: a call-back to the phone on file, a payment file signed after two approvals, and the bank's export checked after payment. People, Rovo and AI agents ask the same gate.
 ```
 
 ## Highlights (exactly 3)
