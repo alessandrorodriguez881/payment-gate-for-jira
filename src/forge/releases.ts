@@ -3,7 +3,7 @@
 // line again, so a supplier that went on hold in between stops the file. The private key lives in
 // Forge's secret storage and never leaves the server: the page only gets the public key.
 import { randomUUID } from 'node:crypto';
-import { CHANGE_REQUESTS, VENDORS } from '../core/demo-data';
+import { CHANGE_REQUESTS } from '../core/demo-data';
 import { maskIban, normalizeIban } from '../core/iban';
 import { parsePaymentFile } from '../core/payment-file';
 import {
@@ -11,10 +11,11 @@ import {
   type Release, type SigningKey,
 } from '../core/release';
 import { checkPaymentFile, type GateRow } from './handlers';
-import { PERSONAS } from './site';
+import { isDemoSupplier, PERSONAS } from './site';
 import type { Store } from './store';
 
-const DEMO = new Set(VENDORS.map((v) => v.id));
+// A file is a demo file only if every line pays an invented supplier from "Try it", by id and by its demo name:
+// a real supplier imported with a demo id keeps its own name, so demo personas never approve its payments (judge D, 19-dec).
 /** With one account, a judge gives the second approval of a demo file as one of these invented roles. */
 export const SECOND_APPROVERS = PERSONAS.filter((p) => p.id === 'demo-treasury' || p.id === 'demo-controller' || p.id === 'demo-cfo');
 /** The demo's fraudster account (the fake email of request CR-1), for "Try a changed copy". */
@@ -76,7 +77,7 @@ export async function approveFile(store: Store, text: string, by: string, now: s
   }));
   const r: Release = {
     id: `R-${now.slice(0, 10).replace(/-/g, '')}-${randomUUID().slice(0, 6)}`, format: file.format, text: canonicalFile(bank), sha256,
-    payments, demo: payments.every((p) => DEMO.has(p.vendorId)), approvals: [{ by, at: now }], state: 'WAITING',
+    payments, demo: payments.every((p) => isDemoSupplier(p.vendorId, p.supplier)), approvals: [{ by, at: now }], state: 'WAITING',
   };
   await store.putRelease(r);
   return { ok: true as const, already: false, release: releaseView(r, by) };

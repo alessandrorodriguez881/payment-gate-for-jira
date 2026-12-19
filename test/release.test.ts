@@ -201,6 +201,20 @@ test('the same file twice is one release: once signed, sending it again would pa
   assert.equal((await store.listReleases()).length, 1);
 });
 
+test('a real supplier imported with a demo id keeps its name: its file is not a demo file, and demo personas cannot approve it (judge D, 19-dec)', async () => {
+  const store = new MemoryStore();
+  const csv = sampleSupplierCsv().replace(/V-KITE/g, 'V-LUMA').replace(/Kite Freight B\.V\./g, 'Luma Real S.p.A.');
+  const imported = await importSuppliers(store, csv, 'admin', NOW);
+  assert.deepEqual(imported.created, ['V-LUMA']);
+  const kite = makeIban('NL', 'DEMO' + '0000000606');
+  const first = await approveFile(store, `name;iban;amount;currency\nLuma Real S.p.A.;${kite};1200.00;EUR`, 'alice', NOW);
+  assert.ok(first.ok);
+  assert.equal(first.release.demo, false);
+  const persona = await approveRelease(store, first.release.id, 'alice', LATER, 'demo-cfo');
+  assert.equal(persona.ok, false);
+  assert.match(persona.message!, /Demo personas only approve files that pay the five demo suppliers/);
+});
+
 test('a real supplier: demo personas cannot approve; a second real person signs; others do not see the file', async () => {
   const store = new MemoryStore();
   const imported = await importSuppliers(store, sampleSupplierCsv(), 'admin', NOW);
