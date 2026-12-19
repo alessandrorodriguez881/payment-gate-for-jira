@@ -8,7 +8,9 @@ import { importSuppliers, onChangeRequest, recordStep, setupDemo } from '../src/
 import { approveFile, approveRelease } from '../src/forge/releases.ts';
 import { samplePaymentFile } from '../src/forge/site.ts';
 import { setAgentLimit } from '../src/forge/agent-limit.ts';
-import { AUDIT_COLUMNS, AUDIT_RECENT, auditTrail, csvCell } from '../src/forge/audit.ts';
+import { AUDIT_COLUMNS, AUDIT_RECENT, AUDIT_WHY, auditTrail, csvCell } from '../src/forge/audit.ts';
+import { adminOnly } from '../src/forge/site.ts';
+import type { JiraPort } from '../src/forge/jira.ts';
 import { CHANGE_REQUESTS, VENDORS } from '../src/core/demo-data.ts';
 
 const CLERK = '712020:0d5c8a0e-1234-4abc-9def-0123456789ab';
@@ -104,4 +106,17 @@ test('the audit trail: every event oldest first, with who did it; persons by acc
 test('a new site: only the header, and nothing to show', async () => {
   const empty = await auditTrail(new MemoryStore());
   assert.deepEqual(empty, { csv: `${AUDIT_COLUMNS.join(',')}\n`, rows: 0, recent: [] });
+});
+
+test('only a Jira admin can show the audit trail: it changes nothing, but it names every supplier and everyone who acted', async () => {
+  const store = await busySite();
+  const jira = { isAdmin: async (accountId: string) => accountId === ADMIN } as unknown as JiraPort;
+  const show = (who: string) => adminOnly(jira, who, 'show the audit trail', () => auditTrail(store), AUDIT_WHY);
+  const no = await show(CLERK);
+  assert.deepEqual(no, { ok: false, adminOnly: true, message: 'Only a Jira admin can show the audit trail: it lists every supplier and everyone who acted on them. Ask a Jira admin to do it.' });
+  const yes = await show(ADMIN);
+  assert.ok('csv' in yes && yes.rows > 0);
+  // The other admin-only actions keep their reason.
+  const demo = await adminOnly(jira, CLERK, 'set up the demo', async () => 'done');
+  assert.match((demo as { message: string }).message, /: it changes what the payment gate trusts\./);
 });

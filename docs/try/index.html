@@ -2880,7 +2880,7 @@ async function verifyFile(store, text, viewer) {
 "src/forge/site.ts": [{"node:crypto":"web/shims/node-crypto.ts","../core/iban":"src/core/iban.ts","../core/demo-data":"src/core/demo-data.ts","./handlers":"src/forge/handlers.ts","../core/policy-text":"src/core/policy-text.ts","./policy-page":"src/forge/policy-page.ts","./panel-model":"src/forge/panel-model.ts","./issue-notes":"src/forge/issue-notes.ts","../core/request-draft":"src/core/request-draft.ts"}, function (require, module, exports) {
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.ADMIN_ONLY = exports.BANK_EXPORT_NOTE = exports.BANK_EXPORT_FIRST = exports.BANK_EXPORT = exports.DEMO_HISTORY = exports.TRY_IT_TICKET = exports.SITE_DEMO_REQUESTS = exports.PERSONAS = exports.OLD_RUN = exports.RUN_PROP = exports.REQUEST_PROP = void 0;
+exports.ADMIN_ONLY = exports.TRUST = exports.BANK_EXPORT_NOTE = exports.BANK_EXPORT_FIRST = exports.BANK_EXPORT = exports.DEMO_HISTORY = exports.TRY_IT_TICKET = exports.SITE_DEMO_REQUESTS = exports.PERSONAS = exports.OLD_RUN = exports.RUN_PROP = exports.REQUEST_PROP = void 0;
 exports.takeIn = takeIn;
 exports.appIssue = appIssue;
 exports.viewerFor = viewerFor;
@@ -3678,9 +3678,11 @@ function sampleBankExport() {
  * answer is no. Forge's request for consent ("Allow access", the first time) is passed on to the page.
  */
 const needsConsent = (e) => e?.name === 'NEEDS_AUTHENTICATION_ERR';
-const ADMIN_ONLY = (what) => `Only a Jira admin can ${what}: it changes what the payment gate trusts. Ask a Jira admin to do it.`;
+exports.TRUST = 'it changes what the payment gate trusts';
+/** why: the reason the page gives (19-dec: the audit trail changes nothing, but lists every supplier and person). */
+const ADMIN_ONLY = (what, why = exports.TRUST) => `Only a Jira admin can ${what}: ${why}. Ask a Jira admin to do it.`;
 exports.ADMIN_ONLY = ADMIN_ONLY;
-async function adminOnly(jira, accountId, what, fn) {
+async function adminOnly(jira, accountId, what, fn, why = exports.TRUST) {
     let admin = false;
     try {
         admin = await jira.isAdmin(accountId);
@@ -3690,7 +3692,7 @@ async function adminOnly(jira, accountId, what, fn) {
             throw e;
     }
     if (!admin)
-        return { ok: false, adminOnly: true, message: (0, exports.ADMIN_ONLY)(what) };
+        return { ok: false, adminOnly: true, message: (0, exports.ADMIN_ONLY)(what, why) };
     return fn();
 }
 /** For the page only: true, false, or undefined when Jira has not answered yet (no consent yet). */

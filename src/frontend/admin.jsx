@@ -375,9 +375,9 @@ const SignForBank = ({ version }) => {
 };
 
 // Only a Jira admin can import suppliers or set up the demo. The server checks it on every call; this only explains it.
-const AdminOnly = ({ what }) => (
+const AdminOnly = ({ what, why = 'it changes what the payment gate trusts' }) => (
   <SectionMessage appearance="information" title="Jira admins only">
-    <Text>Only a Jira admin can {what}, because it changes what the payment gate trusts. Ask a Jira admin to do it.</Text>
+    <Text>Only a Jira admin can {what}, because {why}. Ask a Jira admin to do it.</Text>
   </SectionMessage>
 );
 
@@ -485,7 +485,8 @@ const AgentLimit = ({ admin, version }) => {
 
 // "For your auditor" (19-dec; the accounts-payable judge of 19-dec: "an export for the auditor"): every event
 // the app recorded, as CSV to copy into a spreadsheet, and the newest ones with the people's names.
-const AuditTrail = () => {
+const AUDIT_WHY = 'it lists every supplier and everyone who acted on them';
+const AuditTrail = ({ admin }) => {
   const [trail, setTrail] = useState(undefined);
   const [shown, setShown] = useState(0); // remounts the read-only text box with the new CSV
   const [busy, setBusy] = useState(false);
@@ -499,9 +500,10 @@ const AuditTrail = () => {
     <Stack space="space.150">
       <Heading size="small">For your auditor</Heading>
       <Text>Every event the app recorded, oldest first: each supplier's history (bank-detail changes and every step on them, ERP imports), each payment file (approvals, signature, or why it was stopped) and each change to the AI agents' daily limit. Bank accounts stay masked.</Text>
-      <Box><Button isDisabled={busy} onClick={show}>{trail && !trail.error ? 'Show it again' : 'Show the audit trail'}</Button></Box>
-      {trail?.error && <SectionMessage appearance="error"><Text>{trail.error}</Text></SectionMessage>}
-      {trail && !trail.error && (trail.rows === 0
+      {admin === false && <AdminOnly what="show the audit trail" why={AUDIT_WHY} />}
+      <Box><Button isDisabled={busy || admin === false} onClick={show}>{trail?.csv ? 'Show it again' : 'Show the audit trail'}</Button></Box>
+      {(trail?.error || trail?.ok === false) && <SectionMessage appearance="error"><Text>{trail.error ?? trail.message}</Text></SectionMessage>}
+      {trail?.csv && (trail.rows === 0
         ? <Text>Nothing recorded yet: set up the demo, import your suppliers or report a bank-detail change.</Text>
         : <Stack space="space.100">
             <Text>{`${plural(trail.rows, 'event')}. The newest:`}</Text>
@@ -727,7 +729,7 @@ const App = () => {
         <Box paddingBlock="space.200">
           <Stack space="space.500">
             <AgentLimit admin={admin} version={version} />
-            <AuditTrail />
+            <AuditTrail admin={admin} />
           </Stack>
         </Box>
       </TabPanel>

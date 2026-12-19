@@ -800,12 +800,14 @@ export function sampleBankExport(): string {
  * answer is no. Forge's request for consent ("Allow access", the first time) is passed on to the page.
  */
 const needsConsent = (e: unknown) => (e as { name?: string } | undefined)?.name === 'NEEDS_AUTHENTICATION_ERR';
-export const ADMIN_ONLY = (what: string) => `Only a Jira admin can ${what}: it changes what the payment gate trusts. Ask a Jira admin to do it.`;
+export const TRUST = 'it changes what the payment gate trusts';
+/** why: the reason the page gives (19-dec: the audit trail changes nothing, but lists every supplier and person). */
+export const ADMIN_ONLY = (what: string, why = TRUST) => `Only a Jira admin can ${what}: ${why}. Ask a Jira admin to do it.`;
 
-export async function adminOnly<T>(jira: JiraPort, accountId: string, what: string, fn: () => Promise<T>) {
+export async function adminOnly<T>(jira: JiraPort, accountId: string, what: string, fn: () => Promise<T>, why = TRUST) {
   let admin = false;
   try { admin = await jira.isAdmin(accountId); } catch (e) { if (needsConsent(e)) throw e; }
-  if (!admin) return { ok: false as const, adminOnly: true as const, message: ADMIN_ONLY(what) };
+  if (!admin) return { ok: false as const, adminOnly: true as const, message: ADMIN_ONLY(what, why) };
   return fn();
 }
 

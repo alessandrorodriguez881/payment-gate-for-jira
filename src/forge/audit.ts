@@ -6,6 +6,9 @@
 import type { Store } from './store';
 import { who } from './panel-model';
 
+/** Why only a Jira admin can show it: it changes nothing, but it names every supplier and everyone who acted. */
+export const AUDIT_WHY = 'it lists every supplier and everyone who acted on them';
+
 export const AUDIT_COLUMNS = ['time_utc', 'area', 'subject', 'event', 'by', 'by_account_id'] as const;
 type Row = { at: string; area: string; subject: string; event: string; by: string };
 const APP = 'Payment Gate (the app)';
