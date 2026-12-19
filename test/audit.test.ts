@@ -1,0 +1,107 @@
+// "For your auditor" (19-dec): one CSV with every event the app recorded, oldest first, with who did each
+// step. Bank accounts stay masked, a person is their Atlassian account id, a demo persona is named, and a
+// cell a spreadsheet would run as a formula starts with an apostrophe.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { MemoryStore } from '../src/forge/store.ts';
+import { importSuppliers, onChangeRequest, recordStep, setupDemo } from '../src/forge/handlers.ts';
+import { approveFile, approveRelease } from '../src/forge/releases.ts';
+import { samplePaymentFile } from '../src/forge/site.ts';
+import { setAgentLimit } from '../src/forge/agent-limit.ts';
+import { AUDIT_COLUMNS, AUDIT_RECENT, auditTrail, csvCell } from '../src/forge/audit.ts';
+import { CHANGE_REQUESTS, VENDORS } from '../src/core/demo-data.ts';
+
+const CLERK = '712020:0d5c8a0e-1234-4abc-9def-0123456789ab';
+const TREASURY = '5b10ac8d82e05b22cc7d4ef5';
+const ADMIN = '557058:11111111-2222-4333-8444-555555555555';
+const at = (m: number) => `2026-12-19T09:${String(m).padStart(2, '0')}:00.000Z`;
+const IMPORTED_IBAN = 'ES9121000418450200051332';
+
+/** A CSV line split into cells (the cells here hold no line breaks). */
+function cells(line: string): string[] {
+  const out: string[] = [];
+  let cur = '';
+  let quoted = false;
+  for (let i = 0; i < line.length; i++) {
+    const ch = line[i];
+    if (quoted) {
+      if (ch === '"' && line[i + 1] === '"') { cur += '"'; i++; } else if (ch === '"') quoted = false; else cur += ch;
+    } else if (ch === '"') quoted = true;
+    else if (ch === ',') { out.push(cur); cur = ''; } else cur += ch;
+  }
+  out.push(cur);
+  return out;
+}
+
+async function busySite() {
+  const store = new MemoryStore();
+  await setupDemo(store, at(0));
+  const acme = VENDORS.find((v) => v.id === 'V-ACME')!;
+  const cr1 = CHANGE_REQUESTS.find((c) => c.req.id === 'CR-1')!.req;
+  await onChangeRequest(store, 'PAY-1', cr1, CLERK, at(1));
+  const step = await recordStep(store, 'V-ACME', { kind: 'callback', phoneUsed: acme.phoneOnFile, confirmed: true }, TREASURY, at(2));
+  assert.ok(step.ok);
+  await importSuppliers(store, `id;name;country;email;iban;phone\nS-1;=HYPERLINK("http://x.example");ES;ap@real.example;${IMPORTED_IBAN};+34 600 000 000`, ADMIN, at(3));
+  const first = await approveFile(store, samplePaymentFile('csv'), CLERK, at(4));
+  assert.ok(first.ok);
+  const second = await approveRelease(store, first.release.id, CLERK, at(5), 'demo-cfo');
+  assert.ok(second.ok, 'message' in second ? second.message : '');
+  assert.equal((await setAgentLimit(store, '10000', ADMIN, at(6))).ok, true);
+  return store;
+}
+
+test('csvCell: a formula is never run by a spreadsheet, and commas and quotes stay in their cell', () => {
+  assert.equal(csvCell('plain text'), 'plain text');
+  assert.equal(csvCell('=1+1'), "'=1+1");
+  assert.equal(csvCell('+34 600'), "'+34 600");
+  assert.equal(csvCell('-5'), "'-5");
+  assert.equal(csvCell('@SUM(A1)'), "'@SUM(A1)");
+  assert.equal(csvCell('a, b'), '"a, b"');
+  assert.equal(csvCell('say "hi"'), '"say ""hi"""');
+  assert.equal(csvCell('=HYPERLINK("http://x")'), `"'=HYPERLINK(""http://x"")"`);
+  assert.equal(csvCell('two\nlines'), '"two\nlines"');
+});
+
+test('the audit trail: every event oldest first, with who did it; persons by account id, demo personas by name', async () => {
+  const store = await busySite();
+  const { csv, rows, recent } = await auditTrail(store);
+  const lines = csv.trimEnd().split('\n');
+  assert.equal(lines[0], AUDIT_COLUMNS.join(','));
+  assert.equal(lines.length - 1, rows);
+  const table = lines.slice(1).map(cells);
+  assert.ok(table.every((r) => r.length === AUDIT_COLUMNS.length), 'six cells on every line');
+  const times = table.map((r) => r[0]);
+  assert.deepEqual(times, [...times].sort(), 'oldest first');
+
+  const find = (re: RegExp) => table.find((r) => re.test(r[3]));
+  const logged = find(/^Bank-detail change PAY-1 logged: supplier ON HOLD/)!;
+  assert.deepEqual([logged[1], logged[4], logged[5]], ['Supplier', 'Atlassian account', CLERK]);
+  assert.match(logged[2], /\(V-ACME\)$/);
+  const callback = find(/^Call-back on the number on file: the supplier confirmed the change/)!;
+  assert.deepEqual([callback[4], callback[5]], ['Atlassian account', TREASURY]);
+  const approvals = table.filter((r) => r[1] === 'Payment file' && /^Approval \d of 2/.test(r[3]));
+  assert.deepEqual(approvals.map((r) => [r[4], r[5]]), [['Atlassian account', CLERK], ['CFO (demo persona)', '']]);
+  assert.ok(table.some((r) => r[1] === 'Payment file' && /^Signed for the bank \(key [0-9A-F ]+\)$/i.test(r[3]) && r[4] === 'Payment Gate (the app)'));
+  const limits = table.filter((r) => r[1] === "AI agents' daily limit");
+  assert.deepEqual(limits.map((r) => [r[3], r[4], r[5]]), [['0 → 25,000 ("Set up demo")', 'Set up demo', ''], ['25,000 → 10,000', 'Atlassian account', ADMIN]]);
+  assert.ok(table.some((r) => r[3] === 'Demo supplier created' && r[4] === 'Demo setup'));
+
+  // Bank accounts stay masked: no full account of the demo, of the request or of the import is in the file.
+  const flat = csv.replace(/\s/g, '');
+  for (const iban of [...VENDORS.map((v) => v.verifiedIban), ...CHANGE_REQUESTS.map((c) => c.req.newIban), IMPORTED_IBAN]) {
+    assert.ok(!flat.includes(iban.replace(/\s/g, '')), `${iban.slice(0, 4)}… is masked`);
+  }
+  // The imported supplier's name is a formula: the cell starts with an apostrophe.
+  assert.ok(csv.includes(`"'=HYPERLINK(""http://x.example"") (S-1)"`), 'the name cannot run as a formula');
+
+  // The page: the newest events first, with the account id so Jira can show the name.
+  assert.equal(recent.length, AUDIT_RECENT);
+  assert.equal(recent[0].event, '25,000 → 10,000');
+  assert.equal(recent[0].accountId, ADMIN);
+  assert.ok(recent.every((e, i) => i === 0 || e.at <= recent[i - 1].at));
+});
+
+test('a new site: only the header, and nothing to show', async () => {
+  const empty = await auditTrail(new MemoryStore());
+  assert.deepEqual(empty, { csv: `${AUDIT_COLUMNS.join(',')}\n`, rows: 0, recent: [] });
+});

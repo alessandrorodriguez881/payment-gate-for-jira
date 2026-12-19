@@ -18,6 +18,7 @@ import { adminOnly, adminStatus, appIssue, importSuppliersFor, issueView, onIssu
 import type { Step } from './forge/handlers';
 import { lookBack } from './forge/look-back';
 import { agentLimitView, setAgentLimit } from './forge/agent-limit';
+import { auditTrail } from './forge/audit';
 import { siteCheck } from './forge/site-check';
 
 const store = new KvsStore();
@@ -104,6 +105,8 @@ resolver.define('listSuppliers', async () => supplierChoices(store));
 resolver.define('getAgentLimit', async () => agentLimitView(store, now()));
 resolver.define('setAgentLimit', async ({ payload, context }: any) =>
   adminOnly(jira, accountOf(context), "change the AI agents' daily limit", () => setAgentLimit(store, payload?.limit, accountOf(context), now())));
+// "For your auditor" (19-dec): read-only, like the page's other lists; bank accounts stay masked.
+resolver.define('auditTrail', async () => auditTrail(store));
 resolver.define('reportChange', async ({ payload, context }: any) => reportChange(store, jira, payload?.form, accountOf(context), now()));
 // The issue panel of an ordinary ticket (an email to the service desk): this ticket becomes the request (8-dec).
 resolver.define('reportFromIssue', async ({ payload, context }: any) =>

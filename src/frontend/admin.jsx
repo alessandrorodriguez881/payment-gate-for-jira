@@ -483,6 +483,36 @@ const AgentLimit = ({ admin, version }) => {
   );
 };
 
+// "For your auditor" (19-dec; the accounts-payable judge of 19-dec: "an export for the auditor"): every event
+// the app recorded, as CSV to copy into a spreadsheet, and the newest ones with the people's names.
+const AuditTrail = () => {
+  const [trail, setTrail] = useState(undefined);
+  const [shown, setShown] = useState(0); // remounts the read-only text box with the new CSV
+  const [busy, setBusy] = useState(false);
+  const show = async () => {
+    setBusy(true);
+    try { setTrail(await invoke('auditTrail')); setShown((n) => n + 1); }
+    catch (e) { setTrail({ error: failed(e) }); }
+    finally { setBusy(false); }
+  };
+  return (
+    <Stack space="space.150">
+      <Heading size="small">For your auditor</Heading>
+      <Text>Every event the app recorded, oldest first: each supplier's history (bank-detail changes and every step on them, ERP imports), each payment file (approvals, signature, or why it was stopped) and each change to the AI agents' daily limit. Bank accounts stay masked.</Text>
+      <Box><Button isDisabled={busy} onClick={show}>{trail && !trail.error ? 'Show it again' : 'Show the audit trail'}</Button></Box>
+      {trail?.error && <SectionMessage appearance="error"><Text>{trail.error}</Text></SectionMessage>}
+      {trail && !trail.error && (trail.rows === 0
+        ? <Text>Nothing recorded yet: set up the demo, import your suppliers or report a bank-detail change.</Text>
+        : <Stack space="space.100">
+            <Text>{`${plural(trail.rows, 'event')}. The newest:`}</Text>
+            {trail.recent.map((e, i) => <Text key={`${e.at}-${i}`}>{`${when(e.at)} · ${e.subject} · ${e.event} · `}{e.accountId ? <User accountId={e.accountId} /> : e.by}</Text>)}
+            <Label labelFor="audit-csv">CSV to copy into a spreadsheet (a person is their Atlassian account id; the lines above show the names)</Label>
+            <TextArea id="audit-csv" key={`audit-${shown}`} defaultValue={trail.csv} isReadOnly isMonospaced minimumRows={8} maxHeight="320px" />
+          </Stack>)}
+    </Stack>
+  );
+};
+
 // "Start here" (11-dec). One main action: "Try it in 60 seconds" sets up the demo and forwards a fraud
 // email to Jira as an ordinary ticket (site.ts, TRY_IT_TICKET); the judge opens it and logs it.
 const CARD = xcss({ borderRadius: 'radius.medium' });
@@ -693,7 +723,14 @@ const App = () => {
         </Box>
       </TabPanel>
       <TabPanel><Box paddingBlock="space.200"><ImportSuppliers onDone={load} admin={admin} /></Box></TabPanel>
-      <TabPanel><Box paddingBlock="space.200"><AgentLimit admin={admin} version={version} /></Box></TabPanel>
+      <TabPanel>
+        <Box paddingBlock="space.200">
+          <Stack space="space.500">
+            <AgentLimit admin={admin} version={version} />
+            <AuditTrail />
+          </Stack>
+        </Box>
+      </TabPanel>
     </Tabs>
   );
 };
