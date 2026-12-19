@@ -18,7 +18,7 @@
 2. **A signed payment file:** once two people approve it, swap one account and "Verify before upload" refuses it, naming the line (above).
 3. **The bank's export of what it paid,** checked when it reaches Jira: any payment the gate did not clear is flagged.
 
-An AI agent above its daily limit gets ESCALATE, for a person to release. A payer that never asks the gate is not stopped by it: in Jira, the app's workflow validator holds the payment run while a line is on hold, and the bank's export flags what went around it ([Honest limits](#honest-limits)).
+An AI agent above its daily limit gets ESCALATE, for a person to release. A payer that never asks the gate is not stopped by it: in Jira, the app's workflow validator, once an admin adds it, stops the payment run while any line is not payable, and the bank's export flags what went around it ([Honest limits](#honest-limits)).
 
 ## For judges: 3 steps, 2 minutes
 
