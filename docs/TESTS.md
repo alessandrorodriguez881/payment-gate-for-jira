@@ -7,7 +7,7 @@ Node.js 24 or later (`npm install` only adds the Forge SDK; the rules and their 
 npm test
 npm run bench
 ```
-`npm test` runs 291 tests:
+`npm test` runs 300 tests:
 - `test/core.test.ts`: the rules, with planted cases;
 - `test/demo-script.test.ts`: `npm run demo` (14-dec) tells the Luma story offline as the README says: the ticket read, Luma on hold with the order to AI assistants as a sign, HOLD for the fooled agent, the payment file (1 payable), the two approvals and the signature, and the changed copy refused.
 - `test/policy-doc.test.ts`: `docs/POLICY.md` matches the rules in the code (`npm run policy-doc`, 14-dec).
