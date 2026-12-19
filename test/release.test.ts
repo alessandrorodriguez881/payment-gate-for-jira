@@ -5,7 +5,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { MemoryStore } from '../src/forge/store.ts';
 import type { JiraPort, ProjectRef } from '../src/forge/jira.ts';
-import { onIssueCreatedFor, sampleSupplierCsv, samplePaymentFile, setupSite } from '../src/forge/site.ts';
+import { onIssueCreatedFor, sampleSupplierCsv, samplePaymentFile, setupSite, tryItSite } from '../src/forge/site.ts';
 import { importSuppliers, onChangeRequest } from '../src/forge/handlers.ts';
 import { approveFile, approveRelease, releasesPage, releaseView, verifyFile } from '../src/forge/releases.ts';
 import { fileHash, fingerprintOf, newSigningKey, signText, verifyText } from '../src/core/release.ts';
@@ -213,6 +213,21 @@ test('a real supplier imported with a demo id keeps its name: its file is not a 
   const persona = await approveRelease(store, first.release.id, 'alice', LATER, 'demo-cfo');
   assert.equal(persona.ok, false);
   assert.match(persona.message!, /Demo personas only approve files that pay the five demo suppliers/);
+});
+
+test('"Set up demo" and "Try it" stop, and change nothing, where a real supplier uses a demo id (judge D, 19-dec)', async () => {
+  const store = new MemoryStore();
+  const csv = sampleSupplierCsv().replace(/V-KITE/g, 'V-LUMA').replace(/Kite Freight B\.V\./g, 'Luma Real S.p.A.');
+  await importSuppliers(store, csv, 'admin', NOW);
+  const jira = new FakeJira();
+  for (const run of [setupSite, tryItSite]) {
+    const r = await run(store, jira, NOW);
+    assert.equal(r.ok, false);
+    assert.match((r as { message: string }).message, /your supplier V-LUMA \(Luma Real S\.p\.A\..*\) uses an id of the demo's invented suppliers/);
+  }
+  assert.match((await store.getVendor('V-LUMA'))!.vendor.name, /^Luma Real S\.p\.A\./);
+  assert.equal(await store.getVendor('V-ACME'), undefined);
+  assert.equal(jira.issues.size, 0);
 });
 
 test('a real supplier: demo personas cannot approve; a second real person signs; others do not see the file', async () => {

@@ -390,6 +390,7 @@ export async function tryItSite(store: Store, jira: JiraPort, now: string, confl
   const project = await jira.findProject();
   if (!project) return NO_PROJECT;
   const setup = await setupIn(store, jira, project, now, confluence, accountId);
+  if (!setup.ok) return setup;
   try {
     const ticket = await jira.createIssue({ project, summary: TRY_IT_TICKET.summary, description: TRY_IT_TICKET.description, properties: [] });
     return { ...setup, ticket };
@@ -398,7 +399,24 @@ export async function tryItSite(store: Store, jira: JiraPort, now: string, confl
   }
 }
 
+/**
+ * Real suppliers (imported from the ERP) that use one of the demo's ids: "Set up demo" would overwrite them,
+ * so it stops before it changes anything (judge D, 19-dec). A demo supplier from an earlier run keeps its demo name.
+ */
+export async function demoIdsTaken(store: Store): Promise<string[]> {
+  const taken: string[] = [];
+  for (const v of VENDORS) {
+    const rec = await store.getVendor(v.id);
+    if (rec && rec.vendor.name !== v.name) taken.push(`${v.id} (${rec.vendor.name})`);
+  }
+  return taken;
+}
+
 async function setupIn(store: Store, jira: JiraPort, project: NonNullable<Awaited<ReturnType<JiraPort['findProject']>>>, now: string, confluence?: ConfluencePort, accountId?: string) {
+  const taken = await demoIdsTaken(store);
+  if (taken.length) {
+    return { ok: false as const, message: `Nothing was set up: your supplier ${taken.join(', ')} uses an id of the demo's invented suppliers, and the demo would overwrite it. Try the demo on another site, or in your browser (no install).` };
+  }
   await setupDemo(store, now);
   const map = await store.getDemoIssues();
   const created: string[] = [];

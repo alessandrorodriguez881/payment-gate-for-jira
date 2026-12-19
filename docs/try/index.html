@@ -2909,6 +2909,7 @@ exports.onIssueCreatedFor = onIssueCreatedFor;
 exports.runLinesForDemo = runLinesForDemo;
 exports.setupSite = setupSite;
 exports.tryItSite = tryItSite;
+exports.demoIdsTaken = demoIdsTaken;
 exports.issueView = issueView;
 exports.badIbanNote = badIbanNote;
 exports.validateIssue = validateIssue;
@@ -3278,6 +3279,8 @@ async function tryItSite(store, jira, now, confluence, accountId) {
     if (!project)
         return NO_PROJECT;
     const setup = await setupIn(store, jira, project, now, confluence, accountId);
+    if (!setup.ok)
+        return setup;
     try {
         const ticket = await jira.createIssue({ project, summary: exports.TRY_IT_TICKET.summary, description: exports.TRY_IT_TICKET.description, properties: [] });
         return { ...setup, ticket };
@@ -3286,7 +3289,24 @@ async function tryItSite(store, jira, now, confluence, accountId) {
         return { ...setup, ticketError: `The demo is ready, but Jira did not create the sample ticket (${String(e).slice(0, 160)}). Create it by hand: see the README.` };
     }
 }
+/**
+ * Real suppliers (imported from the ERP) that use one of the demo's ids: "Set up demo" would overwrite them,
+ * so it stops before it changes anything (judge D, 19-dec). A demo supplier from an earlier run keeps its demo name.
+ */
+async function demoIdsTaken(store) {
+    const taken = [];
+    for (const v of demo_data_1.VENDORS) {
+        const rec = await store.getVendor(v.id);
+        if (rec && rec.vendor.name !== v.name)
+            taken.push(`${v.id} (${rec.vendor.name})`);
+    }
+    return taken;
+}
 async function setupIn(store, jira, project, now, confluence, accountId) {
+    const taken = await demoIdsTaken(store);
+    if (taken.length) {
+        return { ok: false, message: `Nothing was set up: your supplier ${taken.join(', ')} uses an id of the demo's invented suppliers, and the demo would overwrite it. Try the demo on another site, or in your browser (no install).` };
+    }
     await (0, handlers_1.setupDemo)(store, now);
     const map = await store.getDemoIssues();
     const created = [];
