@@ -24,7 +24,7 @@
 
 - **The payment file is signed once two people approve it, and checked again just before upload** (step 7): swap one account, and it is refused with the line named.
 - **The bank's export of what was actually paid is checked when it reaches Jira** (the bank's export, optional): any payment the gate did not clear is flagged.
-- **Each AI agent asks with four facts only, under the daily mandate of the account it signs in with** (25,000 in the demo; your own AI agent, optional): above it, even split into chunks, the answer is ESCALATE and a person releases it.
+- **Each AI agent asks with four facts only, under the daily mandate of the account it signs in with** (25,000 in the demo; a Jira admin changes it on the Settings tab, and each change is kept with who made it; your own AI agent, optional): above it, even split into chunks, the answer is ESCALATE and a person releases it.
 
 **Rules, not a language model, decide every payment the gate checks.** The Rovo agent and outside AI agents only ask the gate and explain its answers: they cannot approve a payment or tick a step, the accounts in their answers come back masked, and the key that signs the file for the bank stays in Forge's secret storage.
 

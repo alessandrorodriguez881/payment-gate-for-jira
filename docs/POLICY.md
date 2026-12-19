@@ -106,6 +106,8 @@ A new supplier cannot be imported with an account that is held or rejected for a
 
 An AI agent may clear payments up to its daily mandate (25,000 in the demo), counted for the Jira account it signs in with. Above that, the answer is ESCALATE: a person must release the payment. Splitting a payment does not get round it.
 
+Only a Jira admin sets the mandate, on the app's Settings tab, and the app keeps each change with who made it. With no mandate set, every agent payment is ESCALATE.
+
 An agent that gives the invoice number can ask again about the same invoice without counting it twice. The same invoice number with another supplier, account or amount is ESCALATE.
 
 If the gate is busy checking another agent payment and cannot check this one in time, the answer is also ESCALATE, never PAY.
