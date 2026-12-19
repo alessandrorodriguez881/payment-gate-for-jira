@@ -6,7 +6,7 @@ import { kvs, WhereConditions } from '@forge/kvs';
 import type { ScheduledPayment } from '../core/gate';
 import type { PolicyPageInfo } from '../core/policy-text';
 import type { Release, SigningKey } from '../core/release';
-import { MandateBusy, agentTrailKey, invoiceKey, type ClearedInvoice, type DayUse, type IssueRecord, type Store, type VendorRecord } from './store';
+import { MANDATE_CHANGES_KEPT, MandateBusy, agentTrailKey, invoiceKey, type ClearedInvoice, type DayUse, type IssueRecord, type MandateChange, type Store, type VendorRecord } from './store';
 
 const VENDOR = 'vendor:';
 const RELEASE = 'release:';
@@ -68,6 +68,14 @@ export class KvsStore implements Store {
     return u && u.day === day ? u.invoices?.[invoiceKey(agentId, ref)] : undefined;
   }
   async resetMandateUsed() { await kvs.set('mandate:used', { day: '', byAgent: {} }); }
+  async getMandateDay(day: string) {
+    const u = (await kvs.get('mandate:used')) as DayUse | undefined;
+    return u && u.day === day ? { ...u.byAgent } : {};
+  }
+  async getMandateChanges() { return ((await kvs.get('mandate:changes')) as MandateChange[] | undefined) ?? []; }
+  async addMandateChange(c: MandateChange) {
+    await kvs.set('mandate:changes', [c, ...(await this.getMandateChanges())].slice(0, MANDATE_CHANGES_KEPT));
+  }
   // A lock key written with FAIL_IF_EXISTS: only one caller can create it. It expires by itself after
   // 15 s, so a crashed call never blocks the gate for long. If it cannot be taken in about 5 s, the
   // check is not run (MandateBusy) and the agent gets ESCALATE: never PAY without the lock.

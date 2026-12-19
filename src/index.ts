@@ -17,6 +17,7 @@ import { decodeUpload, fileTooBig } from './core/payment-file';
 import { adminOnly, adminStatus, appIssue, importSuppliersFor, issueView, onIssueCreatedFor, recordStepFor, reportChange, reportFromIssue, runFromFile, samplePaymentFile, sampleSupplierCsv, setupSite, supplierChoices, tryItSite, takeIn, validateIssue } from './forge/site';
 import type { Step } from './forge/handlers';
 import { lookBack } from './forge/look-back';
+import { agentLimitView, setAgentLimit } from './forge/agent-limit';
 import { siteCheck } from './forge/site-check';
 
 const store = new KvsStore();
@@ -99,6 +100,10 @@ resolver.define('listHeld', async () => ({ held: await listHeld(store), issues: 
 resolver.define('importSuppliers', async ({ payload, context }: any) =>
   adminOnly(jira, accountOf(context), 'import suppliers', () => importSuppliersFor(store, jira, String(payload?.csv ?? '').slice(0, 200_000), accountOf(context), now())));
 resolver.define('listSuppliers', async () => supplierChoices(store));
+// The AI agents' daily limit (19-dec): anyone who can open the page reads it; only a Jira admin changes it.
+resolver.define('getAgentLimit', async () => agentLimitView(store, now()));
+resolver.define('setAgentLimit', async ({ payload, context }: any) =>
+  adminOnly(jira, accountOf(context), "change the AI agents' daily limit", () => setAgentLimit(store, payload?.limit, accountOf(context), now())));
 resolver.define('reportChange', async ({ payload, context }: any) => reportChange(store, jira, payload?.form, accountOf(context), now()));
 // The issue panel of an ordinary ticket (an email to the service desk): this ticket becomes the request (8-dec).
 resolver.define('reportFromIssue', async ({ payload, context }: any) =>

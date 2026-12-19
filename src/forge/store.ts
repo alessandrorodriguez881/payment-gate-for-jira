@@ -49,6 +49,11 @@ export interface Store {
   getClearedInvoice(agentId: string, day: string, ref: string): Promise<ClearedInvoice | undefined>;
   /** "Set up demo" starts every agent's day from zero again. */
   resetMandateUsed(): Promise<void>;
+  /** What the gate cleared today (UTC day, YYYY-MM-DD) for each agent account (the Settings tab, 19-dec). */
+  getMandateDay(day: string): Promise<Record<string, number>>;
+  /** The last changes to the agents' daily limit, newest first (the Settings tab and "Set up demo"). */
+  getMandateChanges(): Promise<MandateChange[]>;
+  addMandateChange(c: MandateChange): Promise<void>;
   /**
    * Runs fn alone: no other mandate check runs at the same time, so two parallel calls cannot both
    * read the same daily total and both pass (fresh-eyes review, 21-nov). Throws MandateBusy if the
@@ -97,6 +102,14 @@ export type IssueRecord =
 
 export class MandateBusy extends Error {}
 
+/**
+ * A change to the agents' daily limit (19-dec): when, the new and the old limit, and who made it. via
+ * "settings" is a Jira admin on the Settings tab (by: their account); "demo" is "Set up demo".
+ */
+export type MandateChange = { at: string; limit: number; before: number; via: 'settings' | 'demo'; by?: string };
+/** How many changes the app keeps: enough to see who changed the limit lately, never a growing list. */
+export const MANDATE_CHANGES_KEPT = 20;
+
 /** A payment the gate already cleared for an agent today, kept under its invoice number. */
 export type ClearedInvoice = { vendorId: string; account: string; amount: number };
 /** One entry per agent and invoice; JSON keeps any agent id and invoice text apart. */
@@ -133,6 +146,10 @@ export class MemoryStore implements Store {
     return c ? { ...c } : undefined;
   }
   async resetMandateUsed() { this.used = { day: '', byAgent: {} }; }
+  mandateChanges: MandateChange[] = [];
+  async getMandateDay(day: string) { return this.used.day === day ? { ...this.used.byAgent } : {}; }
+  async getMandateChanges() { return structuredClone(this.mandateChanges); }
+  async addMandateChange(c: MandateChange) { this.mandateChanges = [structuredClone(c), ...this.mandateChanges].slice(0, MANDATE_CHANGES_KEPT); }
   private queue: Promise<unknown> = Promise.resolve();
   withMandateLock<T>(fn: () => Promise<T>): Promise<T> {
     const run = this.queue.then(fn, fn);

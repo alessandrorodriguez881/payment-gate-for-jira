@@ -1,7 +1,7 @@
 // Global page "Payment gate". Tab "Start here" (11-dec; jury of 10-dec: "six tabs and a lot of text"): the
 // idea in one line, the three defenses, "Try it in 60 seconds" and what is on hold now. Then the form to
 // report a bank-detail change, the payment file in three numbered steps (checked, signed by two people,
-// verified before upload; 4-dec) and the supplier import from the ERP.
+// verified before upload; 4-dec), the supplier import from the ERP, and the AI agents' daily limit (19-dec).
 import React, { useEffect, useRef, useState } from 'react';
 import ForgeReconciler, {
   Badge, Box, Button, Code, DynamicTable, FilePicker, Heading, Inline, Label, Link, Lozenge, SectionMessage, Select, Spinner, Stack,
@@ -430,6 +430,59 @@ const ImportSuppliers = ({ onDone, admin }) => {
   );
 };
 
+// "Settings" (19-dec; jury of 19-dec, the accounts-payable judge: "where does a real team set the agent's
+// limit?"). Only "Set up demo" wrote it before, so a site with real suppliers and no demo answered ESCALATE
+// to every agent payment. A Jira admin changes it (checked on the server, agent-limit.ts); anyone sees it,
+// what the gate cleared for agents today, and who changed it last.
+const money = (n) => Number(n).toLocaleString('en-US', { maximumFractionDigits: 2 });
+const AgentLimit = ({ admin, version }) => {
+  const [view, setView] = useState(undefined);
+  const [limit, setLimit] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [saved, setSaved] = useState(undefined);
+  const load = () => invoke('getAgentLimit').then(setView).catch((e) => setView({ error: failedLoad(e) }));
+  useEffect(() => { load(); }, [version]);
+  const save = async () => {
+    setBusy(true);
+    try { const r = await invoke('setAgentLimit', { limit }); setSaved(r); if (r.ok) await load(); }
+    catch (e) { setSaved({ ok: false, message: failed(e) }); }
+    finally { setBusy(false); }
+  };
+  return (
+    <Stack space="space.150">
+      <Heading size="small">AI agents' daily limit</Heading>
+      <Text>An AI agent that asks can-pay gets PAY only while what the gate cleared for it today (UTC) stays within this limit. Above it the answer is ESCALATE, even split into smaller payments: a person must release the payment (policy §5.1). The limit counts for each Jira account an agent signs in with.</Text>
+      {view?.error
+        ? <SectionMessage appearance="error"><Text>{view.error}</Text></SectionMessage>
+        : view === undefined
+          ? <Spinner label="Loading the limit" />
+          : <Text>Now: <Strong>{money(view.limit)}</Strong> a day for each agent account.{view.limit === 0 ? ' With 0, every agent payment needs a person.' : ''}</Text>}
+      <Label labelFor="agent-limit">New daily limit</Label>
+      <Textfield id="agent-limit" placeholder="25000" onChange={(e) => setLimit(e.target.value)} />
+      <Text>In the invoice currency, as the agent sends it: amounts are not converted. 0 means every agent payment needs a person. "Set up demo" sets 25,000.</Text>
+      {admin === false && <AdminOnly what="change the AI agents' daily limit" />}
+      <Box><Button isDisabled={busy || !limit.trim() || admin === false} onClick={save}>Save the limit</Button></Box>
+      {saved && (saved.ok
+        ? <SectionMessage appearance="success"><Text>{`Saved: ${money(saved.limit)} a day (it was ${money(saved.before)}). The next can-pay call uses it, and what the gate cleared for agents today still counts.`}</Text></SectionMessage>
+        : <SectionMessage appearance="error"><Text>{saved.message}</Text></SectionMessage>)}
+      {view?.today && (
+        <Stack space="space.100">
+          <Heading size="xsmall">{`Cleared for AI agents today (${view.day}, UTC)`}</Heading>
+          {view.today.length === 0
+            ? <Text>Nothing yet today.</Text>
+            : view.today.map((t) => <Text key={t.accountId}>{t.known ? <User accountId={t.accountId} /> : 'Calls with no Jira account'}{`: ${money(t.amount)} of ${money(view.limit)}`}</Text>)}
+        </Stack>
+      )}
+      {view?.changes?.length > 0 && (
+        <Stack space="space.100">
+          <Heading size="xsmall">Last changes</Heading>
+          {view.changes.map((c) => <Text key={`${c.at}-${c.limit}`}>{`${when(c.at)} · `}{c.via === 'demo' ? '"Set up demo"' : <User accountId={c.by} />}{` · ${money(c.before)} → ${money(c.limit)}`}</Text>)}
+        </Stack>
+      )}
+    </Stack>
+  );
+};
+
 // "Start here" (11-dec). One main action: "Try it in 60 seconds" sets up the demo and forwards a fraud
 // email to Jira as an ordinary ticket (site.ts, TRY_IT_TICKET); the judge opens it and logs it.
 const CARD = xcss({ borderRadius: 'radius.medium' });
@@ -627,6 +680,7 @@ const App = () => {
         <Tab>Report a change</Tab>
         <Tab>Payment files</Tab>
         <Tab>Suppliers</Tab>
+        <Tab>Settings</Tab>
       </TabList>
       <TabPanel><Box paddingBlock="space.200"><StartHere data={data} admin={admin} onSetup={load} /></Box></TabPanel>
       <TabPanel><Box paddingBlock="space.200"><ReportChange onDone={load} version={version} /></Box></TabPanel>
@@ -639,6 +693,7 @@ const App = () => {
         </Box>
       </TabPanel>
       <TabPanel><Box paddingBlock="space.200"><ImportSuppliers onDone={load} admin={admin} /></Box></TabPanel>
+      <TabPanel><Box paddingBlock="space.200"><AgentLimit admin={admin} version={version} /></Box></TabPanel>
     </Tabs>
   );
 };

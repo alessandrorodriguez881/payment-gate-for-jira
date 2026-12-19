@@ -12,6 +12,7 @@ import { cleanPaymentFile, matchSuppliers, parseAmount, parsePaymentFile } from 
 import { policyLink } from '../core/policy-text';
 import { coreName } from '../core/request-draft';
 import { MandateBusy, type PendingChange, type Store, type VendorRecord } from './store';
+import { setDemoLimit } from './agent-limit';
 
 export const toState = (r: VendorRecord): VendorState => ({
   vendor: r.vendor, rejectedIbans: r.rejectedIbans,
@@ -369,7 +370,7 @@ export async function setupDemo(store: Store, now: string) {
     await store.putVendor({ vendor: v, owners: [`owner-${v.id.toLowerCase()}`], rejectedIbans: [], history: [{ at: now, event: 'Demo supplier created', by: 'setup' }] });
   }
   await store.putPayments(PAYMENTS);
-  await store.putMandate('*', 25_000);
+  await setDemoLimit(store, now);
   await store.resetMandateUsed();
   // The demo's signed files go too, so the same sample file can be approved and signed again.
   for (const r of await store.listReleases()) if (r.demo) await store.deleteRelease(r.id);

@@ -130,7 +130,7 @@ details > summary { cursor: pointer; font-weight: 600; color: var(--blue-dark); 
   </details>
 </footer>
 <script>// Payment Gate for Jira: the app's own code for the browser page, built by scripts/build-web.mjs (do not edit).
-// From: src/core/demo-data.ts, src/core/domain.ts, src/core/gate.ts, src/core/iban.ts, src/core/payment-file.ts, src/core/policy-text.ts, src/core/release.ts, src/core/request-draft.ts, src/core/supplier-import.ts, src/forge/handlers.ts, src/forge/issue-notes.ts, src/forge/panel-model.ts, src/forge/policy-page.ts, src/forge/releases.ts, src/forge/site.ts, src/forge/store.ts, src/forge/supplier-context.ts, web/page-graph.ts, web/page-jira.ts, web/shims/buffer.ts, web/shims/node-crypto.ts, web/shims/node-url.ts.
+// From: src/core/demo-data.ts, src/core/domain.ts, src/core/gate.ts, src/core/iban.ts, src/core/payment-file.ts, src/core/policy-text.ts, src/core/release.ts, src/core/request-draft.ts, src/core/supplier-import.ts, src/forge/agent-limit.ts, src/forge/caller.ts, src/forge/handlers.ts, src/forge/issue-notes.ts, src/forge/panel-model.ts, src/forge/policy-page.ts, src/forge/releases.ts, src/forge/site.ts, src/forge/store.ts, src/forge/supplier-context.ts, web/page-graph.ts, web/page-jira.ts, web/shims/buffer.ts, web/shims/node-crypto.ts, web/shims/node-url.ts.
 (function () {
 "use strict";
 let Buffer;
@@ -1705,7 +1705,99 @@ function planImport(csv, existing, claimed = new Map(), lastSeen = new Map()) {
     return plan;
 }
 }],
-"src/forge/handlers.ts": [{"../core/gate":"src/core/gate.ts","../core/iban":"src/core/iban.ts","../core/demo-data":"src/core/demo-data.ts","../core/supplier-import":"src/core/supplier-import.ts","../core/payment-file":"src/core/payment-file.ts","../core/policy-text":"src/core/policy-text.ts","../core/request-draft":"src/core/request-draft.ts","./store":"src/forge/store.ts"}, function (require, module, exports) {
+"src/forge/agent-limit.ts": [{"./store":"src/forge/store.ts","./caller":"src/forge/caller.ts"}, function (require, module, exports) {
+"use strict";
+Object.defineProperty(exports, "__esModule", { value: true });
+exports.LIMIT_FORMAT = exports.MAX_AGENT_LIMIT = exports.DEMO_AGENT_LIMIT = void 0;
+exports.readLimit = readLimit;
+exports.agentLimitView = agentLimitView;
+exports.setAgentLimit = setAgentLimit;
+exports.setDemoLimit = setDemoLimit;
+// The AI agents' daily limit (19-dec; jury of 19-dec, the accounts-payable judge: "where does a real team
+// set the agent's mandate?"). Until now only "Set up demo" wrote it (25,000), so on a site with real
+// suppliers and no demo every agent payment was ESCALATE. A Jira admin sets it on the "Settings" tab; the
+// admin check runs on the server, for the person Forge says is calling (adminOnly in index.ts). It is one
+// limit for each Jira account an agent signs in with (policy §5.1), and every change is kept with who made it.
+const store_1 = require("./store");
+const caller_1 = require("./caller");
+exports.DEMO_AGENT_LIMIT = 25_000;
+/** A daily limit above this is a typing slip, not a policy: the page says so instead of saving it. */
+exports.MAX_AGENT_LIMIT = 100_000_000;
+exports.LIMIT_FORMAT = 'Write the limit in digits, with a dot before the cents if there are any: 25000 or 25000.50.';
+/**
+ * What the admin typed: digits, with spaces, commas or underscores between the thousands and at most two
+ * decimals after a dot. "25.000" (three decimals) is refused, not read as 25: in Spain it means 25,000.
+ */
+function readLimit(raw) {
+    const text = typeof raw === 'number' ? String(raw) : typeof raw === 'string' ? raw.trim() : '';
+    const plain = text.replace(/[\s,_]/g, '');
+    if (!/^\d+(\.\d{1,2})?$/.test(plain))
+        return { ok: false, message: exports.LIMIT_FORMAT };
+    const limit = Number(plain);
+    if (!Number.isFinite(limit) || limit > exports.MAX_AGENT_LIMIT) {
+        return { ok: false, message: `A daily limit can be at most ${exports.MAX_AGENT_LIMIT.toLocaleString('en-US')}.` };
+    }
+    return { ok: true, limit };
+}
+/** The Settings tab: read-only, for anyone who can open the app's page. */
+async function agentLimitView(store, now) {
+    const day = now.slice(0, 10);
+    const used = await store.getMandateDay(day);
+    return {
+        limit: await store.getMandate('*'),
+        day,
+        today: Object.entries(used)
+            .filter(([, amount]) => amount > 0)
+            .map(([accountId, amount]) => ({ accountId, amount, known: accountId !== caller_1.UNKNOWN_AGENT }))
+            .sort((a, b) => b.amount - a.amount)
+            .slice(0, 20),
+        changes: (await store.getMandateChanges()).slice(0, 5),
+    };
+}
+/**
+ * Saves a new limit. Run under the same lock as can-pay, so an agent's call sees the old limit or the new
+ * one, never a change half made. What the gate cleared today still counts against the new limit.
+ */
+async function setAgentLimit(store, raw, by, now) {
+    const read = readLimit(raw);
+    if (!read.ok)
+        return read;
+    try {
+        return await store.withMandateLock(async () => {
+            const before = await store.getMandate('*');
+            await store.putMandate('*', read.limit);
+            if (before !== read.limit)
+                await store.addMandateChange({ at: now, limit: read.limit, before, via: 'settings', by });
+            return { ok: true, limit: read.limit, before };
+        });
+    }
+    catch (e) {
+        if (!(e instanceof store_1.MandateBusy))
+            throw e;
+        return { ok: false, message: 'The gate is answering an AI agent right now. Save again in a few seconds.' };
+    }
+}
+/** "Set up demo" sets the demo's limit, and the change is kept like any other. */
+async function setDemoLimit(store, now) {
+    const before = await store.getMandate('*');
+    await store.putMandate('*', exports.DEMO_AGENT_LIMIT);
+    if (before !== exports.DEMO_AGENT_LIMIT)
+        await store.addMandateChange({ at: now, limit: exports.DEMO_AGENT_LIMIT, before, via: 'demo' });
+}
+}],
+"src/forge/caller.ts": [{}, function (require, module, exports) {
+"use strict";
+Object.defineProperty(exports, "__esModule", { value: true });
+exports.agentAccount = exports.UNKNOWN_AGENT = void 0;
+// Whose daily mandate a can-pay call counts against (9-dec). Only Forge's own context says who is
+// asking: the payload is what the caller sent, and an AI agent could write any account into it
+// ("context": {"accountId": "cfo"}) to start a fresh daily total on every call. So can-pay never
+// reads the payload for this; calls that carry no account from Forge share one total.
+exports.UNKNOWN_AGENT = 'unknown-agent';
+const agentAccount = (context) => context?.principal?.accountId ?? context?.accountId ?? exports.UNKNOWN_AGENT;
+exports.agentAccount = agentAccount;
+}],
+"src/forge/handlers.ts": [{"../core/gate":"src/core/gate.ts","../core/iban":"src/core/iban.ts","../core/demo-data":"src/core/demo-data.ts","../core/supplier-import":"src/core/supplier-import.ts","../core/payment-file":"src/core/payment-file.ts","../core/policy-text":"src/core/policy-text.ts","../core/request-draft":"src/core/request-draft.ts","./store":"src/forge/store.ts","./agent-limit":"src/forge/agent-limit.ts"}, function (require, module, exports) {
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.invoiceRef = exports.agentAmount = exports.NAME_IN_FILE = exports.NO_SUPPLIER = exports.NO_SUPPLIERS = exports.canPayInput = exports.toState = void 0;
@@ -1735,6 +1827,7 @@ const payment_file_1 = require("../core/payment-file");
 const policy_text_1 = require("../core/policy-text");
 const request_draft_1 = require("../core/request-draft");
 const store_1 = require("./store");
+const agent_limit_1 = require("./agent-limit");
 const toState = (r) => ({
     vendor: r.vendor, rejectedIbans: r.rejectedIbans,
     pending: r.pending ? { request: r.pending.request, status: r.pending.status } : undefined,
@@ -2068,7 +2161,7 @@ async function setupDemo(store, now) {
         await store.putVendor({ vendor: v, owners: [`owner-${v.id.toLowerCase()}`], rejectedIbans: [], history: [{ at: now, event: 'Demo supplier created', by: 'setup' }] });
     }
     await store.putPayments(demo_data_1.PAYMENTS);
-    await store.putMandate('*', 25_000);
+    await (0, agent_limit_1.setDemoLimit)(store, now);
     await store.resetMandateUsed();
     // The demo's signed files go too, so the same sample file can be approved and signed again.
     for (const r of await store.listReleases())
@@ -3612,10 +3705,12 @@ async function adminStatus(jira, accountId) {
 "src/forge/store.ts": [{}, function (require, module, exports) {
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.MemoryStore = exports.agentTrailKey = exports.invoiceKey = exports.MandateBusy = void 0;
+exports.MemoryStore = exports.agentTrailKey = exports.invoiceKey = exports.MANDATE_CHANGES_KEPT = exports.MandateBusy = void 0;
 class MandateBusy extends Error {
 }
 exports.MandateBusy = MandateBusy;
+/** How many changes the app keeps: enough to see who changed the limit lately, never a growing list. */
+exports.MANDATE_CHANGES_KEPT = 20;
 /** One entry per agent and invoice; JSON keeps any agent id and invoice text apart. */
 const invoiceKey = (agentId, ref) => JSON.stringify([agentId, ref]);
 exports.invoiceKey = invoiceKey;
@@ -3650,6 +3745,10 @@ class MemoryStore {
         return c ? { ...c } : undefined;
     }
     async resetMandateUsed() { this.used = { day: '', byAgent: {} }; }
+    mandateChanges = [];
+    async getMandateDay(day) { return this.used.day === day ? { ...this.used.byAgent } : {}; }
+    async getMandateChanges() { return structuredClone(this.mandateChanges); }
+    async addMandateChange(c) { this.mandateChanges = [structuredClone(c), ...this.mandateChanges].slice(0, exports.MANDATE_CHANGES_KEPT); }
     queue = Promise.resolve();
     withMandateLock(fn) {
         const run = this.queue.then(fn, fn);
@@ -4520,7 +4619,7 @@ function load(file) {
   return module.exports;
 }
 Buffer = load("web/shims/buffer.ts").Buffer;
-globalThis.PaymentGate = { store: load("src/forge/store.ts"), handlers: load("src/forge/handlers.ts"), site: load("src/forge/site.ts"), releases: load("src/forge/releases.ts"), panel: load("src/forge/panel-model.ts"), draft: load("src/core/request-draft.ts"), iban: load("src/core/iban.ts"), demo: load("src/core/demo-data.ts"), policy: load("src/core/policy-text.ts"), jira: load("web/page-jira.ts"), context: load("src/forge/supplier-context.ts"), graph: load("web/page-graph.ts"), sources: ["src/core/demo-data.ts","src/core/domain.ts","src/core/gate.ts","src/core/iban.ts","src/core/payment-file.ts","src/core/policy-text.ts","src/core/release.ts","src/core/request-draft.ts","src/core/supplier-import.ts","src/forge/handlers.ts","src/forge/issue-notes.ts","src/forge/panel-model.ts","src/forge/policy-page.ts","src/forge/releases.ts","src/forge/site.ts","src/forge/store.ts","src/forge/supplier-context.ts","web/page-graph.ts","web/page-jira.ts","web/shims/buffer.ts","web/shims/node-crypto.ts","web/shims/node-url.ts"] };
+globalThis.PaymentGate = { store: load("src/forge/store.ts"), handlers: load("src/forge/handlers.ts"), site: load("src/forge/site.ts"), releases: load("src/forge/releases.ts"), panel: load("src/forge/panel-model.ts"), draft: load("src/core/request-draft.ts"), iban: load("src/core/iban.ts"), demo: load("src/core/demo-data.ts"), policy: load("src/core/policy-text.ts"), jira: load("web/page-jira.ts"), context: load("src/forge/supplier-context.ts"), graph: load("web/page-graph.ts"), sources: ["src/core/demo-data.ts","src/core/domain.ts","src/core/gate.ts","src/core/iban.ts","src/core/payment-file.ts","src/core/policy-text.ts","src/core/release.ts","src/core/request-draft.ts","src/core/supplier-import.ts","src/forge/agent-limit.ts","src/forge/caller.ts","src/forge/handlers.ts","src/forge/issue-notes.ts","src/forge/panel-model.ts","src/forge/policy-page.ts","src/forge/releases.ts","src/forge/site.ts","src/forge/store.ts","src/forge/supplier-context.ts","web/page-graph.ts","web/page-jira.ts","web/shims/buffer.ts","web/shims/node-crypto.ts","web/shims/node-url.ts"] };
 })();</script>
 <script>// The browser page (docs/try/): what you see and press. It only shows and asks: every answer (the draft,
 // the hold, the steps, can-pay, the file check, the approvals, the signature, the verdict) comes from the
