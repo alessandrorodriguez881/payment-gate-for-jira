@@ -139,7 +139,7 @@ An issue-created `trigger`; `jira:issuePanel` and `jira:issueContext` (the panel
 ## Honest limits
 - **The bench uses synthetic data made by us,** so it measures the rules against our own assumptions about fraud. It does not use real accounts-payable data.
 - **The weak spot is a hacked real mailbox:** the sender is genuine, so only the account, the bank's name check and the timing can raise the bar. That is why the call-back to the number on file is never optional.
-- **The gate does not connect to an ERP or a bank.** It answers whoever asks, checks the files it is given and blocks the payment-run issue in Jira. A payment made without asking shows up only when the bank's export reaches Jira.
+- **The gate does not connect to an ERP or a bank.** It answers whoever asks, checks the files it is given and blocks the payment-run issue in Jira. A payment made without asking shows up only when the bank's export reaches Jira, as CSV or SEPA pain.001: a bank statement (camt.053 or MT940) is not read yet.
 - **The bank does not check the app's signature:** the person who uploads the file checks it in "Verify before upload", or offline.
 - **The Rovo agent is a language model.** Its answers about a payment come from the gate's rules, which it calls as actions.
 - **Your own AI agent over MCP needs the app in Jira only:** where it is also installed in Confluence, the calls reached that installation, which has no suppliers. The tools then say so, and never answer PAY. Atlassian has called this unintended behaviour and said a fix is rolling out ([developer community](https://community.developer.atlassian.com/t/103670)).
