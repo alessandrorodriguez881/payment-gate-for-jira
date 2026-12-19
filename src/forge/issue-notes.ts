@@ -54,7 +54,7 @@ export const SUGGEST_PROP = 'payment-gate-suggest';
 
 export function suggestNote(supplier: string, newAccounts: string[]): Note {
   const what = newAccounts.length === 1
-    ? `an account for ${supplier} that is not the one on file (${newAccounts[0]})`
+    ? `an account for ${supplier} that is not on file (${newAccounts[0]})`
     : `${newAccounts.length} accounts for ${supplier} that are not on file (${newAccounts.join(', ')}): the person who logs it picks the one asked for`;
   return [
     [`${HEAD}this ticket gives ${what}. Nothing is held yet.`],

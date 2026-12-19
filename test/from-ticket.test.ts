@@ -194,7 +194,7 @@ test('when Jira creates a ticket with a new account for one supplier, the app sh
   assert.ok(manifest.includes(`propertyKey: ${SUGGEST_PROP}`), 'the sidebar entry shows on issues with this property');
   const notes = t.comments.map(plain);
   assert.equal(notes.length, 1);
-  assert.match(notes[0], /this ticket gives an account for Luma Print S\.r\.l\. \(demo\) that is not the one on file \(GB•• •••• 5432\)\. Nothing is held yet\./);
+  assert.match(notes[0], /this ticket gives an account for Luma Print S\.r\.l\. \(demo\) that is not on file \(GB•• •••• 5432\)\. Nothing is held yet\./);
   assert.ok(!notes[0].includes(normalizeIban(LUMA_NEW)), 'the comment shows the account masked');
   assert.equal((await store.getVendor('V-LUMA'))?.pending, undefined, 'nothing is held on a guess');
   assert.equal(t.props[STATUS_PROP], undefined);

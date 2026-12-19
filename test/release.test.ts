@@ -67,7 +67,7 @@ test('Ed25519: the signature checks with the public key; one changed character o
   assert.equal(fingerprintOf(k.publicPem), k.fingerprint);
 });
 
-test('line endings and a byte-order mark do not change the file fingerprint; any other character does', () => {
+test('line endings, a byte-order mark and blank space at either end do not change the file fingerprint; a change inside does', () => {
   assert.equal(fileHash('a;b\r\nc;d'), fileHash('﻿a;b\nc;d\n'));
   assert.notEqual(fileHash('a;b\nc;d'), fileHash('a;b\nc;e'));
 });

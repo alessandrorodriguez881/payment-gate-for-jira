@@ -215,7 +215,7 @@ test("an ordinary ticket, a bank-detail change sent by email and the app's own i
   await onIssueCreatedFor(store, jira, email, JUDGE, NOW);
   assert.deepEqual(jira.issues.get(email)!.props, { [SUGGEST_PROP]: { supplier: 'Luma Print S.r.l. (demo)' } });
   assert.equal(comments(jira, email).length, 1);
-  assert.match(comments(jira, email)[0], /this ticket gives an account for Luma Print S\.r\.l\. \(demo\) that is not the one on file \(GB•• •••• 5432\)\. Nothing is held yet\./);
+  assert.match(comments(jira, email)[0], /this ticket gives an account for Luma Print S\.r\.l\. \(demo\) that is not on file \(GB•• •••• 5432\)\. Nothing is held yet\./);
   // The app's own issues (the requests, the payment run, the work history), when Jira sends their event again.
   for (const k of Object.values(await store.getDemoIssues())) {
     const n = jira.issues.get(k)!.comments.length;
@@ -247,7 +247,7 @@ test('a summary that opens with the words (after Fwd:, Fw: or RV:) makes an expo
   await onIssueCreatedFor(store, jira, email, JUDGE, NOW);
   assert.deepEqual(jira.issues.get(email)!.props, { [SUGGEST_PROP]: { supplier: 'Luma Print S.r.l. (demo)' } });
   assert.equal(comments(jira, email).length, 1);
-  assert.match(comments(jira, email)[0], /this ticket gives an account for Luma Print S\.r\.l\. \(demo\) that is not the one on file/);
+  assert.match(comments(jira, email)[0], /this ticket gives an account for Luma Print S\.r\.l\. \(demo\) that is not on file/);
 
   // Only mentioned, over payment lines the check reads: an export.
   const told = jira.ticket("Yesterday's bank export, as the bank sent it", sampleBankExport());

@@ -9,20 +9,20 @@
 1. **The fraud:** an email "from a supplier" asks accounts payable to pay a new bank account. In Spain, a forged bank certificate sent about €400,000 of a public consortium to a fraudster ([news, 2020](https://www.diarimes.com/es/camp-tarragona/200602/estafan-400-000-euros-copate-con-cambio-fraudulento-del-numero-cuenta-corriente-un-proveedor_79544.html)); business email compromise cost $3.05 billion in 2025 ([FBI](https://www.ic3.gov/AnnualReport/Reports/2025_IC3Report.pdf)).
 2. **For:** accounts payable teams that already handle supplier requests in Jira (Jira Service Management has a [Finance template](https://www.atlassian.com/software/jira/templates/finance-service-management) for finance requests), and the controller or CFO who signs off their payment runs.
 3. **In Jira, where the request arrives:** the gate puts the context in front of whoever is about to pay (the warning signs with their policy rule, what the team already knows about the supplier, the steps still missing) and holds that supplier until other people verify the change, with a call-back to the number on file.
-4. **Then it follows the money to the bank:** the payment file is signed once two people approve it, and the check before upload refuses a copy changed on the way; the bank's export is checked after payment; each AI agent that asks has a daily mandate.
+4. **Then it follows the money to the bank:** the payment file is signed once two people approve it, and "Verify before upload" refuses a copy changed on the way; the bank's export is checked after payment; an AI agent's payments count against a daily mandate for the account it signs in with (25,000 in the demo; without one, every agent payment is ESCALATE).
 5. **Rules decide, not a language model:** people, the Rovo agent and outside AI agents over MCP ask the same gate, and words cannot talk it into a yes.
 
 **Demo video (<DURACION_DEL_VIDEO>):** <URL_DEL_VIDEO> · **Install it on your Jira Cloud site:** <ENLACE_DE_INSTALACION> (Forge installation link) · **Try it:** [3 steps, 2 minutes](#for-judges-3-steps-2-minutes), or [in your browser, with no install](https://alessandrorodriguez881.github.io/payment-gate-for-jira/try/)
 
 ![A payment file signed after two approvals. A copy with another account in line 1 gets "This is not the signed file: do not upload it", and the line is named.](media/refused.gif)
 
-*Two people approved and signed this payment file. Swap one account in it, and the check before upload refuses it and names the line ([step 7 of the full route](docs/ROUTE.md)).*
+*Two people approved and signed this payment file. Swap one account in it, and "Verify before upload", run by whoever uploads the file, refuses it and names the line ([step 7 of the full route](docs/ROUTE.md)).*
 
 **What's new: past the hold, all the way to the bank** (each one is a step of [the full route](docs/ROUTE.md)):
 
 - **The payment file is signed once two people approve it, and checked again just before upload** (step 7): swap one account, and it is refused with the line named.
 - **The bank's export of what was actually paid is checked when it reaches Jira** (the bank's export, optional): any payment the gate did not clear is flagged.
-- **Each AI agent asks with four facts only, under a daily mandate** (your own AI agent, optional): above it, even split into chunks, the answer is ESCALATE and a person releases it.
+- **Each AI agent asks with four facts only, under the daily mandate of the account it signs in with** (25,000 in the demo; your own AI agent, optional): above it, even split into chunks, the answer is ESCALATE and a person releases it.
 
 **Rules, not a language model, decide every payment the gate checks.** The Rovo agent and outside AI agents only ask the gate and explain its answers: they cannot approve a payment or tick a step, the accounts in their answers come back masked, and the key that signs the file for the bank stays in Forge's secret storage.
 
