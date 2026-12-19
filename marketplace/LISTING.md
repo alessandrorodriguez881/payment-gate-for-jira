@@ -1,6 +1,6 @@
 # Payment Gate for Jira: the Marketplace listing (draft 3, 14 December 2026)
 
-Text to paste into Atlassian's listing form when the listing is submitted, which needs Alessandro's written yes. `npm test` checks every field against its limit (`test/listing.test.ts`). His public details, given on 4-dec: the publisher name (Alessandro Lair), the support email, and the README and privacy policy in the public repository.
+Text to paste into Atlassian's listing form when the listing is submitted. `npm test` checks every field against its limit (`test/listing.test.ts`). His public details, given on 4-dec: the publisher name (Alessandro Lair), the support email, and the README and privacy policy in the public repository.
 
 We list a **copy** of the app (`scripts/marketplace-copy.mjs`), never the app the judges install: "Once you've listed an app on the Marketplace, you won't be able to distribute the app via the developer console".
 

@@ -5,7 +5,7 @@
 //
 //   node scripts/judge-manifest.mjs --lint     strip it, run `forge lint`, put manifest.yml back
 //   node scripts/judge-manifest.mjs --deploy   strip it, deploy to PRODUCTION, put it back
-//                                              (only with Alessandro's yes: it is what judges get)
+//                                              (what judges get: only for a final release)
 //                                              Extra flags go to `forge deploy`, e.g. `--approve MAJOR_VERSION_RULE`
 //                                              when new scopes make it a major version (13-dec).
 // manifest.yml in the repo always keeps `dev-check`, so the development site stays checkable.

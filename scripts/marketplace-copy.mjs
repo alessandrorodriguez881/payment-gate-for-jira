@@ -3,9 +3,9 @@
 // via the developer console". So the listed app is a copy, and the app in manifest.yml (the one the
 // judges install from its link) is never listed. The copy's id is kept in marketplace-app.json.
 //
-//   node scripts/marketplace-copy.mjs --register <developer-space-id>   once, only with Alessandro's yes
+//   node scripts/marketplace-copy.mjs --register <developer-space-id>   once, by the app's owner
 //   node scripts/marketplace-copy.mjs --lint                            the copy's manifest through `forge lint`
-//   node scripts/marketplace-copy.mjs --deploy                          to the copy's PRODUCTION, only with his yes
+//   node scripts/marketplace-copy.mjs --deploy                          to the copy's PRODUCTION
 // manifest.yml always keeps the judges' app id and `dev-check`.
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
