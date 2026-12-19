@@ -442,7 +442,7 @@ async function setupIn(store: Store, jira: JiraPort, project: NonNullable<Awaite
       project,
       summary: 'Payment run 9-Dec-2026 (demo): 5 supplier payments',
       description: [
-        'Moving this run to Done (releasing it) is blocked by the payment gate while any line goes to a supplier on hold or to an unverified account.',
+        'Once the Payment gate check is in this project\'s workflow, moving this run to Done (releasing it) is blocked while any line goes to a supplier on hold or to an unverified account.',
         'Invented demo data.',
       ],
     }, runRec);
@@ -708,7 +708,7 @@ export async function runFromFile(store: Store, jira: JiraPort, text: string, ac
     summary: `Payment run from a ${check.format === 'csv' ? 'CSV' : 'SEPA pain.001'} file (${now.slice(0, 10)}): ${check.rows.length} payments`,
     description: [
       `Checked by the payment gate when it was created: ${s.PAY} PAY, ${s.HOLD} HOLD, ${s.BLOCK} BLOCK, ${s.ESCALATE} ESCALATE.`,
-      'Moving this run to Done (releasing it) is blocked while any line goes to a supplier on hold, to an account that is not the verified one, or to an account no supplier has.',
+      'Once the Payment gate check is in this project\'s workflow, moving this run to Done (releasing it) is blocked while any line goes to a supplier on hold, to an account that is not the verified one, or to an account no supplier has.',
       "The full accounts are kept only in the Payment gate app's storage; the gate checks those, not this issue's data.",
     ],
   }, { kind: 'run', lines: check.lines, by: accountId });

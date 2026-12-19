@@ -221,7 +221,7 @@ const PaymentFile = ({ onApproved }) => {
         </Stack>
       )}
       {run && (run.ok
-        ? <SectionMessage appearance="information" title={`Payment run ${run.issueKey} created`}><Text>Open <Link href={`/browse/${run.issueKey}`}>{run.issueKey}</Link>: Jira will not let it move to Done while any line is not PAY.</Text></SectionMessage>
+        ? <SectionMessage appearance="information" title={`Payment run ${run.issueKey} created`}><Text>Open <Link href={`/browse/${run.issueKey}`}>{run.issueKey}</Link>. Once a Jira admin adds the app's workflow validator, Jira will not let it move to Done while any line is not PAY.</Text></SectionMessage>
         : <SectionMessage appearance="error" title="Not created"><Text>{run.message}</Text></SectionMessage>)}
     </Stack>
   );
