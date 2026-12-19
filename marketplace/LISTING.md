@@ -75,16 +75,16 @@ Asked "Can we pay supplier V-LUMA now?", the Payment Gate agent in Rovo answers 
 
 ### More details (max 1000)
 ```text
-Payment Gate is a payment control for accounts payable in Jira. A fraudster poses as a supplier and asks for a new bank account before a big invoice is due. The bank's name check cannot tell if the supplier really asked.
+Payment Gate is a payment control for accounts payable in Jira. A fraudster posing as a supplier asks for a new bank account before a big invoice is due. The bank's name check cannot tell if the supplier asked.
 
-- A bank-detail change becomes a Jira issue, from the app's form or spotted in an ordinary ticket.
-- The gate reads warning signs: look-alike domains, Verification of Payee, a big payment due soon, pressure words, a new phone number, an account another supplier has.
-- The supplier stays on hold until separate people call back the number on file and approve, checked on the server; each step is a comment.
-- Payment files (CSV or SEPA pain.001) are checked line by line, signed once two people approve, and checked again before upload.
+- A bank-detail change becomes a Jira issue, from the app's form or an ordinary ticket.
+- Warning signs: look-alike domains, Verification of Payee, a big payment due soon, pressure words, a new phone, another supplier's account.
+- The supplier stays on hold until separate people call back the number on file and approve; each step is a comment.
+- Payment files (CSV or SEPA pain.001) are checked line by line, signed after two approvals, and checked again before upload.
 - "Look back" lists the last 90 days' new accounts, the ones nobody logged first.
-- Rules decide; language models only explain.
+- Admins set the AI agents' daily limit and see an audit trail.
 
-It runs on Atlassian and sends no data outside it. "Try it in 60 seconds" shows it with invented suppliers.
+Rules decide; language models only explain. It runs on Atlassian and sends no data outside it. "Try it in 60 seconds" shows it with invented suppliers.
 ```
 
 ### Release summary (max 80)
