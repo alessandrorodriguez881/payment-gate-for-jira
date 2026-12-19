@@ -132,6 +132,27 @@ test('the audit trail: every event oldest first, with who did it; persons by acc
   assert.ok(recent.every((e, i) => i === 0 || e.at <= recent[i - 1].at));
 });
 
+// 19-dec: the app's own identifiers went through the account mask with the free text, and a random one
+// that looks like an account was masked: the key's fingerprint in about 1 run of `npm test` in 13, and a
+// file id whose random part starts with 2 digits ("R-20261219-12…", 10 digits in a row). An auditor must
+// be able to read them; a payee's account in a stopped file's note is still masked (the test above).
+test("the app's own identifiers are never masked: a file id, its SHA-256 and the key's fingerprint that look like accounts", async () => {
+  const store = new MemoryStore();
+  await store.putRelease({
+    id: 'R-20261219-123456', format: 'csv', text: 'name;iban;amount', sha256: `1234567890123456${'ab'.repeat(24)}`,
+    payments: [{ line: 2, supplier: 'Acme Supplies', vendorId: 'V-ACME', iban: 'DE89370400440532013000', amount: 1250, currency: 'EUR' }],
+    demo: false, approvals: [{ by: CLERK, at: at(1) }, { by: TREASURY, at: at(2) }],
+    state: 'SIGNED', signedAt: at(2), fingerprint: 'DE12 3456 7890 1234',
+  });
+  const table = (await auditTrail(store)).csv.trimEnd().split('\n').slice(1).map(cells);
+  assert.ok(table.every((r) => r[2] === 'Payment file R-20261219-123456'), 'the file id');
+  assert.deepEqual(table.map((r) => r[3]), [
+    'Approval 1 of 2 (1 payment, 1,250 EUR; SHA-256 1234567890123456)',
+    'Approval 2 of 2 (1 payment, 1,250 EUR; SHA-256 1234567890123456)',
+    'Signed for the bank (key DE12 3456 7890 1234)',
+  ]);
+});
+
 test('a new site: only the header, and nothing to show', async () => {
   const empty = await auditTrail(new MemoryStore());
   assert.deepEqual(empty, { csv: `${AUDIT_COLUMNS.join(',')}\n`, rows: 0, recent: [] });

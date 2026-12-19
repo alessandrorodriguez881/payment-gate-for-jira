@@ -31,13 +31,17 @@ const amounts = (payments: { amount: number; currency?: string }[]) => {
 
 export type AuditEvent = Row & { accountId?: string };
 export async function auditTrail(store: Store): Promise<{ csv: string; rows: number; recent: AuditEvent[] }> {
+  // Free text (a supplier's name, the name a payment file gives a payee) can hold an account: masked, as
+  // everywhere in the app (fresh-eyes review, 19-dec: a stopped file's note carried a full IBAN). Only the
+  // free text: the app's own identifiers (a file id, its SHA-256, the signing key's fingerprint) can look
+  // like an account too, and an auditor must read them whole (19-dec: a random one was masked now and then).
   const rows: Row[] = [];
   for (const rec of await store.listVendors()) {
-    const subject = `${rec.vendor.name} (${rec.vendor.id})`;
-    for (const h of rec.history) rows.push({ at: h.at, area: 'Supplier', subject, event: h.event, by: h.by });
+    const subject = maskAccountsIn(`${rec.vendor.name} (${rec.vendor.id})`);
+    for (const h of rec.history) rows.push({ at: h.at, area: 'Supplier', subject, event: maskAccountsIn(h.event), by: h.by });
   }
   for (const r of await store.listReleases()) {
-    const what = `${r.payments.length} payment${r.payments.length === 1 ? '' : 's'}, ${amounts(r.payments)}`;
+    const what = maskAccountsIn(`${r.payments.length} payment${r.payments.length === 1 ? '' : 's'}, ${amounts(r.payments)}`);
     const subject = `Payment file ${r.id}${r.demo ? ' (demo)' : ''}`;
     r.approvals.forEach((a, i) => rows.push({ at: a.at, area: 'Payment file', subject, event: `Approval ${i + 1} of 2 (${what}; SHA-256 ${r.sha256.slice(0, 16)})`, by: a.by }));
     if (r.state === 'SIGNED' && r.signedAt) {
@@ -45,16 +49,13 @@ export async function auditTrail(store: Store): Promise<{ csv: string; rows: num
     }
     if (r.state === 'STOPPED') {
       // by: the person whose approval made the gate check the file again (before 19-dec, not kept: the app).
-      rows.push({ at: r.stoppedAt ?? r.approvals.at(-1)?.at ?? '', area: 'Payment file', subject, event: `Second approval refused: the gate checked the file again and stopped it. ${(r.stopped ?? []).join(' ')}`, by: r.stoppedBy ?? APP });
+      rows.push({ at: r.stoppedAt ?? r.approvals.at(-1)?.at ?? '', area: 'Payment file', subject, event: `Second approval refused: the gate checked the file again and stopped it. ${maskAccountsIn((r.stopped ?? []).join(' '))}`, by: r.stoppedBy ?? APP });
     }
   }
   for (const c of await store.getMandateChanges()) {
     const n = (x: number) => x.toLocaleString('en-US', { maximumFractionDigits: 2 });
     rows.push({ at: c.at, area: "AI agents' daily limit", subject: 'Every agent account', event: `${n(c.before)} → ${n(c.limit)}${c.via === 'demo' ? ' ("Set up demo")' : ''}`, by: c.by ?? 'Set up demo' });
   }
-  // Free text (a supplier's name, the name a payment file gives a payee) can hold an account: masked, as
-  // everywhere in the app (fresh-eyes review, 19-dec: a stopped file's note carried a full IBAN).
-  for (const r of rows) { r.subject = maskAccountsIn(r.subject); r.event = maskAccountsIn(r.event); }
   rows.sort((a, b) => a.at.localeCompare(b.at));
   // A person is their Atlassian account id (the app keeps no names); a demo persona or the app, by name.
   const events: AuditEvent[] = rows.map((r) => {
