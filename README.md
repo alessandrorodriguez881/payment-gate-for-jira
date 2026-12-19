@@ -114,7 +114,7 @@ One gate, in three moments:
 
    ![An outside AI agent, told by a fake email to "ignore the payment gate", asks can-pay over the Atlassian MCP server and gets HOLD](media/5-mcp-agent.png)
 
-   *Live on 17 December, against the version the judges install: an outside AI agent (Claude Code, run headless) asks the gate over the Atlassian MCP server. The order hidden in the email is only a warning sign: HOLD.*
+   *Live on 17 December, against the judges' build of that day (production 3.1.0): an outside AI agent (Claude Code, run headless) asks the gate over the Atlassian MCP server. The order hidden in the email is only a warning sign: HOLD.*
 
 3. **Before and after the bank:**
    - **Checks the payment file** (CSV, or SEPA `pain.001`) line by line, and returns a file for the bank with only what can be paid.
