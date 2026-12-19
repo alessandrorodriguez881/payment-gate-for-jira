@@ -15,7 +15,12 @@ const money = (n) => Number(n).toLocaleString('en-US', { minimumFractionDigits: 
 // A call that failed in Forge or Jira (not an answer of the gate): what happened, and what to do (14-dec,
 // night; the execution review saw the raw error text on the page).
 const why = (e) => String(e?.message ?? e).replace(/^Error:\s*/, '').slice(0, 120);
-const failed = (e) => `The app did not answer (${why(e)}). Press the button again; if it keeps failing, reload the page.`;
+// Forge's request for consent (19-dec): the first call that asks Jira as the person opens Forge's "Allow access"
+// window; the button says so instead of "did not answer".
+const consentAsked = (e) => /NEEDS_AUTHENTICATION|authenticat|consent/i.test(`${e?.name ?? ''} ${e?.message ?? ''} ${String(e)}`);
+const failed = (e) => consentAsked(e)
+  ? 'Forge needs your permission for the app to ask Jira as you (it asks once). Allow access in the window Forge opened, then press the button again.'
+  : `The app did not answer (${why(e)}). Press the button again; if it keeps failing, reload the page.`;
 const failedLoad = (e) => `The app did not answer (${why(e)}). Reload the page to try again.`;
 const VOP = [
   { label: 'Not checked / not available', value: 'not_available' },
