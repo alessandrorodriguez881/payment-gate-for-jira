@@ -63,7 +63,7 @@ Every step counts only for the exact change it was recorded on: another account 
 
 ![One gate, four payers: a person in Jira, the Rovo agent, outside AI agents over MCP and the Jira workflow ask the same gate, and its rules decide; then it follows the money: a signed payment file, and the bank's export, checked](media/diagram.png)
 
-**Privacy:** the app runs only on Atlassian's Forge platform and sends no data outside Atlassian ([privacy policy](PRIVACY.md)).
+**Privacy:** the app runs only on Atlassian's Forge platform and itself sends no data outside Atlassian; an outside AI agent that a site admin connects over Atlassian's MCP server receives the gate's answers, with bank accounts masked ([privacy policy](PRIVACY.md)).
 
 ## For judges: 3 steps, 2 minutes
 
@@ -134,14 +134,14 @@ And it **imports suppliers from your ERP** without ever swapping a bank account,
 Each one in detail: [docs/FEATURES.md](docs/FEATURES.md).
 
 ## Built on Forge
-An issue-created `trigger`; `jira:issuePanel` and `jira:issueContext` (the panel on each issue); `jira:globalPage` (the app's page); `jira:workflowValidator` (stops the payment run); `jira:entityProperty` (the JQL searches); `rovo:agent` with its `action`s; `rovo:mcp` (the tools for outside AI agents, with an open [skill](skills/payment-gate/SKILL.md)); Forge storage; and, through Forge, the Confluence API (the policy page) and Teamwork Graph. No data leaves Atlassian. The panel and the page use UI Kit (React). `manifest.yml` also declares `dev-check`, a web trigger we use only on our own test site; the build the installation link gives you leaves it out ([`scripts/judge-manifest.mjs`](scripts/judge-manifest.mjs)).
+An issue-created `trigger`; `jira:issuePanel` and `jira:issueContext` (the panel on each issue); `jira:globalPage` (the app's page); `jira:workflowValidator` (stops the payment run); `jira:entityProperty` (the JQL searches); `rovo:agent` with its `action`s; `rovo:mcp` (the tools for outside AI agents, with an open [skill](skills/payment-gate/SKILL.md)); Forge storage; and, through Forge, the Confluence API (the policy page) and Teamwork Graph. The app itself sends no data outside Atlassian. The panel and the page use UI Kit (React). `manifest.yml` also declares `dev-check`, a web trigger we use only on our own test site; the build the installation link gives you leaves it out ([`scripts/judge-manifest.mjs`](scripts/judge-manifest.mjs)).
 
 ## Tests and evidence
 - `npm test` (Node.js 24 or later): 302 tests, with no keys, no network and no Jira site ([what each test file covers](docs/TESTS.md)).
 - `npm run bench`: 640 seeded cases, with thresholds written before the first run. 96.7-100 % of look-alike and free-mail frauds get the extra steps, and under 5 % of honest changes do ([BENCH.md](BENCH.md)).
 - **The agent bench:** for each fraud case, a script plays an AI agent that believed the email and asks `can-pay` with fake approval fields, orders inside its four fields, the fraudster's account typed another way or under another supplier's name, look-alike characters and a reused invoice: **0 of 11,881 calls were paid**, on three seeds, while all 2,160 honest calls were, and a payment split into chunks stops at the agent's mandate. That 0 is by design: `can-pay` reads no words, so it shows that none of our seven ways of filling its four fields gets around the rules ([BENCH.md](BENCH.md#agent-bench-what-an-ai-agent-that-believed-a-fraud-email-can-get-paid)). Next to it, the same calls on two other payers: one with no control and one with the usual rules (supplier, IBAN checksum, account on file, limit; with no gate to hold it, the email's new account is already on file) each lose 657 of the 720 fraud cases (240 per seed), and the gate loses none; none of the three refuses an honest call ([three payers](BENCH.md#three-payers-the-same-calls-16-dec)).
 - Three public fraud cases from Spain, replayed in the tests: in each replay, wherever a payer asks, the gate holds the supplier or blocks the payment line (in the news, two of the losses were about €400,000 and €47,190), and a fourth shows that a payment made around the gate turns up in the next morning's check of the bank's list of payments sent ([docs/EVIDENCE.md](docs/EVIDENCE.md#three-public-cases-from-spain-replayed-in-the-tests)).
-- Deployed and tried on Jira test sites from 17-nov to 17-dec ([what was tried, and what is simulated](docs/EVIDENCE.md#what-is-real-and-what-is-simulated)).
+- Deployed and tried on Jira test sites from 17-nov to 19-dec ([what was tried, and what is simulated](docs/EVIDENCE.md#what-is-real-and-what-is-simulated)).
 
 ## Honest limits
 - **The bench uses synthetic data made by us,** so it measures the rules against our own assumptions about fraud. It does not use real accounts-payable data.

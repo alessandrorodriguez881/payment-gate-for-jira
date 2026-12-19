@@ -6,7 +6,7 @@ Payment Gate is a Forge app for Jira, published by Alessandro Lair ("we"). It pu
 
 ## In short
 
-- The app runs only on Atlassian's Forge platform ("Runs on Atlassian"). It sends no data to any server outside Atlassian. It uses no cookies, no analytics and no tracking.
+- The app runs only on Atlassian's Forge platform ("Runs on Atlassian"). It sends no data to any server outside Atlassian. If a site admin connects an outside AI agent over Atlassian's MCP server, that agent receives the gate's answers (the decision, its reasons and masked bank accounts) through Atlassian's server. It uses no cookies, no analytics and no tracking.
 - What the app stores stays in your site's app storage, which Atlassian hosts. We, the developer, cannot read it.
 - We do not sell or share data with anyone.
 
