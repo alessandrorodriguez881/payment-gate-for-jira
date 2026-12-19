@@ -129,7 +129,7 @@ One gate, in three moments:
 
    *Two people approve and the app signs. A copy changed on the way to the bank is refused, and here the check names the changed line.*
 
-And it **imports suppliers from your ERP** without ever swapping a bank account, a phone number or an email domain; a new phone or email domain in the file is a warning sign for 30 days instead. On its **Settings** tab, a Jira admin sets the AI agents' daily limit and can show the **audit trail**: every step the app recorded, with who did it and when, as CSV for your auditor (bank accounts masked).
+And it **imports suppliers from your ERP** without ever swapping a bank account, a phone number or an email domain; a new phone or email domain in the file is a warning sign for 30 days instead. On its **Settings** tab, a Jira admin sets the AI agents' daily limit and can show the **audit trail**: each supplier's history, each payment file's approvals and signature, and the last 20 limit changes, with who did it and when, as CSV for your auditor (bank accounts masked).
 
 Each one in detail: [docs/FEATURES.md](docs/FEATURES.md).
 

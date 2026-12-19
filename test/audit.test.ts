@@ -1,4 +1,4 @@
-// "For your auditor" (19-dec): one CSV with every event the app recorded, oldest first, with who did each
+// "For your auditor" (19-dec): one CSV with the events the app keeps, oldest first, with who did each
 // step. Bank accounts stay masked, a person is their Atlassian account id, a demo persona is named, and a
 // cell a spreadsheet would run as a formula starts with an apostrophe.
 import { test } from 'node:test';

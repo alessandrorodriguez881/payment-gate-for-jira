@@ -1,5 +1,5 @@
 // "For your auditor" (19-dec; jury of 19-dec, the accounts-payable judge: "an export for the auditor").
-// One CSV with every event the app recorded, oldest first: each supplier's history (bank-detail changes and
+// One CSV with the events the app keeps, oldest first: each supplier's history (bank-detail changes and
 // every step on them, ERP imports), each payment file (approvals, signature, or why it was stopped) and
 // each change to the AI agents' daily limit. Read-only. Bank accounts stay masked, as everywhere in the
 // app. A cell that a spreadsheet would run as a formula (= + - @ at the start) gets a leading apostrophe.

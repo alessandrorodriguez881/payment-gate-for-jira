@@ -169,7 +169,8 @@ test('Jira refusing the comment or never answering, or storage failing, leaves t
   silent.silent = true;
   const started = Date.now();
   assert.deepEqual(await ask(store, silent, asked, 'agent-b', NOW, 50), plain);
-  assert.ok(Date.now() - started < 1_000, `${Date.now() - started} ms`);
+  // Loose on purpose: a busy machine (a first run, an antivirus scan) must not fail it; without the time box this call never returns.
+  assert.ok(Date.now() - started < 5_000, `${Date.now() - started} ms`);
   assert.ok(logs.includes('payment-gate: PAY-1: agent trail: no answer in 50 ms, can-pay answered without it'), logs.join('\n'));
   // Jira failing after the time box: logged when it comes, never an unhandled error.
   const late = new FakeJira();

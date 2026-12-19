@@ -499,7 +499,7 @@ const AuditTrail = ({ admin }) => {
   return (
     <Stack space="space.150">
       <Heading size="small">For your auditor</Heading>
-      <Text>Every event the app recorded, oldest first: each supplier's history (bank-detail changes and every step on them, ERP imports), each payment file (approvals, signature, or why it was stopped) and each change to the AI agents' daily limit. Bank accounts stay masked.</Text>
+      <Text>What the app keeps, oldest first: each supplier's history (bank-detail changes and every step on them, ERP imports), each payment file (approvals, signature, or why it was stopped) and the last 20 changes to the AI agents' daily limit. Bank accounts stay masked.</Text>
       {admin === false && <AdminOnly what="show the audit trail" why={AUDIT_WHY} />}
       <Box><Button isDisabled={busy || admin === false} onClick={show}>{trail?.csv ? 'Show it again' : 'Show the audit trail'}</Button></Box>
       {(trail?.error || trail?.ok === false) && <SectionMessage appearance="error"><Text>{trail.error ?? trail.message}</Text></SectionMessage>}

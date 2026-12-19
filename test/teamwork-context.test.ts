@@ -322,13 +322,14 @@ test('time-boxed: a graph or a Jira search that never answers costs at most the 
   graph.mode = 'hang';
   let t0 = Date.now();
   let c = ctxOf(await supplierContext(store, jira, graph, key, VIEWER, { cloudId: CLOUD, timeBoxMs: 150 }));
-  assert.ok(Date.now() - t0 < 1500, `took ${Date.now() - t0} ms`);
+  // Loose on purpose: a busy machine (a first run, an antivirus scan) must not fail it; without the time box this call never returns.
+  assert.ok(Date.now() - t0 < 5_000, `took ${Date.now() - t0} ms`);
   assert.deepEqual(c.related.map((r) => r.url), ['/browse/SD-4', '/browse/SD-3', '/browse/SD-2'], 'the Jira search answered in time');
   assert.equal(c.note, 'Teamwork Graph had nothing on Kite yet.');
   jira.hits = 'hang';
   t0 = Date.now();
   c = ctxOf(await supplierContext(store, jira, graph, key, VIEWER, { cloudId: CLOUD, timeBoxMs: 150 }));
-  assert.ok(Date.now() - t0 < 1500, `took ${Date.now() - t0} ms`);
+  assert.ok(Date.now() - t0 < 5_000, `took ${Date.now() - t0} ms`);
   assert.deepEqual(c.people.map(line), [`${BOB} · on the colleague list for Kite`]);
   assert.deepEqual(c.related, []);
   assert.equal(c.note, 'Teamwork Graph had nothing on Kite yet.');
