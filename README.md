@@ -79,6 +79,11 @@ That is the idea: a changed bank account waits until the right, separate people 
 
 **Why in Jira, not in the ERP:** the change request already arrives as a ticket, the people who must verify it (accounts payable, treasury, the colleague who knows the supplier, the approvers) already work there, and the evidence (who called back, on which number, who approved) belongs to that ticket. The ERP keeps paying; the gate tells every payer that asks whether it may, and stops the payment-run issue in Jira.
 
+**Start small, with a real team:**
+1. **Day one:** a Jira admin installs it and imports your suppliers from the ERP as a CSV (only new suppliers come in; a different account in the file is reported, never applied), then presses **Look back** to see which recent tickets gave a new account for a supplier on file.
+2. **The first weeks, only the hold and the call-back:** log each bank-detail change from the ticket it arrived in; someone other than the requester calls the number on file; and before the ERP's payment file goes to the bank, check it in **Payment files**.
+3. **Then the rest, one at a time:** the workflow validator on the payment-run issue ([2 minutes](docs/ROUTE.md#let-jira-stop-the-payment-run)), the payment file signed after two approvals, the bank's export forwarded to Jira by an email rule, and AI agents over Rovo or MCP. Until their daily limit is set, every agent payment comes back ESCALATE, for a person to release.
+
 ![One gate, four payers: a person in Jira, the Rovo agent, outside AI agents over MCP and the Jira workflow ask the same gate, and its rules decide; then it follows the money: a signed payment file, and the bank's export, checked](media/diagram.png)
 
 **Privacy:** the app runs only on Atlassian's Forge platform and itself sends no data outside Atlassian; an outside AI agent that a site admin connects over Atlassian's MCP server receives the gate's answers, with bank accounts masked ([privacy policy](PRIVACY.md)).
