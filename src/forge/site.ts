@@ -127,7 +127,12 @@ export const PERSONAS = [
   { id: 'demo-cfo', label: 'CFO (second approver)' },
 ] as const;
 
-const DEMO_VENDORS = new Set(VENDORS.map((v) => v.id));
+/**
+ * An invented supplier from "Try it": the demo's id and the demo's name ("… (demo)"). A real supplier imported
+ * from the ERP with the same id keeps its own name, so it never gets the demo personas (judge C, 19-dec).
+ */
+export const isDemoSupplier = (vendorId: string | undefined, name: string | undefined): boolean =>
+  vendorId !== undefined && name !== undefined && VENDORS.some((v) => v.id === vendorId && v.name === name);
 
 /** The personas the panel offers on a demo request: the AP clerk only where it logged the request. */
 const personasFor = (requestedBy?: string) => PERSONAS.filter((p) => p.id !== 'demo-ap-clerk' || requestedBy === undefined || requestedBy === 'demo-ap-clerk');
@@ -178,8 +183,8 @@ export const DEMO_HISTORY = [
 ];
 
 /** The id the gate sees: the real account, or an invented persona on an invented supplier. */
-export function viewerFor(accountId: string, vendorId: string | undefined, actingAs?: string, requestedBy?: string): string {
-  if (!actingAs || !vendorId || !DEMO_VENDORS.has(vendorId)) return accountId;
+export function viewerFor(accountId: string, vendorId: string | undefined, actingAs?: string, requestedBy?: string, vendorName?: string): string {
+  if (!actingAs || !vendorId || !isDemoSupplier(vendorId, vendorName)) return accountId;
   if (!PERSONAS.some((p) => p.id === actingAs)) return accountId;
   // The AP clerk persona logged the demo requests. On a request someone else logged (Luma, from "Try it"),
   // it would be one more person labelled "logged the request" (execution review, 12-dec).
@@ -323,8 +328,9 @@ export async function onIssueCreatedFor(store: Store, jira: JiraPort, issueKey: 
   }
   if (it.kind === 'legacy-request') {
     const { loggedBy, formToken: _old, ...req } = it.prop;
-    if (!(await store.getVendor(String(req.vendorId)))) return { ok: false as const, message: `Unknown supplier ${req.vendorId}: nothing changed.` };
-    const by = loggedBy && DEMO_VENDORS.has(req.vendorId) ? loggedBy : creator;
+    const known = await store.getVendor(String(req.vendorId));
+    if (!known) return { ok: false as const, message: `Unknown supplier ${req.vendorId}: nothing changed.` };
+    const by = loggedBy && isDemoSupplier(String(req.vendorId), known.vendor.name) ? loggedBy : creator;
     // Hold first, mask after: if Jira refused the masking, the supplier is still on hold.
     const r = await onChangeRequest(store, issueKey, req, by, now);
     await takeIn(store, jira, issueKey, { kind: 'request', request: req, by });
@@ -496,9 +502,9 @@ export async function issueView(store: Store, jira: JiraPort, issueKey: string, 
   const vendorId = vendorOf(it);
   if (vendorId !== undefined) {
     const rec = await store.getVendor(vendorId);
-    const demo = DEMO_VENDORS.has(vendorId);
+    const demo = isDemoSupplier(vendorId, rec?.vendor.name);
     const requestedBy = rec?.pending?.verification.requestedBy;
-    const viewer = viewerFor(accountId, vendorId, actingAs, requestedBy);
+    const viewer = viewerFor(accountId, vendorId, actingAs, requestedBy, rec?.vendor.name);
     let model = panelModel(rec, viewer);
     // If the supplier's open change is another issue, show its state but offer no buttons here: a step
     // pressed on this issue would be refused (fresh-eyes review, 21-nov).
@@ -569,7 +575,7 @@ export async function recordStepFor(store: Store, jira: JiraPort, issueKey: stri
   if (rec?.pending?.issueKey !== issueKey) return { ok: false as const, message: 'This request is no longer the open change for this supplier.' };
   // Never trust the button: only a step the panel offers this viewer is recorded. The panel offers
   // a step only if the gate's own rules accept it from this person (panel-model.ts).
-  const viewer = viewerFor(accountId, vendorId, actingAs, rec?.pending?.verification.requestedBy);
+  const viewer = viewerFor(accountId, vendorId, actingAs, rec?.pending?.verification.requestedBy, rec?.vendor.name);
   const offered = panelModel(rec, viewer).actions.some((a) => JSON.stringify(a.step) === JSON.stringify(step));
   if (!offered) return { ok: false as const, message: 'This step is not available to you on this request.' };
   const r = await recordStep(store, vendorId, step, viewer, now);

@@ -4,7 +4,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { MemoryStore } from '../src/forge/store.ts';
 import type { JiraPort, ProjectRef } from '../src/forge/jira.ts';
-import { adminOnly, adminStatus, issueView, onIssueCreatedFor, recordStepFor, setupSite, viewerFor, REQUEST_PROP, SITE_DEMO_REQUESTS, DEMO_HISTORY } from '../src/forge/site.ts';
+import { adminOnly, adminStatus, isDemoSupplier, issueView, onIssueCreatedFor, recordStepFor, setupSite, viewerFor, REQUEST_PROP, SITE_DEMO_REQUESTS, DEMO_HISTORY } from '../src/forge/site.ts';
 import { CHANGE_REQUESTS, VENDORS } from '../src/core/demo-data.ts';
 import { canPayTool, importSuppliers } from '../src/forge/handlers.ts';
 
@@ -100,10 +100,20 @@ test('a request issue offers each demo persona only its own steps, and the butto
 });
 
 test('personas only apply to the invented suppliers; a real supplier always sees the real account', () => {
-  assert.equal(viewerFor('acc-1', 'V-ACME', 'demo-controller'), 'demo-controller');
-  assert.equal(viewerFor('acc-1', 'V-ACME', 'demo-owner'), 'owner-v-acme');
-  assert.equal(viewerFor('acc-1', 'V-REAL-42', 'demo-controller'), 'acc-1');
-  assert.equal(viewerFor('acc-1', 'V-ACME', 'not-a-persona'), 'acc-1');
+  const acme = 'Acme Supplies S.L. (demo)';
+  assert.equal(viewerFor('acc-1', 'V-ACME', 'demo-controller', undefined, acme), 'demo-controller');
+  assert.equal(viewerFor('acc-1', 'V-ACME', 'demo-owner', undefined, acme), 'owner-v-acme');
+  assert.equal(viewerFor('acc-1', 'V-REAL-42', 'demo-controller', undefined, acme), 'acc-1');
+  assert.equal(viewerFor('acc-1', 'V-ACME', 'not-a-persona', undefined, acme), 'acc-1');
+});
+
+test('a real supplier imported with a demo id keeps its own name, and never gets the demo personas (judge C, 19-dec)', () => {
+  assert.equal(isDemoSupplier('V-LUMA', 'Luma Print S.r.l. (demo)'), true);
+  assert.equal(isDemoSupplier('V-LUMA', 'Luma Print S.r.l.'), false);
+  assert.equal(isDemoSupplier('V-LUMA', undefined), false);
+  assert.equal(isDemoSupplier('V-REAL-42', 'Luma Print S.r.l. (demo)'), false);
+  assert.equal(viewerFor('acc-1', 'V-LUMA', 'demo-treasury', undefined, 'Luma Print S.r.l.'), 'acc-1');
+  assert.equal(viewerFor('acc-1', 'V-LUMA', 'demo-cfo', undefined, undefined), 'acc-1');
 });
 
 test('running "Set up demo" again resets the demo without creating duplicate issues', async () => {

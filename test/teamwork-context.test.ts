@@ -208,7 +208,7 @@ test('fallback: an error, an empty answer or a missing scope shows the colleague
     const graph = kiteGraph();
     graph.mode = mode;
     const c = ctxOf(await supplierContext(store, jira, graph, key, VIEWER, { cloudId: CLOUD }));
-    assert.equal(c.note, 'Teamwork Graph had nothing on Kite yet.', mode);
+    assert.equal(c.note, 'Teamwork Graph had nothing on Kite yet: new issues and pages can take about 45 minutes to reach it.', mode);
     assert.deepEqual(c.people.map(line), [
       `${BOB} · on the colleague list for Kite`,
       `${ALICE} · assigned to 2 Kite issues · not on the colleague list`,
@@ -227,7 +227,7 @@ test('fallback: an error, an empty answer or a missing scope shows the colleague
   assert.deepEqual(c.people, [{ who: { name: 'Colleague who works with the supplier (demo persona)' }, reason: 'on the colleague list for Acme' }]);
   assert.equal(c.hint, 'Only someone on the colleague list on file can confirm the change.');
   assert.deepEqual(c.related, []);
-  assert.equal(c.note, 'Teamwork Graph had nothing on Acme yet.');
+  assert.equal(c.note, 'Teamwork Graph had nothing on Acme yet: new issues and pages can take about 45 minutes to reach it.');
   // Only an open change gets the context: the payment run, and a change already decided, get none.
   assert.deepEqual(await supplierContext(store, jira, undefined, r.issues.RUN, VIEWER), { kind: 'none' });
   await recordStep(store, 'V-ACME', { kind: 'callback', phoneUsed: '+34 910 000 101', confirmed: false }, 'demo-treasury', NOW);
@@ -325,14 +325,14 @@ test('time-boxed: a graph or a Jira search that never answers costs at most the 
   // Loose on purpose: a busy machine (a first run, an antivirus scan) must not fail it; without the time box this call never returns.
   assert.ok(Date.now() - t0 < 5_000, `took ${Date.now() - t0} ms`);
   assert.deepEqual(c.related.map((r) => r.url), ['/browse/SD-4', '/browse/SD-3', '/browse/SD-2'], 'the Jira search answered in time');
-  assert.equal(c.note, 'Teamwork Graph had nothing on Kite yet.');
+  assert.equal(c.note, 'Teamwork Graph had nothing on Kite yet: new issues and pages can take about 45 minutes to reach it.');
   jira.hits = 'hang';
   t0 = Date.now();
   c = ctxOf(await supplierContext(store, jira, graph, key, VIEWER, { cloudId: CLOUD, timeBoxMs: 150 }));
   assert.ok(Date.now() - t0 < 5_000, `took ${Date.now() - t0} ms`);
   assert.deepEqual(c.people.map(line), [`${BOB} · on the colleague list for Kite`]);
   assert.deepEqual(c.related, []);
-  assert.equal(c.note, 'Teamwork Graph had nothing on Kite yet.');
+  assert.equal(c.note, 'Teamwork Graph had nothing on Kite yet: new issues and pages can take about 45 minutes to reach it.');
 });
 
 test('no bank data leaves the app: Jira gets the supplier\'s name only, the graph gets IDs only', async () => {

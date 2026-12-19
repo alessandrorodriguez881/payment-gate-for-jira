@@ -289,7 +289,7 @@ export async function supplierContext(
   const people = rankPeople(activity, rec, accountId, short);
   const note = fromGraph ? undefined
     : consent !== undefined ? `Teamwork Graph had nothing on ${short} yet: allow the app to look as you.`
-    : `Teamwork Graph had nothing on ${short} yet.`;
+    : `Teamwork Graph had nothing on ${short} yet: new issues and pages can take about 45 minutes to reach it.`;
   const hint = hintFor(rec, people);
   return {
     kind: 'context', supplier: rec.vendor.name, short, people, ...(hint ? { hint } : {}), ...(accounts ? { accounts } : {}), related: relatedWork(issues, pages),
