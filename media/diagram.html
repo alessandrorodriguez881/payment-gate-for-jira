@@ -22,7 +22,10 @@ svg.arrows { position: absolute; left: 0; top: 0; }
 .gate code { font-family: Consolas, monospace; font-size: 24px; color: #0055CC; }
 .gate ul { text-align: left; margin: 26px 0 0; padding-left: 26px; font-size: 21px; line-height: 1.4; }
 .gate li { margin-bottom: 12px; }
-.foot { position: absolute; left: 0; right: 0; top: 900px; text-align: center; font-size: 22px; color: #626F86; }
+.money { position: absolute; left: 0; right: 0; top: 878px; display: flex; justify-content: center; align-items: center; gap: 14px; font-size: 22px; color: #44546F; }
+.money .s { font-weight: 700; color: #172B4D; padding: 6px 14px; border-radius: 8px; background: #F7F8F9; border: 1px solid #DCDFE4; }
+.money .a { color: #0C66E4; font-weight: 700; }
+.foot { position: absolute; left: 0; right: 0; top: 946px; text-align: center; font-size: 22px; color: #626F86; }
 </style></head><body>
 <h1>One gate, four payers</h1>
 <div class="sub">Every payer asks the same gate and gets the same answer, for the same reason.</div>
@@ -62,5 +65,6 @@ svg.arrows { position: absolute; left: 0; top: 0; }
 <div class="card right r2"><span class="pill hold">HOLD</span><div class="txt">a bank-detail change is still waiting for its checks</div></div>
 <div class="card right r3"><span class="pill block">BLOCK</span><div class="txt">an account that no supplier has on file</div></div>
 <div class="card right r4"><span class="pill esc">ESCALATE</span><div class="txt">an AI agent above its daily mandate: a person decides</div></div>
+<div class="money">Then it follows the money <span class="a">&rarr;</span> <span class="s">a signed payment file</span> <span class="a">&rarr;</span> <span class="s">the bank&rsquo;s export, checked</span></div>
 <div class="foot">Runs on Atlassian: no data leaves Atlassian's cloud.</div>
 </body></html>

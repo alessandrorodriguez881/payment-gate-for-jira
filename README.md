@@ -61,7 +61,7 @@ Every step counts only for the exact change it was recorded on: another account 
 
 **Why in Jira, not in the ERP:** the change request already arrives as a ticket, the people who must verify it (accounts payable, treasury, the colleague who knows the supplier, the approvers) already work there, and the evidence (who called back, on which number, who approved) belongs to that ticket. The ERP keeps paying; the gate tells every payer that asks whether it may, and stops the payment-run issue in Jira.
 
-![One gate, four payers: a person in Jira, the Rovo agent, outside AI agents over MCP and the Jira workflow ask the same gate, and its rules decide](media/diagram.png)
+![One gate, four payers: a person in Jira, the Rovo agent, outside AI agents over MCP and the Jira workflow ask the same gate, and its rules decide; then it follows the money: a signed payment file, and the bank's export, checked](media/diagram.png)
 
 **Privacy:** the app runs only on Atlassian's Forge platform and sends no data outside Atlassian ([privacy policy](PRIVACY.md)).
 
