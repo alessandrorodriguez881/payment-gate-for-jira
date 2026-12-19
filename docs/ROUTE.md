@@ -45,6 +45,17 @@ Sign in when it asks (on Atlassian's consent page, pick your site under **Site**
 
 On 28-nov the route was walked on a brand-new Jira site, as a judge would: steps 1 to 4, 6, 8 and 9 and the validator path gave what this table says. Step 7, the signed file, was added on 4-dec and walked on the developer's site on 11-dec, where the copy with the fraudster's account was refused at **Verify**, naming line 1. On 13-dec the judges' build (production 3.0.0) was installed on that same brand-new site and the 3-step route above was walked again, then step 7: "Ready: PAY-10…", Luma on hold with 6 warning signs and 0 of 4 steps done, the sample file with 3 on hold and 1 blocked, and the signed file refusing the copy with the fraudster's account. Step 5 was tried on the developer's test site; on the brand-new site Rovo had no agents yet, so the button stayed hidden, as designed, and on 2-dec it still did not show there. On 17-dec the judges' build (production 3.1.0) was on that same site, which has no Rovo, and the MCP step worked there with Claude Code: HOLD for Luma's new account from "Try it", with the missing steps, and ESCALATE for 30,000 EUR to Bluewave's verified account. The HOLD also left its comment on Luma's request.
 
+## If a piece is not there on your site
+
+The gate's answers never depend on these pieces; they depend on your site.
+
+| What you miss | Why | What to do instead |
+|---|---|---|
+| The Rovo button in step 5, or Rovo agents in the assignee field | Rovo is off for the site, or a new site has not got it yet (on our brand-new test site it did not show up) | Go on to step 6. The panel already shows what the agent says: the warning signs and the steps still missing. The video shows the agent answering |
+| Your own AI agent over MCP answers that this installation has no suppliers | The app is installed in Confluence too, and the call reached that installation ([Limits](LIMITS.md)) | Ask the Rovo agent (step 5), or install the app in Jira only |
+| "What the team knows" in the panel shows fewer people or pages than you expect | Teamwork Graph showed new comments and pages 40 to 50 minutes after they were written on our test site | Look again later. The gate's own view never waits for this lookup |
+| The payment run moves to **Done** in step 8 | The workflow validator is not added to that workflow yet | Add it ([2 minutes](#let-jira-stop-the-payment-run)) |
+
 ## What the app creates, and how to remove it
 
 - **In Jira,** in the first space (project) the app finds: 3 bank-detail change requests, 1 payment run and 3 earlier issues about Luma Print and Acme, plus the ticket "Fwd: Change of bank details" from **Try it in 60 seconds**. The app comments on the issues it works on and keeps its state in issue properties (`payment-gate-status`, which JQL reads as `paymentGateState`, `payment-gate-export`, read as `paymentGateExport`, and three more for its own records).
