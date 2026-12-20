@@ -130,7 +130,8 @@ Not required, but Atlassian says a missing tab slows the review.
 |---|---|
 | `read:jira-work` | Read the bank-detail change requests and payment runs it checks, with the issue properties that link them to the gate; read the summary and description of new issues, and of an issue whose panel is opened, to spot an account not on file; find a project for the demo; search, as the person looking, for issues that name a supplier whose bank-detail change is open (by its name only), to show related work in the panel. |
 | `write:jira-work` | Create issues: a reported bank-detail change, a payment run made from a checked file, the demo issues. Write the gate's issue properties and comments (internal in Jira Service Management), with masked accounts only, and move an issue the app created to a done status once its change is verified or rejected. |
-| `storage:app` | Keep the supplier records, the verified and pending bank accounts, the verification steps, the payment runs and the daily limit of each agent. |
+| `storage:app` | Keep the supplier records, the verified and pending bank accounts, the verification steps, the payment runs, the approvals of payment files and the daily limit of each agent. |
+| `report:personal-data` | Once a week, report to Atlassian the Atlassian account IDs the app keeps (who logged a change or a run, recorded a step, approved a file or changed an agent's limit, and the agents' own accounts), and erase those of closed accounts. |
 | `read:space:confluence` | Find a space for the payment policy page. |
 | `read:page:confluence` | Read the policy page, so each warning sign links to its section. |
 | `write:page:confluence` | Write the payment policy page when an admin sets up the demo. |
