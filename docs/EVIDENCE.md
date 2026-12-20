@@ -16,7 +16,7 @@ The news stories do not say how each payer checked the request. The replay shows
 ## Where each number comes from
 | Number | Where it comes from | Check it yourself |
 |---|---|---|
-| 311 tests | `test/*.test.ts` | `npm test` |
+| 318 tests | `test/*.test.ts` | `npm test` |
 | 23 attacks in the threat model, each with the control in the code, the test that proves it and what it does not cover | [THREATS.md](THREATS.md) | `npm test` |
 | 4 property tests, 40 fixed seeds each: random people, step orders and repeats on held changes, with AI agents asking in between | `test/properties.test.ts` | `npm test` |
 | 3 public fraud cases from Spain, replayed | `test/real-cases.test.ts` | `npm test` |

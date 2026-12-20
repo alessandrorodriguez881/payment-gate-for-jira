@@ -7,7 +7,7 @@ Node.js 24 or later (`npm install` only adds the Forge SDK; the rules and their 
 npm test
 npm run bench
 ```
-`npm test` runs 311 tests:
+`npm test` runs 318 tests:
 - `test/core.test.ts`: the rules, with planted cases;
 - `test/demo-script.test.ts`: `npm run demo` (14-dec) tells the Luma story offline as the README says: the ticket read, Luma on hold with the order to AI assistants as a sign, HOLD for the fooled agent, the payment file (1 payable), the two approvals and the signature, and the changed copy refused.
 - `test/policy-doc.test.ts`: `docs/POLICY.md` matches the rules in the code (`npm run policy-doc`, 14-dec).
@@ -29,6 +29,7 @@ npm run bench
 - `test/skill.test.ts`: the answers quoted in the skill for other AI agents are the gate's own words, so the skill never teaches an answer the gate does not give;
 - `test/policy-page.test.ts`: the Confluence policy page has a section for every rule the gate can cite, with the same numbers as the code; a page the app lost track of is found again, not duplicated; without Confluence the gate shows the rule numbers without links;
 - `test/judge-manifest.test.ts`: the build that judges install has no development-only web trigger (`dev-check` in `manifest.yml`, for the developer's own checks on the test site), and every other line stays as it was;
+- `test/privacy.test.ts`: the weekly personal data report (20-dec): which Atlassian account IDs the app reports, with the date it last stored each; what is not an account (a SHA-256, an IBAN, 24 digits, the demo's personas); a closed account erased everywhere, so its signed payment file no longer verifies; two closed accounts stay two; and the trigger, its function and the `report:personal-data` scope in both manifests;
 - `test/marketplace-copy.test.ts`: the copy for the Marketplace listing gets its own app id and the same build, so the judges' installation link keeps working;
 - `test/listing.test.ts`: the Marketplace listing texts fit Atlassian's limits;
 - `test/invoice.test.ts`: can-pay by invoice: the same invoice asked again is counted once, the same number with other details is ESCALATE, a mandate lowered since the first answer still applies, and without a number every PAY counts;
