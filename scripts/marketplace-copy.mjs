@@ -5,7 +5,7 @@
 //
 //   node scripts/marketplace-copy.mjs --register <developer-space-id>   once, by the app's owner
 //   node scripts/marketplace-copy.mjs --lint                            the copy's manifest through `forge lint`
-//   node scripts/marketplace-copy.mjs --deploy                          to the copy's PRODUCTION
+//   node scripts/marketplace-copy.mjs --deploy [flags]                  to the copy's PRODUCTION (flags go to `forge deploy`)
 // manifest.yml always keeps the judges' app id and `dev-check`.
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
@@ -68,7 +68,8 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
     const copy = marketplaceManifest(original, savedCopyId());
     try {
       writeFileSync('manifest.yml', copy);
-      status = forge(mode === '--lint' ? ['lint'] : ['deploy', '--non-interactive', '-e', 'production']);
+      // Extra flags go to `forge deploy`, e.g. `--approve MAJOR_VERSION_RULE` for a new scope (20-dec).
+      status = forge(mode === '--lint' ? ['lint'] : ['deploy', '--non-interactive', '-e', 'production', ...process.argv.slice(3)]);
     } finally {
       writeFileSync('manifest.yml', original);
       console.log("manifest.yml restored (judges' app id and dev-check kept).");
