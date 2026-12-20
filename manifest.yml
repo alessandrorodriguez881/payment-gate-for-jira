@@ -88,6 +88,7 @@ modules:
         - Why is this bank-detail change on hold?
       actions:
         - can-pay
+        - pay-supplier
         - explain-hold
         - list-held-suppliers
   action:
@@ -124,6 +125,39 @@ modules:
           description: The invoice number or payment reference, only if the person gave
             it. Asking again about the same invoice then does not count it twice against
             the agent's daily mandate. Never make one up; leave it out.
+    # 21-dec (door-2 jury, judge A): the way an AI agent pays, so it can pay only through the gate.
+    - key: pay-supplier
+      name: Pay a supplier through the gate
+      function: pay-supplier-fn
+      actionVerb: CREATE
+      description: Pay a supplier through the payment gate. The gate decides first (PAY, HOLD, BLOCK or
+        ESCALATE); only a PAY puts the payment in a payment run in Jira, for a person to release. Anything
+        else is not paid.
+      inputs:
+        vendorId:
+          title: Supplier ID or name
+          type: string
+          required: true
+          description: The supplier ID (for example V-ACME) or the supplier's name, as the
+            person gave it. Never make up an ID.
+        iban:
+          title: Destination IBAN
+          type: string
+          required: true
+          description: The bank account to pay, exactly as the person or the invoice gave it.
+            Never make up or guess an account.
+        amount:
+          title: Amount
+          type: number
+          required: true
+          description: The payment amount in the invoice currency, as the person or the invoice
+            gave it. Never make one up.
+        invoice:
+          title: Invoice number
+          type: string
+          required: false
+          description: The invoice number or payment reference, only if the person gave it.
+            The same invoice is then put in a payment run once a day. Never make one up.
     - key: explain-hold
       name: Explain a supplier hold
       function: explain-hold-fn
@@ -154,6 +188,7 @@ modules:
       name: Payment Gate
       tools:
         - can-pay
+        - pay-supplier
         - explain-hold
         - list-held-suppliers
   webtrigger:
@@ -166,6 +201,8 @@ modules:
       handler: index.onIssueCreated
     - key: can-pay-fn
       handler: index.canPayAction
+    - key: pay-supplier-fn
+      handler: index.paySupplierAction
     - key: explain-hold-fn
       handler: index.explainHoldAction
     - key: list-held-fn

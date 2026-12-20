@@ -506,7 +506,7 @@ export async function findVendor(store: Store, query: unknown): Promise<{ rec?: 
 const label = (r: VendorRecord) => `${r.vendor.name} [${r.vendor.id}]`;
 const clip = (x: unknown) => { const s = typeof x === 'string' ? x.trim() : typeof x === 'number' ? String(x) : ''; return s.length > 60 ? `${s.slice(0, 60)}…` : s; };
 /** An account sent as text or as a number; anything else counts as no account. */
-const accountText = (x: unknown) => (typeof x === 'string' ? x : typeof x === 'number' && Number.isFinite(x) ? String(x) : '');
+export const accountText = (x: unknown) => (typeof x === 'string' ? x : typeof x === 'number' && Number.isFinite(x) ? String(x) : '');
 /**
  * Amounts from agents: a finite number, or text read like a payment file's amount ("12,900.50"); never true,
  * "0x10" or [5]. At most 2 decimals, as in a payment file (18-dec: 1200.555 was PAY for an agent and a line

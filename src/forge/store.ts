@@ -114,6 +114,12 @@ export const MANDATE_CHANGES_KEPT = 20;
 export type ClearedInvoice = { vendorId: string; account: string; amount: number };
 /** One entry per agent and invoice; JSON keeps any agent id and invoice text apart. */
 export const invoiceKey = (agentId: string, ref: string) => JSON.stringify([agentId, ref]);
+/** The keys Forge storage accepts (its ForgeKvsError says so); the memory store refuses the rest too, so the tests see it. */
+export const FORGE_KEY = /^(?!\s+$)[a-zA-Z0-9:._\s#-]+$/;
+const forgeKey = (key: string) => {
+  if (!FORGE_KEY.test(key)) throw new Error(`Field 'key' must match pattern ${FORGE_KEY}: ${key.slice(0, 80)}`);
+  return key;
+};
 /** The agents' day: totals and invoices together, so a new day starts with neither. */
 export type DayUse = { day: string; byAgent: Record<string, number>; invoices?: Record<string, ClearedInvoice> };
 /** One trail marker per UTC day, issue and agent; JSON keeps any agent id and issue key apart. */
@@ -161,9 +167,9 @@ export class MemoryStore implements Store {
   records = new Map<string, IssueRecord>();
   refs = new Map<string, string>();
   async getIssueRecord(ref: string) { const r = this.records.get(ref); return r ? structuredClone(r) : undefined; }
-  async putIssueRecord(ref: string, rec: IssueRecord) { this.records.set(ref, structuredClone(rec)); }
+  async putIssueRecord(ref: string, rec: IssueRecord) { forgeKey(`ref:${ref}`); this.records.set(ref, structuredClone(rec)); }
   async getIssueRef(issueKey: string) { return this.refs.get(issueKey); }
-  async putIssueRef(issueKey: string, ref: string) { this.refs.set(issueKey, ref); }
+  async putIssueRef(issueKey: string, ref: string) { forgeKey(`issue:${issueKey}`); this.refs.set(issueKey, ref); }
   private policyPage?: PolicyPageInfo;
   async getPolicyPage() { return this.policyPage ? structuredClone(this.policyPage) : undefined; }
   async putPolicyPage(page: PolicyPageInfo) { this.policyPage = structuredClone(page); }

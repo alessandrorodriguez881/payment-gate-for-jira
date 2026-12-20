@@ -10,11 +10,14 @@
 //  - Since 23-nov (S1) the full request and the run's lines live only in app storage. The Jira issue
 //    carries a random reference and masked accounts, so reading the issue through the REST API shows
 //    no full IBAN, and editing its data changes nothing the gate checks.
-import { randomUUID } from 'node:crypto';
-import { type ChangeRequest, type RunLine, type Vendor } from '../core/gate';
+import { createHash, randomUUID } from 'node:crypto';
+import { type ChangeRequest, type PayDecision, type RunLine, type Vendor } from '../core/gate';
 import { makeIban, maskAccountsIn, maskIban, normalizeIban } from '../core/iban';
 import { CHANGE_REQUESTS, PAYMENTS, VENDORS } from '../core/demo-data';
-import { checkPaymentFile, gateRow, importSuppliers, NAME_IN_FILE, onChangeRequest, recordStep, setupDemo, toState, validateRun, withRuleLinks, type GateRow, type Step } from './handlers';
+import {
+  accountText, agentAmount, canPayTool, checkPaymentFile, findVendor, gateRow, importSuppliers, invoiceRef, NAME_IN_FILE, onChangeRequest, recordStep,
+  setupDemo, toState, validateRun, withRuleLinks, type CanPayInput, type GateRow, type Step,
+} from './handlers';
 import { policyLink } from '../core/policy-text';
 import { publishPolicyPage, type PolicyPageResult } from './policy-page';
 import type { ConfluencePort } from './confluence';
@@ -25,7 +28,7 @@ import {
   type ExportLine, type ExportStatus, type IssueStatus, type Note,
 } from './issue-notes';
 import { badIbansIn, draftFromText, type RequestDraft } from '../core/request-draft';
-import type { IssueRecord, Store } from './store';
+import { MandateBusy, type IssueRecord, type Store } from './store';
 
 export const REQUEST_PROP = 'payment-gate-request';
 export const RUN_PROP = 'payment-run-lines';
@@ -735,6 +738,77 @@ export async function runFromFile(store: Store, jira: JiraPort, text: string, ac
     ],
   }, { kind: 'run', lines: check.lines, by: accountId });
   return { ok: true as const, issueKey, summary: s };
+}
+
+/**
+ * Where an agent's run for one invoice is kept (one per agent, day and invoice). JSON keeps any agent id and
+ * invoice text apart, and the hash makes it a key Forge storage accepts: letters, digits and ":._-#" only
+ * (21-dec: the JSON itself was refused on the development site).
+ */
+export const agentPayRef = (agentId: string, day: string, invoice: string) =>
+  `agent-pay-${createHash('sha256').update(JSON.stringify([day, agentId, invoice])).digest('hex')}`;
+
+/**
+ * "pay-supplier" (21-dec, door-2 jury, judge A: an agent that only asks can-pay shows that it obeys, not that
+ * there is a control). The way an AI agent connected through the app pays a supplier: the gate decides first,
+ * with the same rules and daily mandate as can-pay, and only a PAY becomes a payment run of one line, a Jira
+ * issue that a person releases (moves to Done) and the workflow validator checks again then. HOLD, BLOCK or
+ * ESCALATE create nothing: the payment is not made. The same invoice twice on one day is one run. The app
+ * still sends nothing to a bank: the run is the payment order that a person releases.
+ */
+export type PaySupplierAnswer = PayDecision & { text: string; policyUrl?: string; paid: boolean; issueKey?: string; gateText: string };
+
+export async function paySupplier(store: Store, jira: JiraPort, input: CanPayInput, agentId: string, now = new Date().toISOString()): Promise<PaySupplierAnswer> {
+  const gate = await canPayTool(store, input, agentId, now);
+  const notPaid = (why: string): PaySupplierAnswer => ({ ...gate, gateText: gate.text, paid: false, text: `Not paid. ${why}` });
+  if (gate.decision !== 'PAY') return notPaid(`${gate.text} Nothing was put in a payment run.`);
+  const { rec } = await findVendor(store, input.vendorId);
+  const amount = agentAmount(input.amount);
+  const iban = normalizeIban(accountText(input.iban));
+  // can-pay never says PAY without a supplier, an account and an amount; this only keeps a run from being made without them.
+  if (!rec || !iban || !Number.isFinite(amount)) return notPaid('The payment needs the supplier, the account and the amount. Nothing was put in a payment run.');
+  const invoice = invoiceRef(input.invoice);
+  const day = now.slice(0, 10);
+  const ref = invoice ? agentPayRef(agentId, day, invoice) : randomUUID();
+  const line: RunLine = { vendorId: rec.vendor.id, iban, amount };
+  const queue = async (): Promise<PaySupplierAnswer> => {
+    const before = invoice ? await store.getIssueRecord(ref) : undefined;
+    if (before?.issueKey) {
+      return { ...gate, gateText: gate.text, paid: true, issueKey: before.issueKey, text: `${gate.text} Invoice ${invoice} is already in a payment run today, ${before.issueKey}: it was not added again.` };
+    }
+    const project = await jira.findProject();
+    if (!project) return notPaid('No Jira project was found for the payment run. Nothing was put in a payment run: a person must pay it.');
+    // The app creates the issue, so, as for "Report a change", Jira is asked first, as the person the agent acts
+    // for, whether they may create issues there (security review, 19-dec). No answer: nothing is created.
+    let refused: string | undefined;
+    try { refused = await createRefused(jira, project); }
+    catch { refused = `Jira did not say whether you can create issues in ${project.key} (open the Payment gate app once in Jira and allow access), so nothing was created.`; }
+    if (refused) return notPaid(`${refused} Nothing was put in a payment run.`);
+    let issueKey: string;
+    try {
+      issueKey = await createWithRecord(store, jira, {
+        project,
+        summary: `Payment run from an AI agent (${day}): 1 payment to ${rec.vendor.name}${invoice ? `, invoice ${invoice}` : ''}`,
+        description: [
+          `An AI agent asked to pay this supplier through the payment gate (its pay-supplier tool), and the gate answered PAY: ${gate.reasons.join(' ')} Policy: ${gate.rule}.`,
+          "Releasing this run (moving it to Done) is a person's step. Once the Payment gate check is in this project's workflow, it is blocked if the line no longer passes, for example if the supplier's bank details change before then.",
+          "The full account is kept only in the Payment gate app's storage; the gate checks that, not this issue's data.",
+        ],
+      }, { kind: 'run', lines: [line], by: agentId }, ref);
+    } catch (e) {
+      return notPaid(`Jira did not create the payment run (${String(e).slice(0, 100)}). Nothing was put in a payment run: ask again in a minute${invoice ? ' (the same invoice is not counted twice)' : ''}.`);
+    }
+    return {
+      ...gate, gateText: gate.text, paid: true, issueKey,
+      text: `${gate.text} Put in a payment run, ${issueKey}, for a person to release in Jira; the gate checks it again then. The app itself sends nothing to the bank.`,
+    };
+  };
+  try {
+    return await store.withMandateLock(queue);
+  } catch (e) {
+    if (!(e instanceof MandateBusy)) throw e;
+    return notPaid(`The gate is busy with another payment right now. Nothing was put in a payment run: ask again in a minute${invoice ? ' (the same invoice is not counted twice)' : ''}.`);
+  }
 }
 
 /**

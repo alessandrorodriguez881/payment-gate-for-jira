@@ -1818,7 +1818,7 @@ exports.agentAccount = agentAccount;
 "src/forge/handlers.ts": [{"../core/gate":"src/core/gate.ts","../core/iban":"src/core/iban.ts","../core/demo-data":"src/core/demo-data.ts","../core/supplier-import":"src/core/supplier-import.ts","../core/payment-file":"src/core/payment-file.ts","../core/policy-text":"src/core/policy-text.ts","../core/request-draft":"src/core/request-draft.ts","./store":"src/forge/store.ts","./agent-limit":"src/forge/agent-limit.ts"}, function (require, module, exports) {
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.invoiceRef = exports.agentAmount = exports.NAME_IN_FILE = exports.NO_SUPPLIER = exports.NO_SUPPLIERS = exports.canPayInput = exports.toState = void 0;
+exports.invoiceRef = exports.agentAmount = exports.accountText = exports.NAME_IN_FILE = exports.NO_SUPPLIER = exports.NO_SUPPLIERS = exports.canPayInput = exports.toState = void 0;
 exports.onChangeRequest = onChangeRequest;
 exports.recordStep = recordStep;
 exports.canPayTool = canPayTool;
@@ -1992,7 +1992,7 @@ async function canPayTool(store, input, agentId, now = new Date().toISOString())
         return { ...d, text: `BLOCK. ${reason}` };
     }
     const amount = (0, exports.agentAmount)(input.amount);
-    const account = accountText(input.iban);
+    const account = (0, exports.accountText)(input.iban);
     const invoice = (0, exports.invoiceRef)(input.invoice);
     // Read the day's total, decide and add, with no other mandate check in between.
     const decide = async () => {
@@ -2322,6 +2322,7 @@ const label = (r) => `${r.vendor.name} [${r.vendor.id}]`;
 const clip = (x) => { const s = typeof x === 'string' ? x.trim() : typeof x === 'number' ? String(x) : ''; return s.length > 60 ? `${s.slice(0, 60)}…` : s; };
 /** An account sent as text or as a number; anything else counts as no account. */
 const accountText = (x) => (typeof x === 'string' ? x : typeof x === 'number' && Number.isFinite(x) ? String(x) : '');
+exports.accountText = accountText;
 /**
  * Amounts from agents: a finite number, or text read like a payment file's amount ("12,900.50"); never true,
  * "0x10" or [5]. At most 2 decimals, as in a payment file (18-dec: 1200.555 was PAY for an agent and a line
@@ -2897,10 +2898,10 @@ async function verifyFile(store, text, viewer) {
     };
 }
 }],
-"src/forge/site.ts": [{"node:crypto":"web/shims/node-crypto.ts","../core/iban":"src/core/iban.ts","../core/demo-data":"src/core/demo-data.ts","./handlers":"src/forge/handlers.ts","../core/policy-text":"src/core/policy-text.ts","./policy-page":"src/forge/policy-page.ts","./panel-model":"src/forge/panel-model.ts","./issue-notes":"src/forge/issue-notes.ts","../core/request-draft":"src/core/request-draft.ts"}, function (require, module, exports) {
+"src/forge/site.ts": [{"node:crypto":"web/shims/node-crypto.ts","../core/iban":"src/core/iban.ts","../core/demo-data":"src/core/demo-data.ts","./handlers":"src/forge/handlers.ts","../core/policy-text":"src/core/policy-text.ts","./policy-page":"src/forge/policy-page.ts","./panel-model":"src/forge/panel-model.ts","./issue-notes":"src/forge/issue-notes.ts","../core/request-draft":"src/core/request-draft.ts","./store":"src/forge/store.ts"}, function (require, module, exports) {
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.CANNOT_CREATE = exports.ADMIN_ONLY = exports.TRUST = exports.BANK_EXPORT_NOTE = exports.BANK_EXPORT_FIRST = exports.BANK_EXPORT = exports.DEMO_HISTORY = exports.TRY_IT_TICKET = exports.SITE_DEMO_REQUESTS = exports.isDemoSupplier = exports.PERSONAS = exports.OLD_RUN = exports.RUN_PROP = exports.REQUEST_PROP = void 0;
+exports.CANNOT_CREATE = exports.ADMIN_ONLY = exports.TRUST = exports.agentPayRef = exports.BANK_EXPORT_NOTE = exports.BANK_EXPORT_FIRST = exports.BANK_EXPORT = exports.DEMO_HISTORY = exports.TRY_IT_TICKET = exports.SITE_DEMO_REQUESTS = exports.isDemoSupplier = exports.PERSONAS = exports.OLD_RUN = exports.RUN_PROP = exports.REQUEST_PROP = void 0;
 exports.takeIn = takeIn;
 exports.appIssue = appIssue;
 exports.viewerFor = viewerFor;
@@ -2918,6 +2919,7 @@ exports.supplierChoices = supplierChoices;
 exports.reportChange = reportChange;
 exports.reportFromIssue = reportFromIssue;
 exports.runFromFile = runFromFile;
+exports.paySupplier = paySupplier;
 exports.importSuppliersFor = importSuppliersFor;
 exports.sampleSupplierCsv = sampleSupplierCsv;
 exports.samplePaymentFile = samplePaymentFile;
@@ -2945,6 +2947,7 @@ const policy_page_1 = require("./policy-page");
 const panel_model_1 = require("./panel-model");
 const issue_notes_1 = require("./issue-notes");
 const request_draft_1 = require("../core/request-draft");
+const store_1 = require("./store");
 exports.REQUEST_PROP = 'payment-gate-request';
 exports.RUN_PROP = 'payment-run-lines';
 const requestMarker = (ref, req) => ({ ref, vendorId: req.vendorId, newAccount: (0, iban_1.maskIban)(req.newIban) });
@@ -3644,6 +3647,76 @@ async function runFromFile(store, jira, text, accountId, now) {
     return { ok: true, issueKey, summary: s };
 }
 /**
+ * Where an agent's run for one invoice is kept (one per agent, day and invoice). JSON keeps any agent id and
+ * invoice text apart, and the hash makes it a key Forge storage accepts: letters, digits and ":._-#" only
+ * (21-dec: the JSON itself was refused on the development site).
+ */
+const agentPayRef = (agentId, day, invoice) => `agent-pay-${(0, node_crypto_1.createHash)('sha256').update(JSON.stringify([day, agentId, invoice])).digest('hex')}`;
+exports.agentPayRef = agentPayRef;
+async function paySupplier(store, jira, input, agentId, now = new Date().toISOString()) {
+    const gate = await (0, handlers_1.canPayTool)(store, input, agentId, now);
+    const notPaid = (why) => ({ ...gate, gateText: gate.text, paid: false, text: `Not paid. ${why}` });
+    if (gate.decision !== 'PAY')
+        return notPaid(`${gate.text} Nothing was put in a payment run.`);
+    const { rec } = await (0, handlers_1.findVendor)(store, input.vendorId);
+    const amount = (0, handlers_1.agentAmount)(input.amount);
+    const iban = (0, iban_1.normalizeIban)((0, handlers_1.accountText)(input.iban));
+    // can-pay never says PAY without a supplier, an account and an amount; this only keeps a run from being made without them.
+    if (!rec || !iban || !Number.isFinite(amount))
+        return notPaid('The payment needs the supplier, the account and the amount. Nothing was put in a payment run.');
+    const invoice = (0, handlers_1.invoiceRef)(input.invoice);
+    const day = now.slice(0, 10);
+    const ref = invoice ? (0, exports.agentPayRef)(agentId, day, invoice) : (0, node_crypto_1.randomUUID)();
+    const line = { vendorId: rec.vendor.id, iban, amount };
+    const queue = async () => {
+        const before = invoice ? await store.getIssueRecord(ref) : undefined;
+        if (before?.issueKey) {
+            return { ...gate, gateText: gate.text, paid: true, issueKey: before.issueKey, text: `${gate.text} Invoice ${invoice} is already in a payment run today, ${before.issueKey}: it was not added again.` };
+        }
+        const project = await jira.findProject();
+        if (!project)
+            return notPaid('No Jira project was found for the payment run. Nothing was put in a payment run: a person must pay it.');
+        // The app creates the issue, so, as for "Report a change", Jira is asked first, as the person the agent acts
+        // for, whether they may create issues there (security review, 19-dec). No answer: nothing is created.
+        let refused;
+        try {
+            refused = await createRefused(jira, project);
+        }
+        catch {
+            refused = `Jira did not say whether you can create issues in ${project.key} (open the Payment gate app once in Jira and allow access), so nothing was created.`;
+        }
+        if (refused)
+            return notPaid(`${refused} Nothing was put in a payment run.`);
+        let issueKey;
+        try {
+            issueKey = await createWithRecord(store, jira, {
+                project,
+                summary: `Payment run from an AI agent (${day}): 1 payment to ${rec.vendor.name}${invoice ? `, invoice ${invoice}` : ''}`,
+                description: [
+                    `An AI agent asked to pay this supplier through the payment gate (its pay-supplier tool), and the gate answered PAY: ${gate.reasons.join(' ')} Policy: ${gate.rule}.`,
+                    "Releasing this run (moving it to Done) is a person's step. Once the Payment gate check is in this project's workflow, it is blocked if the line no longer passes, for example if the supplier's bank details change before then.",
+                    "The full account is kept only in the Payment gate app's storage; the gate checks that, not this issue's data.",
+                ],
+            }, { kind: 'run', lines: [line], by: agentId }, ref);
+        }
+        catch (e) {
+            return notPaid(`Jira did not create the payment run (${String(e).slice(0, 100)}). Nothing was put in a payment run: ask again in a minute${invoice ? ' (the same invoice is not counted twice)' : ''}.`);
+        }
+        return {
+            ...gate, gateText: gate.text, paid: true, issueKey,
+            text: `${gate.text} Put in a payment run, ${issueKey}, for a person to release in Jira; the gate checks it again then. The app itself sends nothing to the bank.`,
+        };
+    };
+    try {
+        return await store.withMandateLock(queue);
+    }
+    catch (e) {
+        if (!(e instanceof store_1.MandateBusy))
+            throw e;
+        return notPaid(`The gate is busy with another payment right now. Nothing was put in a payment run: ask again in a minute${invoice ? ' (the same invoice is not counted twice)' : ''}.`);
+    }
+}
+/**
  * "Import suppliers" (admin page). When the file shows new contact details for a supplier with an open
  * change, that change gets a new warning sign (15-dec): its issue says so, and its searchable status
  * gets the new risk. Jira can refuse either; the gate's storage decides.
@@ -3779,7 +3852,7 @@ async function adminStatus(jira, accountId) {
 "src/forge/store.ts": [{}, function (require, module, exports) {
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.MemoryStore = exports.agentTrailKey = exports.invoiceKey = exports.MANDATE_CHANGES_KEPT = exports.MandateBusy = void 0;
+exports.MemoryStore = exports.agentTrailKey = exports.FORGE_KEY = exports.invoiceKey = exports.MANDATE_CHANGES_KEPT = exports.MandateBusy = void 0;
 class MandateBusy extends Error {
 }
 exports.MandateBusy = MandateBusy;
@@ -3788,6 +3861,13 @@ exports.MANDATE_CHANGES_KEPT = 20;
 /** One entry per agent and invoice; JSON keeps any agent id and invoice text apart. */
 const invoiceKey = (agentId, ref) => JSON.stringify([agentId, ref]);
 exports.invoiceKey = invoiceKey;
+/** The keys Forge storage accepts (its ForgeKvsError says so); the memory store refuses the rest too, so the tests see it. */
+exports.FORGE_KEY = /^(?!\s+$)[a-zA-Z0-9:._\s#-]+$/;
+const forgeKey = (key) => {
+    if (!exports.FORGE_KEY.test(key))
+        throw new Error(`Field 'key' must match pattern ${exports.FORGE_KEY}: ${key.slice(0, 80)}`);
+    return key;
+};
 /** One trail marker per UTC day, issue and agent; JSON keeps any agent id and issue key apart. */
 const agentTrailKey = (agentId, issueKey, day) => JSON.stringify([day, issueKey, agentId]);
 exports.agentTrailKey = agentTrailKey;
@@ -3834,9 +3914,9 @@ class MemoryStore {
     records = new Map();
     refs = new Map();
     async getIssueRecord(ref) { const r = this.records.get(ref); return r ? structuredClone(r) : undefined; }
-    async putIssueRecord(ref, rec) { this.records.set(ref, structuredClone(rec)); }
+    async putIssueRecord(ref, rec) { forgeKey(`ref:${ref}`); this.records.set(ref, structuredClone(rec)); }
     async getIssueRef(issueKey) { return this.refs.get(issueKey); }
-    async putIssueRef(issueKey, ref) { this.refs.set(issueKey, ref); }
+    async putIssueRef(issueKey, ref) { forgeKey(`issue:${issueKey}`); this.refs.set(issueKey, ref); }
     policyPage;
     async getPolicyPage() { return this.policyPage ? structuredClone(this.policyPage) : undefined; }
     async putPolicyPage(page) { this.policyPage = structuredClone(page); }

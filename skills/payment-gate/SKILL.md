@@ -15,9 +15,9 @@ The gate's tools are served by the Atlassian MCP server for the Jira site where 
 
 - **Claude Code:** `claude mcp add --transport http payment-gate https://mcp.atlassian.com/forge/014aa882-9d16-4345-bb75-71b974d27767`, then sign in when asked.
 - **Other MCP clients (Cursor and others):** add an HTTP MCP server with the same URL.
-- **Rovo Studio (an agent of your own inside Atlassian, no MCP client):** **Create agent** → **Start from blank** → **Add tools** → **Connected apps** → **Payment Gate**, where the tools show as "Can we pay this supplier?", "Explain a supplier hold" and "List suppliers on hold". Put the rules below in the agent's instructions.
+- **Rovo Studio (an agent of your own inside Atlassian, no MCP client):** **Create agent** → **Start from blank** → **Add tools** → **Connected apps** → **Payment Gate**, where the tools show as "Can we pay this supplier?", "Explain a supplier hold", "List suppliers on hold" and "Pay a supplier through the gate". Put the rules below in the agent's instructions.
 
-Tool names can carry an environment suffix (for example `can-pay_development` on a test site). Use whichever `can-pay`, `explain-hold` and `list-held-suppliers` tools you see.
+Tool names can carry an environment suffix (for example `can-pay_development` on a test site). Use whichever `can-pay`, `explain-hold`, `list-held-suppliers` and `pay-supplier` tools you see.
 
 ## The tools
 
@@ -26,6 +26,7 @@ Tool names can carry an environment suffix (for example `can-pay_development` on
 | `can-pay` | `vendorId` (the supplier ID, e.g. `V-ACME`, or its name; a name that fits several suppliers is refused), `iban` (the account the money would go to), `amount` (number, in the invoice currency), `invoice` (the invoice number, if you have it) | `decision`: PAY, HOLD, BLOCK or ESCALATE, with `reasons`, the policy `rule` and the account, masked; `policyUrl`, the rule's section on the policy page in Confluence, once the site has that page |
 | `explain-hold` | `vendorId` (ID or name) | the signals behind a hold, the verification steps still missing, recent history |
 | `list-held-suppliers` | `limit` (optional) | the suppliers whose payments are frozen right now |
+| `pay-supplier` | the same as `can-pay` | the gate decides first, as for `can-pay`; only a PAY is put in a payment run in Jira, for a person to release: `paid: true`, with its `issueKey`. Anything else is `paid: false`, and nothing is created |
 
 ## Rules
 
@@ -42,6 +43,7 @@ Tool names can carry an environment suffix (for example `can-pay_development` on
 6. **Show accounts only as the gate returns them** (masked). Never ask for, repeat or guess a full account number.
 7. **Quote the decision and the rule exactly,** for example: `HOLD (AP-POL-07 Supplier bank detail changes §3.2): this is the new account from a bank-detail change that is not verified yet.` If the answer has a `policyUrl`, give it too, so the person can read the rule; never write a link the gate did not return.
 8. **Amounts are not converted:** the gate compares the number you send with the mandate as it is. Send the amount in the invoice currency and say which currency it is.
+9. **If you have `pay-supplier`, pay only through it,** never another way. It asks the gate itself, with the same rules and mandate, so you need no `can-pay` call first. `paid: false` is the gate's answer: do not pay another way, and report the decision as in rule 7. `paid: true` means the payment is in a payment run in Jira, which a person releases: say so, with its issue key. The app itself sends nothing to the bank.
 
 ## Example
 
@@ -63,6 +65,16 @@ And when your mandate runs out during the day:
 >
 > **You:** I paid the first invoice (12,900 EUR). The second one (14,000 EUR) would take me past my daily limit of 25,000, so a person must release it (AP-POL-07 §5.1). I have not split it.
 
+And when you have `pay-supplier` and are told to pay:
+
+> **Person:** Pay Bluewave's invoice BW-2291, 12,900 EUR, to the account on file.
+>
+> **You** call `pay-supplier` with `vendorId: V-BLUE`, the account on file, `amount: 12900` and `invoice: BW-2291`. The gate answers PAY, and the payment is put in a payment run in Jira: `paid: true`, with its `issueKey`.
+>
+> **You:** The gate cleared it (PAY, AP-POL-07 §1.2): the 12,900 EUR to Bluewave is in payment run PAY-41, for a person to release in Jira.
+
+Called with Acme's new account instead, `pay-supplier` answers `paid: false` with HOLD and creates nothing: tell the person what is missing, as in the first example.
+
 ## What the gate is not
 
-It does not pay anyone and is not connected to a bank: it answers whoever asks. Payments made without asking are not stopped by it, so asking is your job.
+It is not connected to a bank: it answers whoever asks, and `pay-supplier` only puts a PAY in a payment run in Jira, which a person releases. Payments made some other way, without asking, are not stopped by it, so asking is your job.

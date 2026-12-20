@@ -14,7 +14,7 @@ import { agentTrail } from './forge/agent-trail';
 import { checkPaymentFile } from './forge/handlers';
 import { approveFile, approveRelease, releasesPage, verifyFile } from './forge/releases';
 import { decodeUpload, fileTooBig } from './core/payment-file';
-import { adminOnly, adminStatus, appIssue, importSuppliersFor, issueView, onIssueCreatedFor, recordStepFor, reportChange, reportFromIssue, runFromFile, samplePaymentFile, sampleSupplierCsv, setupSite, supplierChoices, tryItSite, takeIn, validateIssue } from './forge/site';
+import { adminOnly, adminStatus, appIssue, importSuppliersFor, issueView, onIssueCreatedFor, paySupplier, recordStepFor, reportChange, reportFromIssue, runFromFile, samplePaymentFile, sampleSupplierCsv, setupSite, supplierChoices, tryItSite, takeIn, validateIssue } from './forge/site';
 import type { Step } from './forge/handlers';
 import { lookBack } from './forge/look-back';
 import { agentLimitView, setAgentLimit } from './forge/agent-limit';
@@ -57,6 +57,18 @@ export async function canPayAction(payload: any, context: any) {
   // The trail (16-dec, forge/agent-trail.ts): a HOLD, or a BLOCK while the supplier's change is open, gets one
   // comment a day per agent on that change's issue. It never throws and waits at most 3 s; the answer stays as it is.
   await agentTrail(store, jira, canPayInput(payload), agentAccount(context), answer);
+  return answer;
+}
+/**
+ * Rovo action and rovo:mcp tool "pay-supplier" (21-dec): an AI agent's way to pay. The gate decides first, and
+ * only a PAY becomes a payment-run issue for a person to release (forge/site.ts: paySupplier). A HOLD leaves the
+ * same trail as can-pay on the supplier's open change.
+ */
+export async function paySupplierAction(payload: any, context: any) {
+  const input = canPayInput(payload);
+  const agentId = agentAccount(context);
+  const { gateText, ...answer } = await paySupplier(store, jira, input, agentId);
+  await agentTrail(store, jira, input, agentId, { ...answer, text: gateText });
   return answer;
 }
 export async function explainHoldAction(payload: any) {
@@ -175,6 +187,13 @@ export async function devCheck(request: any) {
       body: JSON.stringify({ accountId: q('accountId') ?? '', globalPermissions: ['ADMINISTER'] }),
     });
     body = { status: res.status, body: (await res.text()).slice(0, 600) };
+  }
+  // pay=1 (21-dec): pay-supplier as an agent would call it; a PAY makes a real payment-run issue on the dev site.
+  else if (action === 'pay') {
+    const vendorId = q('vendorId') ?? 'V-BLUE';
+    const rec = await store.getVendor(vendorId);
+    const { gateText: _g, ...answer } = await paySupplier(store, jira, { vendorId, iban: q('iban') ?? rec?.vendor.verifiedIban ?? '', amount: q('amount') ?? 100, invoice: q('invoice') ?? undefined }, 'dev-check-agent');
+    body = answer;
   }
   else if (action === 'can-pay') {
     const vendorId = q('vendorId') ?? 'V-ACME';
