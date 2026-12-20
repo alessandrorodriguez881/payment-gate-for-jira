@@ -1,8 +1,8 @@
 // Forge entry point: thin wiring from Forge events to the tested handlers (src/forge/*).
 // Payload shapes to be confirmed on the dev site (17-nov-2026; see PLAN.md in the hackathon folder).
 import Resolver from '@forge/resolver';
-import api, { getAppContext, route } from '@forge/api';
-import { KvsStore } from './forge/kvs-store';
+import api, { getAppContext, privacy, route } from '@forge/api';
+import { KvsStore, kvsPrivacyStorage } from './forge/kvs-store';
 import { ForgeJira } from './forge/jira';
 import { ForgeConfluence } from './forge/confluence';
 import { ForgeTeamworkGraph } from './forge/teamwork-graph';
@@ -20,6 +20,7 @@ import { lookBack } from './forge/look-back';
 import { agentLimitView, setAgentLimit } from './forge/agent-limit';
 import { auditTrail, AUDIT_WHY } from './forge/audit';
 import { siteCheck } from './forge/site-check';
+import { reportPersonalData } from './forge/privacy';
 
 const store = new KvsStore();
 const jira = new ForgeJira();
@@ -31,6 +32,15 @@ const accountOf = (context: any, payload?: any): string =>
 /** The site's cloud id: in the resolver's context, or in its installContext (ari:cloud:jira::site/<cloudId>). */
 const cloudIdOf = (context: any): string | undefined =>
   (typeof context?.cloudId === 'string' && context.cloudId) || /site\/([0-9a-f-]+)$/i.exec(String(context?.installContext ?? ''))?.[1] || undefined;
+
+/**
+ * scheduledTrigger, weekly (20-dec): the personal data report Atlassian asks of every app that stores
+ * personal data (privacy.ts). The log line has counts only.
+ */
+export async function privacyReport() {
+  const r = await reportPersonalData(kvsPrivacyStorage(store), privacy.reportPersonalData, now());
+  console.log(`payment-gate: personal data report: ${r.reported} account(s) reported, ${r.closed} closed, ${r.changed} record(s) changed, ${r.deleted} key(s) deleted`);
+}
 
 /** trigger avi:jira:created:issue */
 export async function onIssueCreated(event: any) {
@@ -154,6 +164,8 @@ export async function devCheck(request: any) {
     } catch (e) { body = { error: String(e) }; }
   } else if (action === 'policy') {
     body = await publishPolicyPage(store, confluence, now());
+  } else if (action === 'privacy') {
+    body = await reportPersonalData(kvsPrivacyStorage(store), privacy.reportPersonalData, now());
   } else if (action === 'migrate') {
     body = await moveOldIssues();
   } else if (action === 'admin') {

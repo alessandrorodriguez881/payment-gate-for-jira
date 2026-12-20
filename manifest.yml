@@ -1,4 +1,11 @@
 modules:
+  scheduledTrigger:
+    # Personal data reporting (20-dec, src/forge/privacy.ts): once a week the app reports the Atlassian
+    # account ids it keeps and erases those of closed accounts, as Atlassian asks of every app that stores
+    # personal data.
+    - key: personal-data-report
+      function: privacy-report-fn
+      interval: week
   trigger:
     - key: bank-change-created
       function: on-issue-created
@@ -167,6 +174,8 @@ modules:
       handler: index.validateRunFn
     - key: resolver
       handler: index.resolverHandler
+    - key: privacy-report-fn
+      handler: index.privacyReport
     - key: dev-check-fn
       handler: index.devCheck
 resources:
@@ -185,6 +194,8 @@ permissions:
     - read:jira-work
     - write:jira-work
     - storage:app
+    # The weekly personal data report (src/forge/privacy.ts).
+    - report:personal-data
     - read:space:confluence
     - read:page:confluence
     - write:page:confluence

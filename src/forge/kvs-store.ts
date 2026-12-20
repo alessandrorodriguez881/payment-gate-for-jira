@@ -7,6 +7,7 @@ import type { ScheduledPayment } from '../core/gate';
 import type { PolicyPageInfo } from '../core/policy-text';
 import type { Release, SigningKey } from '../core/release';
 import { MANDATE_CHANGES_KEPT, MandateBusy, agentTrailKey, invoiceKey, type ClearedInvoice, type DayUse, type IssueRecord, type MandateChange, type Store, type VendorRecord } from './store';
+import type { Entry, PrivacyStorage } from './privacy';
 
 const VENDOR = 'vendor:';
 const RELEASE = 'release:';
@@ -130,4 +131,38 @@ export class KvsStore implements Store {
     await kvs.set(key, day, { ttl: { value: 48 * 3600, unit: 'SECONDS' }, keyPolicy: 'FAIL_IF_EXISTS' });
     return true;
   }
+}
+
+/**
+ * The personal data report's view of the store (privacy.ts, 20-dec): every key with its value, a rewrite
+ * that reads the key again first, and a delete. The agents' day is rewritten under the gate's lock, as every
+ * payment check reads and adds to it (handlers.ts), so a report never loses a total being added.
+ */
+export function kvsPrivacyStorage(store: KvsStore): PrivacyStorage {
+  return {
+    async list() {
+      const out: Entry[] = [];
+      let cursor: string | undefined;
+      do {
+        let q = kvs.query().limit(100);
+        if (cursor) q = q.cursor(cursor);
+        const page = await q.getMany();
+        out.push(...page.results.map((r: { key: string; value: unknown }) => ({ key: r.key, value: r.value })));
+        cursor = page.nextCursor;
+      } while (cursor);
+      return out;
+    },
+    async rewrite(key, fn) {
+      const run = async () => {
+        const before = await kvs.get(key);
+        if (before === undefined) return false;
+        const after = fn(before);
+        if (JSON.stringify(after) === JSON.stringify(before)) return false;
+        await kvs.set(key, after);
+        return true;
+      };
+      return key === 'mandate:used' ? store.withMandateLock(run) : run();
+    },
+    async delete(key) { await kvs.delete(key); },
+  };
 }
