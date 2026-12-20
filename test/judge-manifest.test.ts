@@ -16,7 +16,8 @@ test('judges manifest has no dev-check and no webtrigger module', () => {
 
 test('judges manifest keeps every other line as it was', () => {
   const removed = manifest.split(/\r?\n/).filter((l) => !judge.split(/\r?\n/).includes(l));
-  assert.deepEqual(removed.map((l) => l.trim()), [
+  // The comment that marks the block as development-only (20-dec) goes with it.
+  assert.deepEqual(removed.map((l) => l.trim()).filter((l) => !l.startsWith('#')), [
     'webtrigger:', '- key: dev-check', 'function: dev-check-fn', '- key: dev-check-fn', 'handler: index.devCheck',
   ]);
   for (const key of ['payment-gate-panel', 'payment-gate-context', 'payment-gate-page', 'payment-run-validator',

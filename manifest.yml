@@ -150,6 +150,8 @@ modules:
         - explain-hold
         - list-held-suppliers
   webtrigger:
+    # Development site only: scripts/judge-manifest.mjs removes this trigger and its function from
+    # every production build, the judges' and the Marketplace copy (README, "Built on Forge"; docs/TESTS.md).
     - key: dev-check
       function: dev-check-fn
   function:
