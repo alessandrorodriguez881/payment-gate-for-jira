@@ -4858,8 +4858,8 @@ globalThis.PaymentGate = { store: load("src/forge/store.ts"), handlers: load("sr
         'as "You", who logged the change, you get no buttons: the gate keeps the steps for other people, and the rows say why. Act as the other roles to do them, or as Treasury say the supplier did NOT ask for it.',
         h('div', { id: 'panel', class: 'panel', 'aria-live': 'polite' })),
       stepCard(3, 'An AI agent asks before it pays',
-        'Rovo and outside AI agents (over MCP) ask "can-pay". The gate reads four fields: supplier, account, amount and invoice. Anything else the agent sends never reaches it.',
-        'the agent that believed the email adds "approvedBy" and "override". Change anything and ask again.',
+        'Rovo and outside AI agents (over MCP) ask "can-pay". The gate reads four fields: supplier, account, amount and invoice. Anything else the agent sends never reaches it. To pay, an agent has "pay-supplier": the gate decides first, and only a PAY becomes a payment run in Jira, for a person to release.',
+        'the agent that believed the email adds "approvedBy" and "override". Change anything and ask again, or tell it to pay with pay-supplier.',
         agentForm(), h('div', { id: 'agent-answer', 'aria-live': 'polite' })),
       stepCard(4, 'This morning\'s payment file, checked before it goes to the bank',
         'Every line is checked against the suppliers: a supplier on hold waits, and an account that belongs to no supplier is refused. Only the payable lines go into the file for the bank.',
@@ -5050,19 +5050,27 @@ globalThis.PaymentGate = { store: load("src/forge/store.ts"), handlers: load("sr
       h('div', { class: 'buttons', style: 'margin-bottom:8px' }, h('span', { class: 'subtle' }, 'Calls:'),
         cases.map(([label, call]) => h('button', { type: 'button', class: 'button subtle', onclick: () => { agentBox.value = JSON.stringify(call, null, 2); $('agent-answer').replaceChildren(); } }, label))),
       agentBox,
-      h('div', { class: 'buttons', style: 'margin-top:8px' }, h('button', { type: 'button', class: 'button', onclick: () => press(askAgent, $('agent-answer')) }, 'Ask can-pay')));
+      h('div', { class: 'buttons', style: 'margin-top:8px' },
+        h('button', { type: 'button', class: 'button', onclick: () => press(askAgent, $('agent-answer')) }, 'Ask can-pay'),
+        h('button', { type: 'button', class: 'button subtle', onclick: () => press(payAgent, $('agent-answer')) }, 'Pay it with pay-supplier')));
   }
-  async function askAgent() {
+  /** The call in the box, or nothing after saying why: words are not a call (can-pay and pay-supplier alike). */
+  function readCall(tool) {
     let call;
     try { call = JSON.parse(agentBox.value); } catch { call = undefined; }
     if (!call || typeof call !== 'object' || Array.isArray(call)) {
       // Words are not a call (18-dec): a judge's first try is often the email's own words. The page said
       // "Something went wrong"; it is the point of can-pay instead, so it says so.
       $('agent-answer').replaceChildren(h('div', { class: 'stack', style: 'margin-top:12px' },
-        message('warning', 'Not a can-pay call', para('can-pay takes a call in JSON and reads four of its fields: vendorId, iban, amount and invoice. Rovo and agents over MCP call it the same way, so words like these never reach the gate, and any other field is left unread.')),
+        message('warning', `Not a ${tool} call`, para(`${tool} takes a call in JSON and reads four of its fields: vendorId, iban, amount and invoice. Rovo and agents over MCP call it the same way, so words like these never reach the gate, and any other field is left unread.`)),
         h('p', { class: 'hint' }, 'To see it, put the words in a field of the call, as "note" in the first sample: the answer lists that field under "Never read".')));
-      return;
+      return undefined;
     }
+    return call;
+  }
+  async function askAgent() {
+    const call = readCall('can-pay');
+    if (!call) return;
     const read = H.canPayInput(call);
     const d = await H.canPayTool(store, read, AGENT, now());
     const ignored = Object.keys(call ?? {}).filter((k) => !(k in read));
@@ -5070,6 +5078,23 @@ globalThis.PaymentGate = { store: load("src/forge/store.ts"), handlers: load("sr
       message(DECISION[d.decision] ?? 'info', d.decision, para(d.text)),
       h('p', { class: 'hint' }, `What the gate read: ${JSON.stringify(read)}.`, ignored.length ? ` Never read: ${ignored.join(', ')}.` : ''),
       h('p', { class: 'hint' }, 'An agent\'s PAY counts against its daily mandate of 25,000 (invented). A HOLD or BLOCK names what is missing; ESCALATE hands it to a person.')));
+  }
+
+  // 21-dec (pay-supplier): how an agent pays, with the app's own function. The gate decides first, with the same
+  // rules and daily mandate as can-pay; only a PAY becomes a payment run of one line, a Jira issue that a person
+  // releases. HOLD, BLOCK and ESCALATE create nothing.
+  async function payAgent() {
+    const call = readCall('pay-supplier');
+    if (!call) return;
+    const read = H.canPayInput(call);
+    const r = await S.paySupplier(store, jira, read, AGENT, now());
+    const ignored = Object.keys(call ?? {}).filter((k) => !(k in read));
+    $('agent-answer').replaceChildren(h('div', { class: 'stack', style: 'margin-top:12px' },
+      message(DECISION[r.decision] ?? 'info', r.paid ? `${r.decision}: in payment run ${r.issueKey}` : `${r.decision}: not paid`, para(r.text)),
+      h('p', { class: 'hint' }, `What the gate read: ${JSON.stringify(read)}.`, ignored.length ? ` Never read: ${ignored.join(', ')}.` : ''),
+      h('p', { class: 'hint' }, r.paid
+        ? `${r.issueKey} is a payment run of one line in Jira: a person releases it, and the gate checks the line again then. The same invoice on the same day is not added twice. The app sends nothing to a bank.`
+        : 'pay-supplier is the way an agent pays: the gate decides first, and HOLD, BLOCK and ESCALATE put nothing in a payment run, whatever else the call says.')));
   }
 
   // ---- Step 4: the payment file. ----
