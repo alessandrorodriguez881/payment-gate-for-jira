@@ -1,5 +1,5 @@
 // Forge entry point: thin wiring from Forge events to the tested handlers (src/forge/*).
-// Payload shapes to be confirmed on the dev site (17-nov-2026; see PLAN.md in the hackathon folder).
+// Payload shapes were checked on the development site (17-nov-2026).
 import Resolver from '@forge/resolver';
 import api, { getAppContext, privacy, route } from '@forge/api';
 import { KvsStore, kvsPrivacyStorage } from './forge/kvs-store';
