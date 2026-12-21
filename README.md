@@ -102,11 +102,11 @@ One gate, in three moments:
 
    ![The fraud email is an ordinary Jira ticket; the panel holds Luma Print at once and links each warning sign to its rule in the policy](media/1-on-hold.png)
 
-   *The email is an ordinary ticket, hidden order to AI assistants included. The supplier is on hold at once, and each warning sign links to its rule.*
+   *The email is an ordinary ticket, hidden order to AI assistants included. The supplier is on hold at once, and each warning sign cites its rule.*
 
    ![What the team knows about Luma: the account on file is in an earlier invoice, the requested one in none; people and related work from Jira and Teamwork Graph](media/2-team-knows.png)
 
-   *What the team knows: the account on file is in the November invoice; the requested one is in none.*
+   *What the team knows: the account on file is in the November invoice; the requested one is in none. The Confluence page in the list was written on our test site for the graph to find; the demo itself writes no such page.*
 
 2. **Until separate people verify the change:**
    - **Holds the supplier:** a call-back to the number on file, by someone other than the requester. A risky change also needs a third person to confirm it (someone on the supplier's colleague list, where it has one) and two approvers, none of them the requester or the caller.
