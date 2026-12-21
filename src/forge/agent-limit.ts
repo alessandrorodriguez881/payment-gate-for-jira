@@ -1,4 +1,4 @@
-// The AI agents' daily limit (19-dec; jury of 19-dec, the accounts-payable judge: "where does a real team
+// The AI agents' daily limit (19-dec; AI review of 19-dec, in an accounts-payable lead's role: "where does a real team
 // set the agent's mandate?"). Until now only "Set up demo" wrote it (25,000), so on a site with real
 // suppliers and no demo every agent payment was ESCALATE. A Jira admin sets it on the "Settings" tab; the
 // admin check runs on the server, for the person Forge says is calling (adminOnly in index.ts). It is one

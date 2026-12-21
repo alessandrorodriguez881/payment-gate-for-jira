@@ -1,4 +1,4 @@
-// Global page "Payment gate". Tab "Start here" (11-dec; jury of 10-dec: "six tabs and a lot of text"): the
+// Global page "Payment gate". Tab "Start here" (11-dec; AI review of 10-dec: "six tabs and a lot of text"): the
 // idea in one line, the three defenses, "Try it in 60 seconds" and what is on hold now. Then the form to
 // report a bank-detail change, the payment file in three numbered steps (checked, signed by two people,
 // verified before upload; 4-dec), the supplier import from the ERP, and the AI agents' daily limit (19-dec).
@@ -305,7 +305,7 @@ const SignForBank = ({ version }) => {
 
   if (page === undefined) return <Spinner label="Loading" />;
   if (page.error) return <SectionMessage appearance="error" title="Could not load the files for the bank"><Text>{page.error}</Text></SectionMessage>;
-  // 14-dec: two clear buttons instead of an «Approve as» list (the jury: the four eyes were hidden in a dropdown).
+  // 14-dec: two clear buttons instead of an «Approve as» list (the AI review: the four eyes were hidden in a dropdown).
   const cfo = page.personas.find((p) => p.id === 'demo-cfo') ?? page.personas[0];
   return (
     <Stack space="space.200">
@@ -355,7 +355,7 @@ const SignForBank = ({ version }) => {
       ))}
       <Heading size="small">3. Verify just before upload</Heading>
       <Text>Choose the file just before you upload it to the bank portal: the gate says whether it is exactly a signed file and, if not, which line changed.</Text>
-      {/* 14-dec, night (the jury: "XML pasted into text boxes"): choose the file itself, as in step 1. */}
+      {/* 14-dec, night (the AI review: "XML pasted into text boxes"): choose the file itself, as in step 1. */}
       {/* The file reaches the server as base64 (decodeUpload); the page shows its name, as in step 1. */}
       <FilePicker label="File to upload" description="The signed CSV or pain.001 XML" onChange={pickFile} />
       {vFile
@@ -435,7 +435,7 @@ const ImportSuppliers = ({ onDone, admin }) => {
   );
 };
 
-// "Settings" (19-dec; jury of 19-dec, the accounts-payable judge: "where does a real team set the agent's
+// "Settings" (19-dec; AI review of 19-dec, in an accounts-payable lead's role: "where does a real team set the agent's
 // limit?"). Only "Set up demo" wrote it before, so a site with real suppliers and no demo answered ESCALATE
 // to every agent payment. A Jira admin changes it (checked on the server, agent-limit.ts); anyone sees it,
 // what the gate cleared for agents today, and who changed it last.
@@ -593,7 +593,7 @@ const LookBack = () => {
   );
 };
 
-// "On this site" (14-dec, night; the jury: a judge's site may lack the bonus parts, and the judge would not
+// "On this site" (14-dec, night; the AI review: a judge's site may lack the bonus parts, and the judge would not
 // know why): what each extra adds and whether this site has it. Rovo from Forge's bridge; Confluence (as
 // the app) and Teamwork Graph (as you) from the resolver. Read-only.
 const SITE_STATE = { yes: ['success', 'on this site'], 'not-yet': ['moved', 'not yet'], no: ['default', 'not here'], consent: ['inprogress', 'needs you'] };

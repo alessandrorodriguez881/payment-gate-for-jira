@@ -26,7 +26,7 @@ const Rule = ({ rule, url }) => {
 // A real account by its name and avatar (UI Kit User, inline inside Text); a demo persona by its role.
 const Who = ({ who, raw }) => (who?.accountId ? <User accountId={who.accountId} /> : <Strong>{who?.name ?? raw}</Strong>);
 
-// At a glance (jury of 14-dec, night: "a long panel"): the strongest signs, the newest work and the newest
+// At a glance (AI review of 14-dec, night: "a long panel"): the strongest signs, the newest work and the newest
 // history first; the rest is one click away, and every heading still says how many there are.
 const FIRST = 3;
 const More = ({ open, onToggle, more, less }) => (

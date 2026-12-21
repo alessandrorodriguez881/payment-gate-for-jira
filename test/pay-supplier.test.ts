@@ -1,4 +1,4 @@
-// pay-supplier (21-dec, door-2 jury, judge A: "the gate closes nothing: whoever does not ask, pays; the MCP
+// pay-supplier (21-dec, AI review: "the gate closes nothing: whoever does not ask, pays; the MCP
 // scene shows an agent that obeys, not a control"). An AI agent's way to pay through the app: the gate decides
 // first, with can-pay's rules and daily mandate, and only a PAY becomes a payment run of one line, a Jira issue
 // for a person to release, which the workflow validator checks again then. Anything else creates nothing.

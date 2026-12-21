@@ -15,7 +15,7 @@ import { isDemoSupplier, PERSONAS } from './site';
 import type { Store } from './store';
 
 // A file is a demo file only if every line pays an invented supplier from "Try it", by id and by its demo name:
-// a real supplier imported with a demo id keeps its own name, so demo personas never approve its payments (judge D, 19-dec).
+// a real supplier imported with a demo id keeps its own name, so demo personas never approve its payments (AI review, 19-dec).
 /** With one account, a judge gives the second approval of a demo file as one of these invented roles. */
 export const SECOND_APPROVERS = PERSONAS.filter((p) => p.id === 'demo-treasury' || p.id === 'demo-controller' || p.id === 'demo-cfo');
 /** The demo's fraudster account (the fake email of request CR-1), for "Try a changed copy". */

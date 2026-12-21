@@ -158,7 +158,7 @@ test('an AI agent above its mandate must hand over to a person', () => {
   assert.equal(canPay(undefined, vendor('V-NORD').verifiedIban, 10, agent(10_000)).decision, 'BLOCK');
 });
 
-test('the colleague who confirms cannot be the requester, even when no colleague is on file (jury, 19-nov)', () => {
+test('the colleague who confirms cannot be the requester, even when no colleague is on file (AI review, 19-nov)', () => {
   const v = vendor('V-ACME');
   const st = changeStatus(v, requirementsFor('elevated'), {
     requestedBy: 'ap-clerk',
@@ -170,7 +170,7 @@ test('the colleague who confirms cannot be the requester, even when no colleague
   if (st.state === 'ON_HOLD') assert.ok(st.violations.some((x) => x.includes('colleague who confirms')));
 });
 
-test('a missing, negative or non-numeric amount is never PAY (jury, 19-nov)', () => {
+test('a missing, negative or non-numeric amount is never PAY (AI review, 19-nov)', () => {
   const v = vendor('V-BLUE');
   const state: VendorState = { vendor: v, rejectedIbans: [] } as unknown as VendorState;
   const agent: Caller = { type: 'agent', id: 'claude', mandateLimit: 25_000 };

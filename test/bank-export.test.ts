@@ -1,4 +1,4 @@
-// The bank's export of the payments already sent, checked when it reaches Jira (11-dec; jury: "the app
+// The bank's export of the payments already sent, checked when it reaches Jira (11-dec; AI review: "the app
 // only advises; the ERP and the bank pay without asking it"). An email rule or a clerk forwards it each
 // morning as an ordinary issue whose summary names it. The trigger checks it exactly like "Check a payment
 // file" and leaves, on that issue only, one comment with masked accounts and a searchable state. A flagged

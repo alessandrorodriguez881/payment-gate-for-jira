@@ -240,7 +240,7 @@ export interface VendorState {
 }
 
 // An agent's mandate is a daily limit: usedToday is what the gate already answered PAY to for this
-// agent today, so two payments of 20,000 cannot pass a 25,000 mandate (jury, 19-nov).
+// agent today, so two payments of 20,000 cannot pass a 25,000 mandate (AI review, 19-nov).
 export type Caller = { type: 'human'; id: string } | { type: 'agent'; id: string; mandateLimit: number; usedToday?: number };
 
 export type PayDecision = {

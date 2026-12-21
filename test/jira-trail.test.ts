@@ -1,4 +1,4 @@
-// The trail on the Jira issue (8-dec; mid-term jury: "it creates a Task that never changes status or gets
+// The trail on the Jira issue (8-dec; mid-term AI review: "it creates a Task that never changes status or gets
 // a comment"). The gate comments when a supplier goes on hold and at every step, keeps a searchable
 // status on the issue, moves it to Done when the change is verified or rejected, and never lets Jira's
 // refusal undo or block a step.

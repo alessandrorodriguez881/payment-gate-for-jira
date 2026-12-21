@@ -1,4 +1,4 @@
-// An ordinary ticket becomes the request (8-dec; mid-term jury: "it only sees what enters through its own
+// An ordinary ticket becomes the request (8-dec; mid-term AI review: "it only sees what enters through its own
 // form"). An email that reached the service desk, or a ticket opened by hand, has an IBAN that is not on
 // file: the panel offers the app's form filled in from the ticket, a person checks it and logs it, and
 // that same ticket holds the supplier. Nothing is held on a guess.

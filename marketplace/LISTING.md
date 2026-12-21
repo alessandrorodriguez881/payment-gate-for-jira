@@ -33,7 +33,7 @@ Hold the supplier until the change is verified
 
 ### Highlight 1 text (max 220)
 ```text
-A bank-detail change becomes a Jira issue. The gate lists the warning signs, each linked to your payment policy in Confluence, and keeps the supplier on hold until the call-back and approvals are done.
+A bank-detail change becomes a Jira issue. The gate lists the warning signs, each citing its rule in your payment policy, and keeps the supplier on hold until the call-back and approvals are done.
 ```
 
 ### Highlight 1 caption (max 220)
@@ -81,7 +81,7 @@ Payment Gate is a payment control for accounts payable in Jira. A fraudster posi
 - Warning signs: look-alike domains, Verification of Payee, a big payment due soon, pressure words, a new phone, another supplier's account.
 - The supplier stays on hold until separate people call back the number on file and approve; each step is a comment.
 - Payment files (CSV or SEPA pain.001) are checked line by line, signed after two approvals, and checked again before upload.
-- "Look back" lists the last 90 days' new accounts, the ones nobody logged first.
+- "Look back" finds new accounts nobody logged first (in the newest 100 tickets of 90 days).
 - Admins set the AI agents' daily limit and see an audit trail.
 
 Rules decide; language models only explain. It runs on Atlassian and sends no data outside it. "Try it in 60 seconds" shows it with invented suppliers.

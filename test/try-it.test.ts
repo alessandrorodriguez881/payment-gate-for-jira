@@ -1,4 +1,4 @@
-// "Try it in 60 seconds" (11-dec; jury of 10-dec: a judge should not have to paste anything). One button
+// "Try it in 60 seconds" (11-dec; AI review of 10-dec: a judge should not have to paste anything). One button
 // sets up the demo and forwards the README's fraud email to Jira as an ordinary ticket. The app only
 // creates the ticket: its own trigger then treats it like a ticket a person made, and nothing is held
 // until a person logs it. "Set up demo" also leaves a little work history that names two demo suppliers,

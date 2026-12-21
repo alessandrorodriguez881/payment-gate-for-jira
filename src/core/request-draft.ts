@@ -1,4 +1,4 @@
-// A bank-detail change that arrived as an ordinary ticket (8-dec; mid-term jury: "it only sees what
+// A bank-detail change that arrived as an ordinary ticket (8-dec; mid-term AI review: "it only sees what
 // enters through its own form"). An email to the service desk, or a ticket someone opened by hand,
 // becomes a draft of the app's form: the supplier, the new IBAN, who sent it, the phone in it and the
 // text. It is only a draft: a person checks every field and logs it, and nothing is held on a guess.

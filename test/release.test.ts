@@ -201,7 +201,7 @@ test('the same file twice is one release: once signed, sending it again would pa
   assert.equal((await store.listReleases()).length, 1);
 });
 
-test('a real supplier imported with a demo id keeps its name: its file is not a demo file, and demo personas cannot approve it (judge D, 19-dec)', async () => {
+test('a real supplier imported with a demo id keeps its name: its file is not a demo file, and demo personas cannot approve it (AI review, 19-dec)', async () => {
   const store = new MemoryStore();
   const csv = sampleSupplierCsv().replace(/V-KITE/g, 'V-LUMA').replace(/Kite Freight B\.V\./g, 'Luma Real S.p.A.');
   const imported = await importSuppliers(store, csv, 'admin', NOW);
@@ -215,7 +215,7 @@ test('a real supplier imported with a demo id keeps its name: its file is not a 
   assert.match(persona.message!, /Demo personas only approve files that pay the five demo suppliers/);
 });
 
-test('"Set up demo" and "Try it" stop, and change nothing, where a real supplier uses a demo id (judge D, 19-dec)', async () => {
+test('"Set up demo" and "Try it" stop, and change nothing, where a real supplier uses a demo id (AI review, 19-dec)', async () => {
   const store = new MemoryStore();
   const csv = sampleSupplierCsv().replace(/V-KITE/g, 'V-LUMA').replace(/Kite Freight B\.V\./g, 'Luma Real S.p.A.');
   await importSuppliers(store, csv, 'admin', NOW);

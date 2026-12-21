@@ -1,4 +1,4 @@
-// "On this site" (14-dec, night). The jury: a judge's site may not show the bonus parts (no Rovo, no
+// "On this site" (14-dec, night). The AI review: a judge's site may not show the bonus parts (no Rovo, no
 // Confluence, a Teamwork Graph still empty), and the judge would not know why. This says, for this site,
 // what each extra adds and whether the site has it: Confluence as the app, Teamwork Graph as the person
 // (only what they may see). Rovo is checked in the page, with Forge's bridge. Read-only: it changes

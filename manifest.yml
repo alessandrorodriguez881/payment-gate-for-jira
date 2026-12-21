@@ -125,7 +125,7 @@ modules:
           description: The invoice number or payment reference, only if the person gave
             it. Asking again about the same invoice then does not count it twice against
             the agent's daily mandate. Never make one up; leave it out.
-    # 21-dec (door-2 jury, judge A): the way an AI agent pays, so it can pay only through the gate.
+    # 21-dec (AI review): the way an AI agent pays, so it can pay only through the gate.
     - key: pay-supplier
       name: Pay a supplier through the gate
       function: pay-supplier-fn

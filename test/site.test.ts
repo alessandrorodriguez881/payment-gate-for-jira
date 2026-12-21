@@ -107,7 +107,7 @@ test('personas only apply to the invented suppliers; a real supplier always sees
   assert.equal(viewerFor('acc-1', 'V-ACME', 'not-a-persona', undefined, acme), 'acc-1');
 });
 
-test('a real supplier imported with a demo id keeps its own name, and never gets the demo personas (judge C, 19-dec)', () => {
+test('a real supplier imported with a demo id keeps its own name, and never gets the demo personas (AI review, 19-dec)', () => {
   assert.equal(isDemoSupplier('V-LUMA', 'Luma Print S.r.l. (demo)'), true);
   assert.equal(isDemoSupplier('V-LUMA', 'Luma Print S.r.l.'), false);
   assert.equal(isDemoSupplier('V-LUMA', undefined), false);

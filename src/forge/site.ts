@@ -132,7 +132,7 @@ export const PERSONAS = [
 
 /**
  * An invented supplier from "Try it": the demo's id and the demo's name ("… (demo)"). A real supplier imported
- * from the ERP with the same id keeps its own name, so it never gets the demo personas (judge C, 19-dec).
+ * from the ERP with the same id keeps its own name, so it never gets the demo personas (AI review, 19-dec).
  */
 export const isDemoSupplier = (vendorId: string | undefined, name: string | undefined): boolean =>
   vendorId !== undefined && name !== undefined && VENDORS.some((v) => v.id === vendorId && v.name === name);
@@ -151,7 +151,7 @@ export const SITE_DEMO_REQUESTS = ['CR-1', 'CR-2', 'CR-3'];
 const DEMO_LINE = 'Invented demo data: every company, person, phone number and account here is fictional.';
 
 /**
- * "Try it in 60 seconds" (11-dec; jury of 10-dec: a judge should not have to paste anything): the
+ * "Try it in 60 seconds" (11-dec; AI review of 10-dec: a judge should not have to paste anything): the
  * fraud email of the README's ordinary-ticket step, as a clerk forwards it to Jira. The app only
  * creates the ticket. Its trigger then treats it like a ticket a person made: a comment, and the panel
  * offers to log it. Nothing is held until a person logs it.
@@ -200,9 +200,9 @@ export function viewerFor(accountId: string, vendorId: string | undefined, actin
  * made, the request and who logged it come from app storage. For one made outside the app, the
  * request is taken from the issue, moved to app storage and masked in the issue; who logged it is
  * the issue's creator in Jira, because "loggedBy" is issue data anyone with edit rights could set
- * (it is honoured only for the invented demo suppliers, where it names a demo persona; jury, 19-nov).
+ * (it is honoured only for the invented demo suppliers, where it names a demo persona; AI review, 19-nov).
  */
-// The trail on the Jira issue (8-dec; mid-term jury: "the hold should show in Jira itself"): a comment
+// The trail on the Jira issue (8-dec; mid-term AI review: "the hold should show in Jira itself"): a comment
 // when the supplier goes on hold, one per step, the searchable status and, at the end, Done. Jira can
 // refuse any of it (permissions, a workflow without a "done" transition): the gate's decision stands.
 async function safely<T>(issueKey: string, what: string, fn: () => Promise<T>): Promise<T | undefined> {
@@ -274,7 +274,7 @@ export function bankExportIn(text: string): { description: string; first: boolea
 type FileCheck = Awaited<ReturnType<typeof checkPaymentFile>>;
 
 /**
- * The bank's export of the payments already sent, checked when it reaches Jira (11-dec; jury: "the app
+ * The bank's export of the payments already sent, checked when it reaches Jira (11-dec; AI review: "the app
  * only advises; the ERP and the bank pay without asking it"). The gate is not connected to the ERP or the
  * bank, so a payment made without asking it is not stopped: this is the check after the fact. Each
  * morning an email rule or a clerk forwards the bank's export of yesterday's payments as an ordinary
@@ -404,7 +404,7 @@ export async function tryItSite(store: Store, jira: JiraPort, now: string, confl
 
 /**
  * Real suppliers (imported from the ERP) that use one of the demo's ids: "Set up demo" would overwrite them,
- * so it stops before it changes anything (judge D, 19-dec). A demo supplier from an earlier run keeps its demo name.
+ * so it stops before it changes anything (AI review, 19-dec). A demo supplier from an earlier run keeps its demo name.
  */
 export async function demoIdsTaken(store: Store): Promise<string[]> {
   const taken: string[] = [];
@@ -749,7 +749,7 @@ export const agentPayRef = (agentId: string, day: string, invoice: string) =>
   `agent-pay-${createHash('sha256').update(JSON.stringify([day, agentId, invoice])).digest('hex')}`;
 
 /**
- * "pay-supplier" (21-dec, door-2 jury, judge A: an agent that only asks can-pay shows that it obeys, not that
+ * "pay-supplier" (21-dec, AI review: an agent that only asks can-pay shows that it obeys, not that
  * there is a control). The way an AI agent connected through the app pays a supplier: the gate decides first,
  * with the same rules and daily mandate as can-pay, and only a PAY becomes a payment run of one line, a Jira
  * issue that a person releases (moves to Done) and the workflow validator checks again then. HOLD, BLOCK or

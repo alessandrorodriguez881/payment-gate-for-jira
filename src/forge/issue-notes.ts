@@ -1,4 +1,4 @@
-// What the gate writes on the Jira issue of a bank-detail change (8-dec; mid-term jury: "the hold should
+// What the gate writes on the Jira issue of a bank-detail change (8-dec; mid-term AI review: "the hold should
 // show in Jira itself"): a comment when the supplier goes on hold, one per verification step, and the
 // outcome. Plain data, so the tests read it without Forge: each paragraph is a list of pieces, text or
 // a person (an Atlassian account becomes a mention; a demo persona is written by name).

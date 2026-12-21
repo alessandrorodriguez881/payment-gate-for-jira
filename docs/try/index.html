@@ -1326,7 +1326,7 @@ exports.coreName = void 0;
 exports.ibansIn = ibansIn;
 exports.badIbansIn = badIbansIn;
 exports.draftFromText = draftFromText;
-// A bank-detail change that arrived as an ordinary ticket (8-dec; mid-term jury: "it only sees what
+// A bank-detail change that arrived as an ordinary ticket (8-dec; mid-term AI review: "it only sees what
 // enters through its own form"). An email to the service desk, or a ticket someone opened by hand,
 // becomes a draft of the app's form: the supplier, the new IBAN, who sent it, the phone in it and the
 // text. It is only a draft: a person checks every field and logs it, and nothing is held on a guess.
@@ -1714,7 +1714,7 @@ exports.readLimit = readLimit;
 exports.agentLimitView = agentLimitView;
 exports.setAgentLimit = setAgentLimit;
 exports.setDemoLimit = setDemoLimit;
-// The AI agents' daily limit (19-dec; jury of 19-dec, the accounts-payable judge: "where does a real team
+// The AI agents' daily limit (19-dec; AI review of 19-dec, in an accounts-payable lead's role: "where does a real team
 // set the agent's mandate?"). Until now only "Set up demo" wrote it (25,000), so on a site with real
 // suppliers and no demo every agent payment was ESCALATE. A Jira admin sets it on the "Settings" tab; the
 // admin check runs on the server, for the person Forge says is calling (adminOnly in index.ts). It is one
@@ -2353,7 +2353,7 @@ exports.notAppliedNote = notAppliedNote;
 exports.laterSignNote = laterSignNote;
 exports.agentAskNote = agentAskNote;
 exports.stepNote = stepNote;
-// What the gate writes on the Jira issue of a bank-detail change (8-dec; mid-term jury: "the hold should
+// What the gate writes on the Jira issue of a bank-detail change (8-dec; mid-term AI review: "the hold should
 // show in Jira itself"): a comment when the supplier goes on hold, one per verification step, and the
 // outcome. Plain data, so the tests read it without Forge: each paragraph is a list of pieces, text or
 // a person (an Atlassian account becomes a mention; a demo persona is written by name).
@@ -2733,7 +2733,7 @@ const release_1 = require("../core/release");
 const handlers_1 = require("./handlers");
 const site_1 = require("./site");
 // A file is a demo file only if every line pays an invented supplier from "Try it", by id and by its demo name:
-// a real supplier imported with a demo id keeps its own name, so demo personas never approve its payments (judge D, 19-dec).
+// a real supplier imported with a demo id keeps its own name, so demo personas never approve its payments (AI review, 19-dec).
 /** With one account, a judge gives the second approval of a demo file as one of these invented roles. */
 exports.SECOND_APPROVERS = site_1.PERSONAS.filter((p) => p.id === 'demo-treasury' || p.id === 'demo-controller' || p.id === 'demo-cfo');
 /** The demo's fraudster account (the fake email of request CR-1), for "Try a changed copy". */
@@ -3029,7 +3029,7 @@ exports.PERSONAS = [
 ];
 /**
  * An invented supplier from "Try it": the demo's id and the demo's name ("… (demo)"). A real supplier imported
- * from the ERP with the same id keeps its own name, so it never gets the demo personas (judge C, 19-dec).
+ * from the ERP with the same id keeps its own name, so it never gets the demo personas (AI review, 19-dec).
  */
 const isDemoSupplier = (vendorId, name) => vendorId !== undefined && name !== undefined && demo_data_1.VENDORS.some((v) => v.id === vendorId && v.name === name);
 exports.isDemoSupplier = isDemoSupplier;
@@ -3044,7 +3044,7 @@ const personasFor = (requestedBy) => exports.PERSONAS.filter((p) => p.id !== 'de
 exports.SITE_DEMO_REQUESTS = ['CR-1', 'CR-2', 'CR-3'];
 const DEMO_LINE = 'Invented demo data: every company, person, phone number and account here is fictional.';
 /**
- * "Try it in 60 seconds" (11-dec; jury of 10-dec: a judge should not have to paste anything): the
+ * "Try it in 60 seconds" (11-dec; AI review of 10-dec: a judge should not have to paste anything): the
  * fraud email of the README's ordinary-ticket step, as a clerk forwards it to Jira. The app only
  * creates the ticket. Its trigger then treats it like a ticket a person made: a comment, and the panel
  * offers to log it. Nothing is held until a person logs it.
@@ -3092,9 +3092,9 @@ function viewerFor(accountId, vendorId, actingAs, requestedBy, vendorName) {
  * made, the request and who logged it come from app storage. For one made outside the app, the
  * request is taken from the issue, moved to app storage and masked in the issue; who logged it is
  * the issue's creator in Jira, because "loggedBy" is issue data anyone with edit rights could set
- * (it is honoured only for the invented demo suppliers, where it names a demo persona; jury, 19-nov).
+ * (it is honoured only for the invented demo suppliers, where it names a demo persona; AI review, 19-nov).
  */
-// The trail on the Jira issue (8-dec; mid-term jury: "the hold should show in Jira itself"): a comment
+// The trail on the Jira issue (8-dec; mid-term AI review: "the hold should show in Jira itself"): a comment
 // when the supplier goes on hold, one per step, the searchable status and, at the end, Done. Jira can
 // refuse any of it (permissions, a workflow without a "done" transition): the gate's decision stands.
 async function safely(issueKey, what, fn) {
@@ -3162,7 +3162,7 @@ function bankExportIn(text) {
     return { description: nl < 0 ? '' : text.slice(nl + 1), first: exports.BANK_EXPORT_FIRST.test(summary) };
 }
 /**
- * The bank's export of the payments already sent, checked when it reaches Jira (11-dec; jury: "the app
+ * The bank's export of the payments already sent, checked when it reaches Jira (11-dec; AI review: "the app
  * only advises; the ERP and the bank pay without asking it"). The gate is not connected to the ERP or the
  * bank, so a payment made without asking it is not stopped: this is the check after the fact. Each
  * morning an email rule or a clerk forwards the bank's export of yesterday's payments as an ordinary
@@ -3294,7 +3294,7 @@ async function tryItSite(store, jira, now, confluence, accountId) {
 }
 /**
  * Real suppliers (imported from the ERP) that use one of the demo's ids: "Set up demo" would overwrite them,
- * so it stops before it changes anything (judge D, 19-dec). A demo supplier from an earlier run keeps its demo name.
+ * so it stops before it changes anything (AI review, 19-dec). A demo supplier from an earlier run keeps its demo name.
  */
 async function demoIdsTaken(store) {
     const taken = [];
