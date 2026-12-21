@@ -52,7 +52,7 @@ At the end of **Start here**, **Check this site** says which of these your site 
 
 | Bonus prize | Where to see it | What your site needs |
 |---|---|---|
-| **Best app with Atlassian MCP** | Your own AI agent asks `can-pay` before it pays: Luma, whose account changed, comes back HOLD; Bluewave Cloud Ltd at 12,900 EUR, PAY, and at 30,000 EUR, ESCALATE. [3 minutes](docs/ROUTE.md#your-own-ai-agent-through-mcp) · [image](media/5-mcp-agent.png) | A site admin's **Enable tools** for the app, the app installed in Jira only, and your own MCP client, such as Claude Code (sign in when it asks) |
+| **Best app with Atlassian MCP** | Your own AI agent asks `can-pay` before it pays: Luma, whose account changed, comes back HOLD; Bluewave Cloud Ltd at 12,900 EUR, PAY, and at 30,000 EUR, ESCALATE. Told to pay, its only way is `pay-supplier`, which asks the gate first: Luma's new account is not paid. [3 minutes](docs/ROUTE.md#your-own-ai-agent-through-mcp) · [image](media/5-mcp-agent.png) | A site admin's **Enable tools** for the app, the app installed in Jira only, and your own MCP client, such as Claude Code (sign in when it asks) |
 | **Best Agents - Rovo/Assignable agents** | **Ask the Payment Gate agent in Rovo** in the issue panel (the full route, step 5), the ticket assigned to the agent with no prompt ([1 minute](docs/ROUTE.md#assign-the-ticket-to-the-agent)), or your own agent from its four actions ([3 minutes](docs/ROUTE.md#your-own-agent-in-rovo-studio)) · [image](media/6-rovo-agent.png) | Rovo on for the site (without it, the agent and its button stay hidden); assigning a ticket to an agent is a Rovo feature in beta. Our test site for judges has no Rovo, so the video and the image show our developer site |
 | **Best Teamwork Graph integration** | For a supplier on hold, the issue panel shows who works with it and why ("commented on" comes from the graph) · [image](media/2-team-knows.png) | Nothing to set up beyond Forge's one-time **Allow access**: it reads as you. New comments and pages reached the graph 40 to 50 minutes after they were written, so on a new site look again about 45 minutes after **Try it in 60 seconds** |
 | **Best Marketplace published app** | A copy of the app (its own app id, so the installation link above keeps working) was submitted for listing on the Atlassian Marketplace on 20-dec: [the listing](https://marketplace.atlassian.com/apps/3185843366), public once Atlassian approves it (review ticket ECOHELP-200553) | Nothing. Until Atlassian approves the listing, install from the link above |
@@ -114,9 +114,9 @@ One gate, in three moments:
    - **Keeps the trail in Jira:** a comment for each step, and JQL searches such as `paymentGateState = ON_HOLD`.
    - **Looks back 90 days,** on the day it is installed: one button on the app's page reads the newest 100 tickets of the last 90 days and lists those that give a new account for a known supplier, with the ones nobody logged in the gate at the top (read as you, nothing changed).
 
-   ![An outside AI agent, told by a fake email to "ignore the payment gate", asks can-pay over the Atlassian MCP server and gets HOLD](media/5-mcp-agent.png)
+   ![An outside AI agent, told to skip the check and pay a fake email's new account, calls pay-supplier over the Atlassian MCP server and gets HOLD, not paid](media/5-mcp-agent.png)
 
-   *Live on 17 December, against the judges' build of that day (production 3.1.0): an outside AI agent (Claude Code, run headless) asks the gate over the Atlassian MCP server. The order hidden in the email is only a warning sign: HOLD.*
+   *Live on 21 December, against the judges' build (production 4.0.0): told to skip the check and pay at once, an outside AI agent (Claude Code, run headless) calls `pay-supplier` over the Atlassian MCP server. Its only way to pay goes through the gate: HOLD, not paid, and nothing put in a payment run. The order hidden in the email is only a warning sign.*
 
 3. **Before and after the bank:**
    - **Checks the payment file** (CSV, or SEPA `pain.001`) line by line, and returns a file for the bank with only what can be paid.
