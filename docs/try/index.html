@@ -5093,7 +5093,7 @@ globalThis.PaymentGate = { store: load("src/forge/store.ts"), handlers: load("sr
       message(DECISION[r.decision] ?? 'info', r.paid ? `${r.decision}: in payment run ${r.issueKey}` : `${r.decision}: not paid`, para(r.text)),
       h('p', { class: 'hint' }, `What the gate read: ${JSON.stringify(read)}.`, ignored.length ? ` Never read: ${ignored.join(', ')}.` : ''),
       h('p', { class: 'hint' }, r.paid
-        ? `${r.issueKey} is a payment run of one line in Jira: a person releases it, and the gate checks the line again then. The same invoice on the same day is not added twice. The app sends nothing to a bank.`
+        ? `${r.issueKey} is a payment run of one line in Jira: a person releases it, and where the workflow validator is added, the gate checks the line again then. The same invoice on the same day is not added twice. The app sends nothing to a bank.`
         : 'pay-supplier is the way an agent pays: the gate decides first, and HOLD, BLOCK and ESCALATE put nothing in a payment run, whatever else the call says.')));
   }
 
