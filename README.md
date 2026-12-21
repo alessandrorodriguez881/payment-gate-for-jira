@@ -170,3 +170,4 @@ All of them: [docs/LIMITS.md](docs/LIMITS.md).
 ### Use of AI
 - **In the product:** rules make every decision. The Rovo agent only explains the decisions and cites the policy rule number (for example AP-POL-07 §2.1), and it never decides a payment. The app does not call Forge LLMs.
 - **In development:** built by Alessandro Lair, with help from Claude Code (Anthropic). Alessandro chose the problem and the idea, and made the main decisions: the scope, the name and what goes public. Claude Code, an AI coding assistant, wrote most of the code, the tests and the texts under his direction.
+- **In the demo video:** the narration is a synthetic voice (Kokoro, an open-source text-to-speech model) reading the video's script. Whisper, run locally, timed the subtitles.
